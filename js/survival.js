@@ -1,7 +1,6 @@
 // ---------------------------------------------------------------------------
 // Survival: hunger/thirst drain as the player walks (restored by eating and
-// drinking), plus rabbits - harmless critters caught with a placed trap
-// rather than fought - that wander tall grass alongside field monsters.
+// drinking), plus the rabbits and deer that live alongside the monsters.
 // ---------------------------------------------------------------------------
 
 function tickHungerThirst(state) {
@@ -53,28 +52,50 @@ function drinkWaterDirectly(state) {
 // available from here.
 function openWaterContextMenu(state, tileX, tileY, screenX, screenY) {
   const options = [];
+  // The range is checked again on the click: the player may have walked off
+  // between opening the menu and picking from it.
+  const ifInReach = (fn) => () => {
+    if (isWaterInReach(state, tileX, tileY)) fn();
+  };
 
   const hasRod = hasItem(state, "fishing_rod");
   options.push({
     label: hasRod ? "Fish" : "Fish (Requires Fishing Rod)",
     disabled: !hasRod,
-    onSelect: () => startFishing(state, tileX, tileY),
+    onSelect: ifInReach(() => startFishing(state, tileX, tileY)),
   });
 
   if (hasItem(state, "empty_flask")) {
     options.push({
       label: "Fill Empty Bottle",
-      onSelect: () => fillFlaskWithDirtyWater(state),
+      onSelect: ifInReach(() => fillFlaskWithDirtyWater(state)),
     });
   }
 
   options.push({
     label: "Drink",
-    onSelect: () => drinkWaterDirectly(state),
+    onSelect: ifInReach(() => drinkWaterDirectly(state)),
   });
 
   openContextMenu(state, screenX, screenY, options);
+  state.contextMenu.waterTile = { x: tileX, y: tileY };
 }
+
+function isWaterInReach(state, tileX, tileY) {
+  const p = state.player;
+  return chebyshevDist(tileX, tileY, p.tileX, p.tileY) <= INTERACT_CLICK_RANGE;
+}
+
+// Runs before any key this frame can open a screen or talk to someone, so the
+// menu is gone by the time the mode changes rather than drawn over it.
+function updateWaterMenu(state) {
+  const water = state.contextMenu && state.contextMenu.waterTile;
+  if (!water) return;
+  const leavingWorld = Input.menuPressed() || Input.confirmPressed() || MENU_TAB_DEFS.some((t) => t.hotkey && Input.wasPressed(t.hotkey));
+  if (leavingWorld || !isWaterInReach(state, water.x, water.y)) closeContextMenu(state);
+}
+
+registerUpdater(updateWaterMenu);
 
 function fillFlaskWithDirtyWater(state) {
   removeItem(state, "empty_flask", 1);
@@ -84,120 +105,134 @@ function fillFlaskWithDirtyWater(state) {
 }
 
 // ---------------------------------------------------------------------------
-// Rabbits
+// Animals: harmless, and quick to run. Rabbits can also be trapped.
 // ---------------------------------------------------------------------------
 
-let rabbitSeq = 0;
+// notice: tiles at which it bolts. limit: how many roam the overworld at once.
+const ANIMAL_DEFS = {
+  rabbit: {
+    name: "rabbit", limit: 7, hp: RABBIT_MAX_HP, speed: RABBIT_MOVE_SPEED, notice: RABBIT_NOTICE_RADIUS, color: "#c9a878",
+    zones: ["glade", "glade", "thornwild"], loot: [{ item: "rabbit_meat", qty: 1 }], killText: "You hunted a rabbit! Loot the corpse for meat.",
+  },
+  deer: {
+    name: "deer", limit: 5, hp: 46, speed: 172, notice: 5, color: "#a9764a",
+    zones: ["glade", "thornwild", "shrine_reach"], loot: [{ item: "venison", qty: 2 }], killText: "You brought down a deer! Loot the corpse for venison.",
+  },
+};
 
-function spawnRabbit(state, x, y) {
-  rabbitSeq += 1;
-  state.animals.push({
-    id: `rabbit${rabbitSeq}`,
-    kind: "rabbit",
+let animalSeq = 0;
+
+function spawnAnimal(state, kind, x, y) {
+  animalSeq += 1;
+  const def = ANIMAL_DEFS[kind];
+  const animal = {
+    id: `${kind}${animalSeq}`,
+    kind,
     tileX: x,
     tileY: y,
     pixelX: x * TILE_SIZE,
     pixelY: y * TILE_SIZE,
     moving: false,
     dir: "down",
-    moveSpeed: RABBIT_MOVE_SPEED,
-    currentHp: RABBIT_MAX_HP,
+    moveSpeed: def.speed,
+    currentHp: def.hp,
     hitFlashUntil: 0,
     floatText: null,
-  });
+  };
+  state.animals.push(animal);
+  return animal;
+}
+
+function spawnRabbit(state, x, y) {
+  return spawnAnimal(state, "rabbit", x, y);
 }
 
 function isTileFreeForAnimal(state, x, y) {
-  if (!isPassable(state, x, y)) return false;
-  if (state.map[y][x] === TILE.SHRINE) return false;
-  if (findNpcAt(state, x, y)) return false;
-  if (state.player.tileX === x && state.player.tileY === y) return false;
-  if (state.placedObjects.some((o) => o.x === x && o.y === y && o.type !== "bridge")) return false;
-  if (state.monsters.some((m) => m.tileX === x && m.tileY === y)) return false;
-  return !state.animals.some((a) => a.tileX === x && a.tileY === y);
+  return isTileFreeForMonster(state, x, y) && !state.animals.some((a) => a.tileX === x && a.tileY === y);
 }
 
-function findAnimalSpawnSpots(state) {
-  const spots = [];
-  for (let y = 0; y < state.map.length; y++) {
-    for (let x = 0; x < state.map[0].length; x++) {
-      if (state.map[y][x] === TILE.TALLGRASS && isTileFreeForAnimal(state, x, y)) {
-        spots.push({ x, y });
-      }
-    }
-  }
-  return spots;
+function spawnAnimalInCover(state, kind) {
+  const zones = ANIMAL_DEFS[kind].zones;
+  const spot = pickSpawnSpot(state, zones[Math.floor(Math.random() * zones.length)]);
+  return spot && isTileFreeForAnimal(state, spot.x, spot.y) ? spawnAnimal(state, kind, spot.x, spot.y) : null;
 }
 
-function spawnInitialRabbits(state, count) {
-  for (let i = 0; i < count; i++) {
-    const spots = findAnimalSpawnSpots(state);
-    if (!spots.length) break;
-    const spot = spots[Math.floor(Math.random() * spots.length)];
-    spawnRabbit(state, spot.x, spot.y);
+function countAnimals(state, kind) {
+  return state.animals.filter((a) => a.kind === kind).length;
+}
+
+function spawnInitialAnimals(state) {
+  for (const [kind, def] of Object.entries(ANIMAL_DEFS)) {
+    for (let i = 0; i < def.limit * 3 && countAnimals(state, kind) < def.limit; i++) spawnAnimalInCover(state, kind);
   }
 }
 
 function tryRabbitSpawn(state) {
-  if (state.animals.length >= RABBIT_LIMIT) return;
-  if (Math.random() >= RABBIT_SPAWN_CHANCE) return;
-  const spots = findAnimalSpawnSpots(state);
-  if (!spots.length) return;
-  const spot = spots[Math.floor(Math.random() * spots.length)];
-  spawnRabbit(state, spot.x, spot.y);
+  if (state.location !== "overworld" || Math.random() >= RABBIT_SPAWN_CHANCE) return;
+  const short = Object.keys(ANIMAL_DEFS).filter((kind) => countAnimals(state, kind) < ANIMAL_DEFS[kind].limit);
+  if (short.length) spawnAnimalInCover(state, short[Math.floor(Math.random() * short.length)]);
 }
 
-// A rabbit within RABBIT_NOTICE_RADIUS of the player flees away from it in
-// a straight continuous line (any of 8 directions) instead of wandering -
-// the mirror image of a monster's chase steering. It never fights back, so
-// the only ways to end up with meat are a loaded trap or catching up to
-// land a direct hit.
-function stepRabbitMovement(state, animal, dt) {
-  if (updateKnockback(state, animal, dt, MONSTER_RADIUS * 0.8)) {
+// An animal that notices the player bolts directly away, keeps going for a
+// moment after losing them, and turns aside at whatever blocks it.
+const FLEE_MS = 900;
+
+function stepAnimal(state, animal, dt) {
+  const radius = MONSTER_RADIUS * 0.8;
+  const p = state.player;
+  const now = gameNow();
+  if (updateKnockback(state, animal, dt, radius)) {
     animal.moving = true;
     updateDerivedTile(animal);
     return;
   }
-  const p = state.player;
-  const dist = chebyshevDist(animal.tileX, animal.tileY, p.tileX, p.tileY);
-  if (dist <= RABBIT_NOTICE_RADIUS) {
-    const ax = animal.pixelX + TILE_SIZE / 2, ay = animal.pixelY + TILE_SIZE / 2;
-    const px = p.pixelX + TILE_SIZE / 2, py = p.pixelY + TILE_SIZE / 2;
-    const angle = Math.atan2(ay - py, ax - px);
-    const fleeTargetX = ax + Math.cos(angle) * TILE_SIZE * 3;
-    const fleeTargetY = ay + Math.sin(angle) * TILE_SIZE * 3;
-    moveEntityToward(state, animal, fleeTargetX, fleeTargetY, dt, MONSTER_RADIUS * 0.8, 0);
+  const d = distToPlayer(state, animal);
+  if (d > ACTIVE_RADIUS) return;
+  const notice = ANIMAL_DEFS[animal.kind].notice * (p.crouching ? 0.55 : 1) * TILE_SIZE;
+  if (d <= notice || animal.currentHp < ANIMAL_DEFS[animal.kind].hp && d <= notice * 1.6) animal.fleeUntil = now + FLEE_MS;
+  if (now < (animal.fleeUntil || 0)) {
+    if (!(now < (animal.fleeTurnUntil || 0))) animal.fleeAngle = Math.atan2(animal.pixelY - p.pixelY, animal.pixelX - p.pixelX);
+    const speed = effectiveMoveSpeed(animal);
+    const fromX = animal.pixelX, fromY = animal.pixelY;
+    moveWithCollision(state, animal, Math.cos(animal.fleeAngle) * speed, Math.sin(animal.fleeAngle) * speed, dt, radius);
+    const moved = Math.hypot(animal.pixelX - fromX, animal.pixelY - fromY);
+    if (moved < speed * dt * 0.4) {
+      animal.fleeAngle += (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random());
+      animal.fleeTurnUntil = now + 350;
+    }
+    animal.moving = moved > 0.05;
+    animal.dir = angleToDir8(animal.fleeAngle);
   } else {
-    wanderEntity(state, animal, dt, MONSTER_RADIUS * 0.8);
+    wanderEntity(state, animal, dt, radius);
   }
   updateDerivedTile(animal);
 }
 
-// Damages a rabbit exactly like damageMonster does a field monster (hit
-// flash, floating damage text, HP depletion) - shared by melee swings and
-// fireball hits, the direct alternative to waiting on a loaded trap.
+// Damages an animal exactly like damageMonster does a field monster (hit
+// flash, floating damage text, HP depletion) - the direct alternative to
+// waiting on a loaded trap.
 function damageAnimal(state, animal, dmg) {
   if (animal.currentHp <= 0) return; // already dead this tick - never double-process a kill
+  const def = ANIMAL_DEFS[animal.kind];
   resetOutOfCombat(state);
-  animal.currentHp = Math.max(0, (animal.currentHp ?? RABBIT_MAX_HP) - dmg);
+  animal.currentHp = Math.max(0, (animal.currentHp ?? def.hp) - dmg);
   animal.hitFlashUntil = gameNow() + 150;
   animal.floatText = { text: `-${dmg}`, until: gameNow() + 700 };
   const p = state.player;
   applyKnockback(animal, p.pixelX + TILE_SIZE / 2, p.pixelY + TILE_SIZE / 2, KNOCKBACK_FORCE_RABBIT);
-  spawnHitParticles(state, animal.pixelX + TILE_SIZE / 2, animal.pixelY + TILE_SIZE / 2, "#c9a878");
+  spawnHitParticles(state, animal.pixelX + TILE_SIZE / 2, animal.pixelY + TILE_SIZE / 2, def.color);
   triggerHitStop(state, HITSTOP_MS_HIT);
   triggerShake(state, SHAKE_MS_HIT, SHAKE_MAG_HIT);
-  if (animal.currentHp <= 0) {
-    killRabbit(state, animal);
-  }
+  if (animal.currentHp <= 0) killAnimal(state, animal);
 }
 
-function killRabbit(state, animal) {
+function killAnimal(state, animal) {
+  const def = ANIMAL_DEFS[animal.kind];
   state.animals = state.animals.filter((a) => a !== animal);
-  spawnCorpse(state, animal.pixelX + TILE_SIZE / 2, animal.pixelY + TILE_SIZE / 2, [{ item: "rabbit_meat", qty: 1 }], "Rabbit Corpse");
-  state.worldFlashMessage = "You hunted a rabbit! Loot the corpse for meat.";
-  state.worldFlashUntil = gameNow() + 1400;
-  logEvent(state, "Hunted a rabbit.", "kill");
+  const label = `${def.name[0].toUpperCase()}${def.name.slice(1)} Corpse`;
+  spawnCorpse(state, animal.pixelX + TILE_SIZE / 2, animal.pixelY + TILE_SIZE / 2, def.loot.map((l) => ({ ...l })), label);
+  flashWorld(state, def.killText);
+  logEvent(state, `Hunted a ${def.name}.`, "kill");
   GameEvents.emit("animalKilled", state, { animal });
 }
 
@@ -218,13 +253,7 @@ function updateTraps(state) {
 }
 
 function updateAnimalsMovement(state, dt) {
-  for (const animal of state.animals) {
-    if (animal.kind === "rabbit") stepRabbitMovement(state, animal, dt);
-    else {
-      wanderEntity(state, animal, dt, MONSTER_RADIUS * 0.8);
-      updateDerivedTile(animal);
-    }
-  }
+  for (const animal of state.animals) stepAnimal(state, animal, dt);
 }
 
 function handleTrapInteract(state, trapObj) {
