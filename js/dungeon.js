@@ -79,7 +79,7 @@ registerLocation("crypt", {
   name: "The Hollow Crypt",
   dark: true,
   buildMap: buildCryptMap,
-  populate: () => ({ placedObjects: CRYPT_CHESTS.map((c) => ({ type: "treasure_chest", x: c.x, y: c.y, chestId: c.id })) }),
+  populate: () => ({ placedObjects: CRYPT_CHESTS.map((c) => ({ type: "treasure_chest", x: c.x, y: c.y, chestId: c.id, fixed: true })) }),
   spawn: garrisonCrypt,
   portals: [{ x: CRYPT_EXIT.x, y: CRYPT_EXIT.y, to: "overworld", toX: CRYPT_ENTRANCE.x, toY: CRYPT_ENTRANCE.y + 1, toDir: "down", label: "Way out" }],
   respawn: { x: CRYPT_START.x, y: CRYPT_START.y },
@@ -205,7 +205,7 @@ registerUpdater((state) => {
   const isGate = (t) => state.map[t.y] && state.map[t.y][t.x] === TILE.CRYPT_GATE;
   const clicked = Input.clickPos && screenToTile(Input.clickPos);
   const byClick = clicked && isGate(clicked) && chebyshevDist(clicked.x, clicked.y, p.tileX, p.tileY) <= 2;
-  if (byClick || (Input.confirmPressed() && !p.moving && isGate(facingTile(p)))) {
+  if (byClick || (Input.confirmPressed() && !Input.moveVector() && !p.dash && isGate(facingTile(p)))) {
     Input.clickPos = null;
     tryCryptGate(state);
   }

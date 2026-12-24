@@ -89,7 +89,7 @@ function spawnFieldMonster(state, x, y, speciesId, opts = {}) {
 const ELITE_AFFIXES = {
   swift: {
     label: "Swift", color: "#8ec9e8",
-    apply: (m) => { m.moveSpeed *= 1.35; m.cadence = 0.6; },
+    apply: (m) => { m.moveSpeed *= 1.3; m.cadence = 0.7; },
   },
   armoured: {
     label: "Armoured", color: "#c4c8d4",
@@ -136,7 +136,8 @@ function hasAffix(monster, id) {
   return !!monster.enemy.affixes && monster.enemy.affixes.includes(id);
 }
 
-// Calls two of its kin each time it is worn down past a mark.
+// Calls its kin each time it is worn down past a mark: two, or one if they
+// shoot, since a crossfire is far harder to step out of.
 function updateSummonerAffix(state, monster) {
   if (!hasAffix(monster, "summoner")) return;
   const called = monster.callsMade || 0;
@@ -145,7 +146,8 @@ function updateSummonerAffix(state, monster) {
   monster.callsMade = called + 1;
   flashWorld(state, `${monster.enemy.name} calls for aid!`, 1500);
   playSound("boss_roar");
-  summonAround(state, monster, monster.enemy.id, 2, Math.max(1, monster.enemy.level - 2));
+  const count = ["archer", "caster"].includes(monster.role) ? 1 : 2;
+  summonAround(state, monster, monster.enemy.id, count, Math.max(1, monster.enemy.level - 2));
 }
 
 function summonAround(state, monster, speciesId, count, level) {
@@ -861,10 +863,13 @@ const ATTACK_RELEASES = {
   },
   bolt(state, m, attack) {
     playSound("cast_arcane");
-    const spread = m.enemy.rank === "elite" ? [-0.32, 0, 0.32] : [0];
-    for (const off of spread) {
-      if (m.enemy.bolt === "wisp_orb") fireMonsterBolt(state, m, attack.angle + off, { kind: "wisp_orb", speed: 135, life: 3200, radius: 8, homing: 1.5 });
-      else fireMonsterBolt(state, m, attack.angle + off, { kind: "shadow_bolt", speed: 230, life: 2200, radius: 8 });
+    // An elite's volley leaves gaps wide enough to step into, and point-blank
+    // it still only counts as one hit.
+    const volley = m.enemy.rank === "elite" ? { landed: false } : null;
+    for (const off of volley ? [-0.5, 0, 0.5] : [0]) {
+      const shared = { radius: 8, volley, mult: volley ? 0.85 : 1 };
+      if (m.enemy.bolt === "wisp_orb") fireMonsterBolt(state, m, attack.angle + off, { kind: "wisp_orb", speed: 135, life: 2800, homing: off ? 0 : 1.2, ...shared });
+      else fireMonsterBolt(state, m, attack.angle + off, { kind: "shadow_bolt", speed: 220, life: 2200, ...shared });
     }
   },
   web(state, m, attack) {
@@ -875,14 +880,18 @@ const ATTACK_RELEASES = {
   },
 };
 
-function fireMonsterBolt(state, monster, angle, { kind, speed, life, radius, mult = 1, text = "", homing = 0, onHit = null }) {
+function fireMonsterBolt(state, monster, angle, { kind, speed, life, radius, mult = 1, text = "", homing = 0, onHit = null, volley = null }) {
   const [cx, cy] = centerOf(monster);
   const lead = monsterRadius(monster) * 0.6;
   return spawnProjectile(state, {
     kind, owner: "monster", source: monster, homing,
     x: cx + Math.cos(angle) * lead, y: cy + Math.sin(angle) * lead,
     angle, speed, maxLifeMs: life, radius,
-    onHitPlayer: () => monsterHitsPlayer(state, monster, mult, { text, onHit }),
+    onHitPlayer: () => {
+      if (volley && volley.landed) return;
+      if (volley) volley.landed = true;
+      monsterHitsPlayer(state, monster, mult, { text, onHit });
+    },
   });
 }
 
@@ -985,13 +994,13 @@ const MONSTER_ROLES = {
     if (canStartAttack(state, m)) {
       const [cx, cy] = centerOf(m);
       const [px, py] = centerOf(state.player);
-      if (d <= 92) {
+      if (d <= 86) {
         const ms = m.enemy.windup;
         const attack = startWindup(state, m, "slam", ms, { track: 0 });
         const ahead = Math.min(d, 46);
         playSound("telegraph");
         attack.hazard = spawnHazard(state, {
-          shape: "circle", x: cx + Math.cos(attack.angle) * ahead, y: cy + Math.sin(attack.angle) * ahead, r: 70, delay: ms, source: m, mult: 1, fx: "slam", lingerMs: 420,
+          shape: "circle", x: cx + Math.cos(attack.angle) * ahead, y: cy + Math.sin(attack.angle) * ahead, r: 62, delay: ms, source: m, mult: 1, fx: "slam", lingerMs: 420,
           onFire: (s) => { m.recoverUntil = gameNow() + 900; triggerShake(s, 220, 5); playSound("break"); },
         });
         return undefined;

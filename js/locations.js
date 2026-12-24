@@ -158,7 +158,7 @@ registerLocation("overworld", {
 registerLocation("home", {
   name: "Your Cabin",
   buildMap: buildHomeMap,
-  populate: () => ({ placedObjects: HOME_FURNITURE.map((f) => ({ ...f })) }),
+  populate: () => ({ placedObjects: HOME_FURNITURE.map((f) => ({ ...f, fixed: true })) }),
   portals: [
     { x: HOME_DOOR.x, y: HOME_DOOR.y, to: "overworld", toX: HOME_EXTERIOR.doorX, toY: HOME_EXTERIOR.doorY + 1, toDir: "down", label: "Exit" },
   ],
