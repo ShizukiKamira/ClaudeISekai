@@ -83,7 +83,7 @@ function triggerShake(state, durationMs, magnitude) {
 
 function getShakeOffset(state) {
   const now = performance.now();
-  if (now >= state.shakeUntil || (typeof GameSettings !== "undefined" && !GameSettings.shake)) return { x: 0, y: 0 };
+  if (now >= state.shakeUntil || !GameSettings.shake) return { x: 0, y: 0 };
   const t = 1 - (now - state.shakeStartedAt) / state.shakeDurationMs; // 1 -> 0
   const mag = state.shakeMag * Math.max(0, t);
   return { x: (Math.random() * 2 - 1) * mag, y: (Math.random() * 2 - 1) * mag };
@@ -279,8 +279,7 @@ function combatText(x, y, text, { color = "#f2f2ec", size = 13, ms = 850 } = {})
 // Combat code may print its own number for a blow before announcing it; the
 // event handlers below then stay quiet.
 function numberAlreadyShown(x, y, dmg) {
-  const lists = typeof combatTexts !== "undefined" ? [floaters, combatTexts] : [floaters];
-  return lists.some((list) => list.some((f) => f.bornAt === gameNow() && Math.hypot(f.x - x, f.y - y) < 70 && String(f.text).replace(/\D/g, "") === String(dmg)));
+  return floaters.some((f) => f.bornAt === gameNow() && Math.hypot(f.x - x, f.y - y) < 70 && String(f.text).replace(/\D/g, "") === String(dmg));
 }
 
 // hpFloatText, mpFloatText and floatText are set all over the codebase as

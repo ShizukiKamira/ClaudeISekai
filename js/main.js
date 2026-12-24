@@ -14,7 +14,7 @@ function createInitialState() {
     dragging: null, // { from: "inv"|"hotbar", idx, itemId } while the inventory/hotbar drag is in progress
     eventLog: [], // { text, kind, at } - a running record of loot/damage/kills/etc, shown top-left
     eventLogMinimized: false,
-    eventLogRect: { x: 8, y: 128, w: 230, h: 145 }, // player-adjustable position/size
+    eventLogRect: { x: 8, y: 128, w: 218, h: 88 }, // player-adjustable position/size
     eventLogDrag: null, // { offsetX, offsetY } while the panel is being dragged by its header
     eventLogResize: null, // { startW, startH, startMouseX, startMouseY } while the panel is being resized
     contextMenu: null, // { x, y, w, rowH, pad, options: [{ label, disabled, onSelect }] } - right-click popup
@@ -87,6 +87,7 @@ const ctx = canvas.getContext("2d");
 canvas.width = VIEWPORT_COLS * TILE_SIZE;
 canvas.height = VIEWPORT_ROWS * TILE_SIZE;
 ctx.imageSmoothingEnabled = false;
+attachDisplay(canvas, ctx);
 
 canvas.addEventListener("click", (e) => {
   const rect = canvas.getBoundingClientRect();
@@ -164,18 +165,39 @@ function loop(now) {
   let dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
   frameDt = dt;
-  if (state.mode === "OVERWORLD") advanceGameClock(dt * 1000);
+  if (state.mode === "OVERWORLD" && !Dialogue.active) advanceGameClock(dt * 1000);
 
   // A landed hit briefly slows gameplay to a near-freeze (not the render or
   // input loop, just the dt gameplay code advances by) for a bit of impact
   // weight - see triggerHitStop.
   if (now < state.hitStopUntil) dt *= HITSTOP_DT_SCALE;
 
-  update(dt);
-  render();
+  // One bad frame must not end the game: the error still reaches the console,
+  // but the next frame is scheduled regardless.
+  try {
+    update(dt);
+    dropStaleUiState();
+    render();
+  } finally {
+    Input.endFrame();
+    requestAnimationFrame(loop);
+  }
+}
 
-  Input.endFrame();
-  requestAnimationFrame(loop);
+let lastScreen = "";
+
+// Drags, prompts and right-click menus belong to the screen they began on.
+function dropStaleUiState() {
+  const screen = state.mode === "MENU" ? `MENU:${state.menuTab}` : state.mode;
+  if (screen !== lastScreen) {
+    lastScreen = screen;
+    state.dragging = null;
+    state.contextMenu = null;
+    state.storePrompt = null;
+    Input.mouseDownPos = null;
+  } else if (state.dragging && !Input.mouseIsDown && !Input.mouseUpPos) {
+    state.dragging = null; // released outside the canvas
+  }
 }
 
 function update(dt) {
@@ -191,7 +213,7 @@ function update(dt) {
       updateClassSelect();
       break;
     case "INTRO":
-      Dialogue.update();
+      updateIntro();
       break;
     case "OVERWORLD":
       updateOverworld(dt);
@@ -203,7 +225,7 @@ function update(dt) {
       updateGameOver();
       break;
     case "VICTORY":
-      if (Input.confirmPressed()) state.mode = "OVERWORLD";
+      updateVictory();
       break;
   }
 }
@@ -293,16 +315,26 @@ function performInteraction(state, target) {
   return false;
 }
 
-function updateOverworld(dt) {
-  // Runs unconditionally, even while a dialogue textbox is up, so the clock,
-  // hunger/thirst, regen, and spawns all keep advancing on real elapsed
-  // time - not just while the player is actively walking.
-  accumulateGameTicks(state, dt * 1000);
+function monsterInReach(state) {
+  const p = state.player;
+  return state.monsters.some((m) => dist2D(p.pixelX, p.pixelY, m.pixelX, m.pixelY) <= MELEE_RANGE);
+}
 
+// The monster drawn at a canvas position, if any.
+function monsterUnderPoint(state, pos) {
+  const wx = pos.x + Camera.x - TILE_SIZE / 2, wy = pos.y + Camera.y - TILE_SIZE / 2;
+  return state.monsters.find((m) => dist2D(wx, wy, m.pixelX, m.pixelY) <= monsterRadius(m) + 6) || null;
+}
+
+function updateOverworld(dt) {
+  // A textbox pauses the whole world, clock included: monsters stand still, so
+  // hunger must not kill the player mid-sentence, nor regen heal them for free.
   if (Dialogue.active) {
     Dialogue.update();
     return;
   }
+  accumulateGameTicks(state, dt * 1000);
+  if (state.mode !== "OVERWORLD" || Dialogue.active) return;
 
   updateMonstersMovement(state, dt);
   updateAnimalsMovement(state, dt);
@@ -321,9 +353,10 @@ function updateOverworld(dt) {
 
   // Danger keeps running while the player is busy placing something or
   // fishing - neither one is a safe spot to hide from a monster.
+  // A shot that ends the fight opens a textbox, and nothing may hit after it.
   updateProjectiles(state, dt);
-  updateMonsterCombat(state, dt);
-  updateStatuses(state);
+  if (!Dialogue.active) updateMonsterCombat(state, dt);
+  if (!Dialogue.active) updateStatuses(state);
   updateCorpseDespawn(state);
   updateParticles(state, dt);
   syncDerivedStats(state.player);
@@ -354,7 +387,7 @@ function updateOverworld(dt) {
   if (Input.wasPressed("KeyF")) {
     const facingWater = facingTile(state.player);
     const facingTileType = state.map[facingWater.y] && state.map[facingWater.y][facingWater.x];
-    if (facingTileType === TILE.WATER && hasItem(state, "fishing_rod")) {
+    if (facingTileType === TILE.WATER && hasItem(state, "fishing_rod") && !monsterInReach(state)) {
       startFishing(state, facingWater.x, facingWater.y);
     } else {
       tryPlayerAttack(state);
@@ -405,12 +438,15 @@ function updateOverworld(dt) {
       Input.clickPos = null;
     }
   }
-  if (Input.clickPos) {
+  if (Input.clickPos && !monsterUnderPoint(state, Input.clickPos)) {
     const corpseHit = (state.uiHitboxes.corpseHitboxes || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
     if (corpseHit) {
       const corpse = state.corpses.find((c) => c.id === corpseHit.corpseId);
-      if (corpse) openCorpseLoot(state, corpse);
-      Input.clickPos = null;
+      const p = state.player;
+      if (corpse && dist2D(p.pixelX + TILE_SIZE / 2, p.pixelY + TILE_SIZE / 2, corpse.x, corpse.y) <= CORPSE_LOOT_RANGE) {
+        openCorpseLoot(state, corpse);
+        Input.clickPos = null;
+      }
     }
   }
 
@@ -422,7 +458,8 @@ function updateOverworld(dt) {
     const withinRange = chebyshevDist(clicked.x, clicked.y, state.player.tileX, state.player.tileY) <= INTERACT_CLICK_RANGE;
     const obj = state.placedObjects.find((o) => o.x === clicked.x && o.y === clicked.y);
     const tileType = state.map[clicked.y] && state.map[clicked.y][clicked.x];
-    if (withinRange && obj) {
+    const storable = obj && !obj.fixed && ITEMS[obj.type] && ITEMS[obj.type].type === "placeable";
+    if (withinRange && storable) {
       openStorePrompt(state, obj);
       Input.rightClickPos = null;
     } else if (withinRange && tileType === TILE.WATER) {
@@ -457,15 +494,18 @@ function updateOverworld(dt) {
   const target = facingTile(state.player);
   const placedAtTarget = state.placedObjects.find((o) => o.x === target.x && o.y === target.y);
   const facingFurnace = placedAtTarget && placedAtTarget.type === "furnace";
+  // Judged by the keys rather than leftover speed, so a press right after
+  // letting go still counts while the player glides to a stop.
+  const standing = !Input.moveVector() && !state.player.dash;
 
-  if (facingFurnace && !state.player.moving) {
+  if (facingFurnace && standing) {
     updateFurnaceHold(state, placedAtTarget);
   } else if (state.furnaceHold.active) {
     state.furnaceHold.active = false;
     state.furnaceHold.longFired = false;
   }
 
-  if (!facingFurnace && Input.confirmPressed() && !state.player.moving) {
+  if (!facingFurnace && Input.confirmPressed() && standing) {
     const npc = findNpcAt(state, target.x, target.y);
     const handled = npc
       ? performInteraction(state, { npc })
@@ -482,7 +522,7 @@ function updateOverworld(dt) {
         handleGatherHerb(state, target.x, target.y);
       } else if (tile === TILE.MOONLEAF) {
         handleGatherMoonleaf(state, target.x, target.y);
-      } else if (tile === TILE.BUSH) {
+      } else if (FORAGE_SOURCES[tile]) {
         handleForage(state, target.x, target.y);
       } else if (tile === TILE.WATER) {
         handleDrinkWater(state);
@@ -493,10 +533,10 @@ function updateOverworld(dt) {
   // Mouse: clicking the tree/boulder directly ahead (with the right tool)
   // chops/mines it; any other click on the world swings a melee attack, so
   // combat and gathering both work without touching the keyboard.
-  if (Input.clickPos && !facingFurnace && !Dialogue.active) {
+  if (Input.clickPos && !Dialogue.active) {
     const clicked = screenToTile(Input.clickPos);
     const facingTileType = state.map[target.y] && state.map[target.y][target.x];
-    const clickedFacingTile = clicked.x === target.x && clicked.y === target.y;
+    const clickedFacingTile = clicked.x === target.x && clicked.y === target.y && !monsterInReach(state);
     if (clickedFacingTile && facingTileType === TILE.TREE && !isBorderTile(target.x, target.y) && hasItem(state, "axe")) {
       hitResourceNode(state, target.x, target.y, TILE.TREE);
       Input.clickPos = null;
@@ -556,6 +596,11 @@ function updateMenu() {
   if (Input.cancelPressed() || Input.menuPressed() || (tab.hotkey && Input.wasPressed(tab.hotkey))) {
     state.mode = "OVERWORLD";
     state.dragging = null;
+    return;
+  }
+  const hotkeyTab = MENU_TAB_DEFS.find((t) => t !== tab && t.hotkey && Input.wasPressed(t.hotkey));
+  if (hotkeyTab) {
+    openMenuTab(state, hotkeyTab.id);
     return;
   }
   if (Input.wasPressed("KeyQ")) {
@@ -623,7 +668,7 @@ function render() {
       renderGameOver();
       break;
     case "VICTORY":
-      renderEndScreen("Victory", VICTORY_TEXT, "#1a2f1e", "#e8c97a", "Press Enter / Space to keep exploring the Wood");
+      renderVictory();
       break;
   }
 }
@@ -663,8 +708,8 @@ function renderMenu() {
   if (performance.now() < state.menuFlashUntil) {
     ctx.fillStyle = "#7cd68a";
     ctx.font = "13px 'Segoe UI', sans-serif";
-    ctx.textAlign = "right";
-    ctx.fillText(state.menuFlashMessage, panelX + panelW - 16, panelY + 24);
+    ctx.textAlign = "center";
+    ctx.fillText(state.menuFlashMessage, canvas.width / 2, panelY + panelH + 22, panelW);
     ctx.textAlign = "left";
   }
 
@@ -673,6 +718,7 @@ function renderMenu() {
   const hint = `${active.hint}   Q tab   S save   Esc close`;
   ctx.fillText(hint, 90, canvas.height - 56);
 
+  drawItemTooltip(ctx, state);
   renderContextMenu(ctx, state);
 }
 

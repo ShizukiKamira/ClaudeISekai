@@ -63,6 +63,7 @@ function openMenuTab(state, id) {
   state.mode = "MENU";
   state.menuTab = id;
   state.menuCursor = 0;
+  state.craftScroll = 0;
 }
 
 // Screens drawn over the (paused) world, keyed by state.mode.

@@ -1,14 +1,11 @@
 // ---------------------------------------------------------------------------
-// Crafting tab: combine gathered materials into placeable items. Recipes
-// flagged requiresTable only appear while standing near a placed
-// Crafting Table.
+// Crafting tab, and the recipe browser it shares with the cooking and
+// smelting screen (furnace.js). Recipes flagged requiresTable need a placed
+// Crafting Table next to the player.
 // ---------------------------------------------------------------------------
 
-const CRAFTING_GRID_COLS = 2;
-
 function getIngredientCount(state, itemId) {
-  const entry = state.player.inventory.find((i) => i.item === itemId);
-  return entry ? entry.qty : 0;
+  return countItem(state, itemId);
 }
 
 function getIngredientSets(recipe) {
@@ -20,7 +17,7 @@ function findSatisfiableSet(state, recipe) {
 }
 
 function canCraft(state, recipe) {
-  return findSatisfiableSet(state, recipe) !== null;
+  return findSatisfiableSet(state, recipe) !== null && (!recipe.requiresTable || isNearCraftingTable(state));
 }
 
 function isNearCraftingTable(state) {
@@ -29,172 +26,147 @@ function isNearCraftingTable(state) {
   );
 }
 
+const CRAFT_GROUPS = [
+  { id: "all", label: "All" },
+  { id: "tools", label: "Tools" },
+  { id: "gear", label: "Gear" },
+  { id: "alchemy", label: "Alchemy" },
+  { id: "ready", label: "Can make" },
+];
+
 function getAvailableRecipes(state) {
-  const nearTable = isNearCraftingTable(state);
-  return CRAFTING_RECIPES.filter((r) => !r.requiresTable || nearTable);
+  const group = CRAFT_GROUPS[state.craftFilterIndex || 0].id;
+  return CRAFTING_RECIPES.filter((r) => group === "all" || r.group === group || (group === "ready" && canCraft(state, r)));
+}
+
+// Uses up the ingredients and hands over the result. Returns the item made
+// (for a forge recipe, a freshly generated one), or null if it couldn't be.
+function makeRecipe(state, recipe) {
+  const set = findSatisfiableSet(state, recipe);
+  if (!set) return null;
+  for (const ing of set) removeItem(state, ing.item, ing.qty);
+  const made = recipe.forge
+    ? createGearItem({ slot: rollOne(recipe.forge), rarity: rollWeighted({ uncommon: 70, rare: 26, epic: 4 }), crafted: true })
+    : recipe.result;
+  addItem(state, made, recipe.resultQty);
+  GameEvents.emit("itemCrafted", state, { item: made, qty: recipe.resultQty });
+  return made;
 }
 
 function craftRecipe(state, recipe) {
-  const set = findSatisfiableSet(state, recipe);
-  if (!set) {
-    state.menuFlashMessage = "Not enough materials.";
-    state.menuFlashUntil = performance.now() + 1400;
-    return;
+  if (recipe.requiresTable && !isNearCraftingTable(state)) {
+    playSound("error");
+    return flashMenu(state, "Stand next to a Crafting Table to make that.");
   }
-  for (const ing of set) {
-    const entry = state.player.inventory.find((i) => i.item === ing.item);
-    entry.qty -= ing.qty;
+  const made = makeRecipe(state, recipe);
+  if (!made) {
+    playSound("error");
+    return flashMenu(state, "Not enough materials.");
   }
-  state.player.inventory = state.player.inventory.filter((i) => i.qty > 0);
-  addItem(state, recipe.result, recipe.resultQty);
-  playSound("craft");
-  GameEvents.emit("itemCrafted", state, { item: recipe.result, qty: recipe.resultQty });
-  state.menuFlashMessage = `Crafted ${ITEMS[recipe.result].name}.`;
-  state.menuFlashUntil = performance.now() + 1400;
+  playSound(rarityOf(made).rank >= 2 && recipe.forge ? "loot_rare" : "craft");
+  flashMenu(state, `Crafted ${ITEMS[made].name}.`);
   logEvent(state, state.menuFlashMessage, "loot");
 }
 
-// Shared by update (to decide scroll clamping/follow) and render (to lay out
-// cards) so the two never disagree about how many rows fit or exist.
-function craftingLayout(recipeCount) {
-  const cardH = 82, cardGap = 8, hintH = 22;
-  // Mirrors renderMenu's call: panelH(canvas.height - 80) - 96 - 44.
-  const h = canvas.height - 220;
-  const gridH = h - hintH;
-  const visibleRows = Math.max(1, Math.floor((gridH + cardGap) / (cardH + cardGap)));
-  const totalRows = Math.max(1, Math.ceil(recipeCount / CRAFTING_GRID_COLS));
-  return { visibleRows, totalRows };
+// --- recipe browser --------------------------------------------------------
+// view: { x, y, w, h, key, rows, buttonLabel, note(recipe), ready(recipe) }
+
+function recipeLayout(key, x, y, rows) {
+  return { key, x, y, cols: 6, rows, size: 50, gap: 7 };
 }
 
-function updateCraftingTab(state) {
-  const recipes = getAvailableRecipes(state);
-  if (recipes.length === 0) return;
-  state.craftCursor = Math.min(state.craftCursor, recipes.length - 1);
-  const cursorBefore = state.craftCursor;
-  if (Input.wasPressed("ArrowRight")) state.craftCursor = Math.min(state.craftCursor + 1, recipes.length - 1);
-  if (Input.wasPressed("ArrowLeft")) state.craftCursor = Math.max(state.craftCursor - 1, 0);
-  if (Input.wasPressed("ArrowDown")) state.craftCursor = Math.min(state.craftCursor + CRAFTING_GRID_COLS, recipes.length - 1);
-  if (Input.wasPressed("ArrowUp")) state.craftCursor = Math.max(state.craftCursor - CRAFTING_GRID_COLS, 0);
+function recipeEntries(recipes) {
+  return recipes.map((r) => ({ item: r.result, qty: r.resultQty }));
+}
 
-  const { visibleRows, totalRows } = craftingLayout(recipes.length);
-  let scroll = state.craftScroll || 0;
-  // Only force the view to follow the selection when the keyboard just
-  // moved it - a mouse-wheel scroll (below) doesn't touch the cursor, so it
-  // must not get snapped straight back to the cursor's row every frame.
-  if (state.craftCursor !== cursorBefore) {
-    const cursorRow = Math.floor(state.craftCursor / CRAFTING_GRID_COLS);
-    if (cursorRow < scroll) scroll = cursorRow;
-    if (cursorRow > scroll + visibleRows - 1) scroll = cursorRow - visibleRows + 1;
-  }
-  if (Input.wheelDelta) {
-    scroll += Input.wheelDelta > 0 ? 1 : -1;
-    Input.wheelDelta = 0;
-  }
-  state.craftScroll = Math.max(0, Math.min(scroll, Math.max(0, totalRows - visibleRows)));
+function updateRecipeBrowser(state, layout, recipes, cursor) {
+  const button = clickedItemButton(state);
+  const next = updateItemGrid(state, layout, recipeEntries(recipes), cursor);
+  const chosen = recipes[button === "make" ? next.cursor : next.act];
+  return { cursor: next.cursor, chosen: chosen || null, button };
+}
 
-  if (Input.confirmPressed()) {
-    craftRecipe(state, recipes[state.craftCursor]);
-  }
-  if (Input.clickPos) {
-    const hit = (state.uiHitboxes.craftCards || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
-    if (hit) {
-      // First click on a card just selects it; a second click on the
-      // already-selected card crafts it - mirrors the inventory's
-      // select-then-use pattern so a stray click doesn't burn materials.
-      if (state.craftCursor === hit.idx) {
-        craftRecipe(state, recipes[hit.idx]);
-      } else {
-        state.craftCursor = hit.idx;
-      }
-      Input.clickPos = null;
+function renderRecipeBrowser(ctx, state, layout, recipes, cursor, view) {
+  renderItemGrid(ctx, state, layout, recipeEntries(recipes), cursor, {
+    emptyText: "Nothing you can make right now",
+    slotOptions: (entry, idx) => ({ dim: !view.ready(recipes[idx]) }),
+  });
+  const { x, w, bottom } = view;
+  const top = layout.y + gridSize(layout).h + 10;
+  ctx.fillStyle = "rgba(20,28,20,0.6)";
+  ctx.fillRect(x, top, w, bottom - top);
+  ctx.strokeStyle = "rgba(199,167,95,0.35)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, top, w, bottom - top);
+  const recipe = recipes[Math.min(cursor, recipes.length - 1)];
+  if (!recipe) return;
+
+  const pad = 12, innerW = w - pad * 2, left = x + pad;
+  const data = ITEMS[recipe.result];
+  ctx.fillStyle = rarityOf(recipe.result).color;
+  drawItemLabel(ctx, recipe.resultQty > 1 ? `${data.name} x${recipe.resultQty}` : data.name, left, top + 20, innerW, 14, true);
+  ctx.fillStyle = "#cfd8cf";
+  setFont(ctx, 12);
+  let y = drawItemText(ctx, data.desc, left, top + 38, innerW, 15, 3) + 6;
+
+  const sets = getIngredientSets(recipe);
+  const colW = innerW / 2;
+  sets.forEach((set, si) => {
+    if (si > 0) {
+      ctx.fillStyle = "#9aa89a";
+      drawItemLabel(ctx, "or", left, y + 2, innerW, 11);
+      y += 16;
     }
+    set.forEach((ing, i) => {
+      const have = getIngredientCount(state, ing.item);
+      const ix = left + (i % 2) * colW, iy = y + Math.floor(i / 2) * 22;
+      drawItemIcon(ctx, ing.item, ix + 9, iy - 3, 16);
+      noteItemTip(ing.item, { x: ix, y: iy - 14, w: colW - 6, h: 21 });
+      ctx.fillStyle = have >= ing.qty ? "#7cd68a" : "#e88a5a";
+      drawItemLabel(ctx, `${ITEMS[ing.item].name} ${have}/${ing.qty}`, ix + 22, iy + 1, colW - 28, 12);
+    });
+    y += Math.ceil(set.length / 2) * 22;
+  });
+
+  const note = view.note(recipe);
+  if (note) {
+    ctx.fillStyle = note.ok ? "#9aa89a" : "#e88a5a";
+    drawItemLabel(ctx, note.text, left, bottom - 15, innerW - 118, 11);
   }
+  itemButton(ctx, state, "make", view.buttonLabel(recipe), x + w - pad - 104, bottom - 34, 104, 26, { disabled: !view.ready(recipe) });
+}
+
+// --- crafting tab ----------------------------------------------------------
+
+const CRAFT_ROWS = 4;
+
+function updateCraftingTab(state) {
+  const layout = recipeLayout("craftCards", 90, 128, CRAFT_ROWS);
+  const tab = pickFilterTab(state, "craftFilterTabs", state.craftFilterIndex || 0, CRAFT_GROUPS.length);
+  if (tab !== null) {
+    state.craftFilterIndex = tab;
+    state.craftCursor = 0;
+    resetGrid(state, layout);
+  }
+  const { cursor, chosen } = updateRecipeBrowser(state, layout, getAvailableRecipes(state), state.craftCursor);
+  state.craftCursor = cursor;
+  if (chosen) craftRecipe(state, chosen);
 }
 
 function renderCraftingTab(ctx, state, x, y, w, h) {
   const leftW = Math.round(w * 0.56);
   const rightX = x + leftW + 18;
   const rightW = w - leftW - 18;
-
-  const recipes = getAvailableRecipes(state);
-  const cols = CRAFTING_GRID_COLS;
-  const cardGap = 8;
-  const cardW = Math.floor((leftW - cardGap * (cols - 1)) / cols);
-  const cardH = 82;
-
-  // Reserve a line at the bottom for the hint text so the card grid never
-  // grows into it - instead, once more rows exist than fit, the list
-  // scrolls (via updateCraftingTab, which follows the keyboard cursor or a
-  // mouse-wheel scroll) rather than overflowing. Render just clamps what
-  // it's handed, so it never fights that decision.
-  const { visibleRows, totalRows } = craftingLayout(recipes.length);
-  const scroll = Math.max(0, Math.min(state.craftScroll || 0, Math.max(0, totalRows - visibleRows)));
-  state.craftScroll = scroll;
-
-  state.uiHitboxes.craftCards = [];
-  recipes.forEach((recipe, i) => {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-    if (row < scroll || row >= scroll + visibleRows) return;
-    const cx0 = x + col * (cardW + cardGap);
-    const cy = y + (row - scroll) * (cardH + cardGap);
-    state.uiHitboxes.craftCards.push({ idx: i, x: cx0, y: cy, w: cardW, h: cardH });
-    const selected = state.craftCursor === i;
-    ctx.fillStyle = selected ? "rgba(232,201,122,0.18)" : "rgba(20,28,20,0.75)";
-    ctx.fillRect(cx0, cy, cardW, cardH);
-    ctx.strokeStyle = selected ? "#e8c97a" : "rgba(199,167,95,0.35)";
-    ctx.lineWidth = selected ? 2.5 : 1.5;
-    ctx.strokeRect(cx0 + 1, cy + 1, cardW - 2, cardH - 2);
-
-    drawItemIcon(ctx, recipe.result, cx0 + 34, cy + cardH / 2, 40);
-
-    ctx.fillStyle = "#e8c97a";
-    ctx.font = "bold 13px 'Segoe UI', sans-serif";
-    ctx.fillText(recipe.name, cx0 + 62, cy + 20);
-
-    ctx.font = "11px 'Segoe UI', sans-serif";
-    const sets = getIngredientSets(recipe);
-    let rowIndex = 0;
-    sets.forEach((set, si) => {
-      set.forEach((ing) => {
-        const have = getIngredientCount(state, ing.item);
-        const enough = have >= ing.qty;
-        ctx.fillStyle = enough ? "#7cd68a" : "#e88a5a";
-        const prefix = si > 0 && ing === set[0] ? "or " : "";
-        ctx.fillText(`${prefix}${ITEMS[ing.item].name} ${have}/${ing.qty}`, cx0 + 62, cy + 38 + rowIndex * 15);
-        rowIndex++;
-      });
-    });
-  });
-
-  if (recipes.length === 0) {
-    ctx.fillStyle = "#9aa89a";
-    ctx.font = "13px 'Segoe UI', sans-serif";
-    ctx.fillText("No recipes known yet.", x, y + 20);
-  }
-
-  // Scroll indicators, only shown when there's more content in that direction.
-  ctx.fillStyle = "#e8c97a";
-  ctx.font = "bold 12px 'Segoe UI', sans-serif";
-  ctx.textAlign = "center";
-  if (scroll > 0) ctx.fillText("▲", x + leftW / 2, y - 4);
-  if (scroll + visibleRows < totalRows) {
-    ctx.fillText("▼", x + leftW / 2, y + visibleRows * (cardH + cardGap) + 4);
-  }
-  ctx.textAlign = "left";
+  beginItemScreen(state);
+  drawFilterTabs(ctx, state, "craftFilterTabs", CRAFT_GROUPS.map((g) => g.label), state.craftFilterIndex || 0, x, y, leftW, 24);
 
   const nearTable = isNearCraftingTable(state);
-  const hasHiddenTableRecipes = !nearTable && CRAFTING_RECIPES.some((r) => r.requiresTable);
-  ctx.fillStyle = "#8a9a8a";
-  ctx.font = "12px 'Segoe UI', sans-serif";
-  ctx.fillText(
-    hasHiddenTableRecipes
-      ? "Some recipes need a nearby Crafting Table to unlock."
-      : "Craft it, then select it from your Inventory to place it in the world.",
-    x,
-    y + h - 6
-  );
-
+  renderRecipeBrowser(ctx, state, recipeLayout("craftCards", x, y + 32, CRAFT_ROWS), getAvailableRecipes(state), state.craftCursor, {
+    x, w: leftW, bottom: y + h + 50,
+    ready: (r) => canCraft(state, r),
+    buttonLabel: (r) => (r.forge ? "Forge" : "Craft"),
+    note: (r) => (r.requiresTable && !nearTable ? { ok: false, text: "Needs a Crafting Table" } : null),
+  });
   renderPlayerPanel(ctx, state, rightX, y, rightW, h);
 }
 
@@ -202,7 +174,7 @@ registerMenuTab({
   id: "crafting",
   label: "Crafting",
   order: 30,
-  hint: "Click a recipe twice to craft   Arrows select   Enter craft",
+  hint: "Click a recipe twice to craft it   [ ] category",
   update: updateCraftingTab,
   render: renderCraftingTab,
 });

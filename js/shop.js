@@ -1,229 +1,414 @@
 // ---------------------------------------------------------------------------
-// Merchant shop: buy from stock / sell inventory, same category-tab +
-// icon-grid pattern as the inventory tab (see inventory.js)
+// Shops: buy from a merchant's stock and sell to them. The smith also
+// upgrades and salvages equipment - the rules for both are in gear.js.
 // ---------------------------------------------------------------------------
 
-const SHOP_GRID_COLS = 5;
+const SHOP_MODES = [
+  { id: "buy", label: "Buy", hint: "Click twice to buy   Right-click for more" },
+  { id: "sell", label: "Sell", hint: "Click twice to sell one   Right-click for more" },
+  { id: "upgrade", label: "Upgrade", smith: true, hint: "Pick something to improve, then press Upgrade" },
+  { id: "salvage", label: "Salvage", smith: true, hint: "Pick something to break down, then press Salvage" },
+];
 
-function getOwnedQty(state, itemId) {
-  const entry = state.player.inventory.find((i) => i.item === itemId);
-  return entry ? entry.qty : 0;
+function shopLayout(x = 90, y = 96) {
+  return { key: "shopSlots", x, y: y + 32, cols: 6, rows: 5, size: 50, gap: 7 };
 }
 
 function openShop(state, stockId, title) {
   state.mode = "SHOP";
   state.shop = { mode: "buy", filterIndex: 0, cursor: 0, stockId, title };
+  state.gridArmed = null;
   playSound("open");
 }
 
+function closeShop(state) {
+  state.mode = "OVERWORLD";
+  closeContextMenu(state);
+}
+
+function shopModes(state) {
+  return SHOP_MODES.filter((m) => !m.smith || state.shop.stockId === "smith");
+}
+
+// Returns null so a failed action can `return shopFlash(...)`.
+function shopFlash(state, text, bad = false) {
+  state.shopFlashMessage = text;
+  state.shopFlashBad = bad;
+  state.shopFlashUntil = performance.now() + 1800;
+  if (bad) playSound("error");
+  return null;
+}
+
+function shopStockIds(state) {
+  const { stockId } = state.shop;
+  const stock = (SHOP_STOCKS[stockId] || []).filter((id) => ITEMS[id]);
+  return stockId === "smith" ? [...smithRotation(state), ...stock] : stock;
+}
+
+// { item, qty, price, blocked? } for the current mode and filter tab. blocked
+// entries are shown dimmed.
 function getShopListing(state) {
-  const cat = ITEM_CATEGORIES[state.shop.filterIndex].id;
-  if (state.shop.mode === "buy") {
-    return SHOP_STOCKS[state.shop.stockId]
-      .filter((id) => ITEMS[id].category === cat)
-      .map((id) => ({ item: id, qty: 1, price: ITEMS[id].value || 0 }));
+  const { mode, filterIndex } = state.shop;
+  const p = state.player;
+  const shown = (id) => ITEMS[id] && inCategory(id, ITEM_CATEGORIES[filterIndex].id);
+  if (mode === "buy") {
+    return shopStockIds(state).filter(shown).map((id) => ({ item: id, qty: 1, price: buyPrice(id), blocked: p.gold < buyPrice(id) }));
   }
-  return state.player.inventory
-    .filter((entry) => ITEMS[entry.item].category === cat && ITEMS[entry.item].type !== "currency")
-    .map((entry) => ({ item: entry.item, qty: entry.qty, price: Math.max(1, Math.floor((ITEMS[entry.item].value || 0) / 2)) }));
+  const bag = p.inventory.filter((e) => shown(e.item));
+  if (mode === "sell") {
+    return bag
+      .filter((e) => ITEMS[e.item].type !== "currency")
+      .map((e) => ({ item: e.item, qty: e.qty, price: canSell(e.item) ? sellPrice(e.item) : 0, blocked: !canSell(e.item) || spareQty(p, e) <= 0 }));
+  }
+  const gear = bag.filter((e) => equipSlotOf(e.item)).map((e) => ({
+    item: e.item,
+    qty: e.qty,
+    blocked: mode === "upgrade" ? !canUpgrade(e.item) : spareQty(p, e) <= 0,
+  }));
+  return gear.sort((a, b) => isEquipped(p, b.item) - isEquipped(p, a.item));
+}
+
+function setShopMode(state, mode) {
+  state.shop.mode = mode;
+  state.shop.cursor = 0;
+  resetGrid(state, shopLayout());
 }
 
 function updateShop(state) {
-  if (Input.cancelPressed() || Input.menuPressed()) {
-    state.mode = "OVERWORLD";
+  if (state.contextMenu) {
+    updateContextMenu(state);
     return;
   }
+  if (Input.cancelPressed() || Input.menuPressed()) {
+    closeShop(state);
+    return;
+  }
+  const layout = shopLayout();
+  const modes = shopModes(state);
   if (Input.wasPressed("KeyQ")) {
-    state.shop.mode = state.shop.mode === "buy" ? "sell" : "buy";
-    state.shop.cursor = 0;
-  }
-  if (Input.wasPressed("BracketLeft")) {
-    state.shop.filterIndex = (state.shop.filterIndex - 1 + ITEM_CATEGORIES.length) % ITEM_CATEGORIES.length;
-    state.shop.cursor = 0;
-  }
-  if (Input.wasPressed("BracketRight")) {
-    state.shop.filterIndex = (state.shop.filterIndex + 1) % ITEM_CATEGORIES.length;
-    state.shop.cursor = 0;
+    const i = modes.findIndex((m) => m.id === state.shop.mode);
+    setShopMode(state, modes[(i + 1) % modes.length].id);
   }
   if (Input.clickPos) {
-    const modeHit = (state.uiHitboxes.shopModeToggle || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
-    const catHit = !modeHit && (state.uiHitboxes.shopCategoryTabs || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
-    if (modeHit) {
-      state.shop.mode = modeHit.mode;
-      state.shop.cursor = 0;
-      Input.clickPos = null;
-    } else if (catHit) {
-      state.shop.filterIndex = catHit.index;
-      state.shop.cursor = 0;
+    const hit = (state.uiHitboxes.shopModeToggle || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
+    if (hit) {
+      setShopMode(state, hit.mode);
       Input.clickPos = null;
     }
   }
-
-  const listing = getShopListing(state);
-  if (listing.length === 0) return;
-  state.shop.cursor = Math.min(state.shop.cursor, listing.length - 1);
-
-  if (Input.wasPressed("ArrowRight")) state.shop.cursor = Math.min(state.shop.cursor + 1, listing.length - 1);
-  if (Input.wasPressed("ArrowLeft")) state.shop.cursor = Math.max(state.shop.cursor - 1, 0);
-  if (Input.wasPressed("ArrowDown")) state.shop.cursor = Math.min(state.shop.cursor + SHOP_GRID_COLS, listing.length - 1);
-  if (Input.wasPressed("ArrowUp")) state.shop.cursor = Math.max(state.shop.cursor - SHOP_GRID_COLS, 0);
-
-  if (Input.confirmPressed()) {
-    tradeShopItem(state, listing[state.shop.cursor]);
+  const tab = pickFilterTab(state, "shopCategoryTabs", state.shop.filterIndex, ITEM_CATEGORIES.length);
+  if (tab !== null) {
+    state.shop.filterIndex = tab;
+    state.shop.cursor = 0;
+    resetGrid(state, layout);
   }
-  if (Input.clickPos) {
-    const slotHit = (state.uiHitboxes.shopSlots || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
-    if (slotHit) {
-      // First click on a slot just selects it (matches keyboard browsing);
-      // a second click on the already-selected slot trades it - so a stray
-      // click doesn't instantly spend gold on something you meant to inspect.
-      if (state.shop.cursor === slotHit.idx) {
-        tradeShopItem(state, listing[slotHit.idx]);
-      } else {
-        state.shop.cursor = slotHit.idx;
-      }
-      Input.clickPos = null;
+
+  let listing = getShopListing(state);
+  if (Input.rightClickPos) {
+    const hit = gridSlotAt(state, layout, Input.rightClickPos);
+    if (hit && listing[hit.idx]) {
+      state.shop.cursor = hit.idx;
+      openShopContextMenu(state, listing[hit.idx], Input.rightClickPos.x, Input.rightClickPos.y);
     }
+    Input.rightClickPos = null;
+    return;
+  }
+
+  const button = clickedItemButton(state);
+  if (button && button.startsWith("bulk:")) {
+    bulkGearAction(state, button.slice(5));
+    listing = getShopListing(state);
+  }
+
+  const { cursor, act: picked } = updateItemGrid(state, layout, listing, state.shop.cursor);
+  state.shop.cursor = cursor;
+  const selected = listing[cursor];
+  // The smith's work can't be undone, so there a click only ever selects.
+  const smithing = state.shop.mode === "upgrade" || state.shop.mode === "salvage";
+  const act = smithing ? Input.confirmPressed() : picked >= 0;
+  if (selected && (act || button === "act")) actOnShopItem(state, selected);
+}
+
+function actOnShopItem(state, entry) {
+  if (state.shop.mode === "upgrade") {
+    if (!canUpgrade(entry.item)) shopFlash(state, `${ITEMS[entry.item].name} can't be improved any further.`, true);
+    else upgradeItem(state, entry.item);
+  } else if (state.shop.mode === "salvage") {
+    salvageFromShop(state, entry.item);
+  } else {
+    tradeShopItem(state, entry);
   }
 }
 
-function tradeShopItem(state, entry) {
+function openShopContextMenu(state, entry, x, y) {
   const p = state.player;
+  const options = [];
   if (state.shop.mode === "buy") {
-    if (p.gold < entry.price) {
-      state.shopFlashMessage = "Not enough gold.";
-    } else {
-      p.gold -= entry.price;
-      addItem(state, entry.item, 1);
-      state.shopFlashMessage = `Bought ${ITEMS[entry.item].name}.`;
-      logEvent(state, `Bought ${ITEMS[entry.item].name} for ${entry.price} gold.`, "loot");
+    const single = !!equipSlotOf(entry.item) && ITEMS[entry.item].generated;
+    for (const n of single ? [1] : [1, 5, 10]) {
+      options.push({ label: `Buy ${n} for ${n * entry.price}g`, disabled: p.gold < n * entry.price, onSelect: () => tradeShopItem(state, entry, n) });
     }
   } else {
-    p.gold += entry.price;
-    removeItem(state, entry.item, 1);
-    state.shopFlashMessage = `Sold ${ITEMS[entry.item].name}.`;
-    logEvent(state, `Sold ${ITEMS[entry.item].name} for ${entry.price} gold.`, "info");
+    const spare = spareQty(p, entry);
+    if (state.shop.mode === "sell" && canSell(entry.item)) {
+      options.push({ label: `Sell 1 for ${entry.price}g`, disabled: spare < 1, onSelect: () => tradeShopItem(state, entry, 1) });
+      if (spare > 1) options.push({ label: `Sell all ${spare} for ${spare * entry.price}g`, onSelect: () => tradeShopItem(state, entry, spare) });
+    }
+    options.push({ label: isLocked(p, entry.item) ? "Unlock" : "Lock (can't be sold)", onSelect: () => toggleLock(state, entry.item) });
   }
-  state.shopFlashUntil = performance.now() + 1200;
+  openContextMenu(state, x, y, options);
 }
+
+function whyNotSpare(state, itemId) {
+  if (isLocked(state.player, itemId)) return "That is locked. Right-click it to unlock.";
+  return `You are wearing ${ITEMS[itemId].name}.`;
+}
+
+function tradeShopItem(state, entry, qty = 1) {
+  const p = state.player;
+  const { item } = entry;
+  const { name } = ITEMS[item];
+  const label = qty > 1 ? `${qty} ${name}` : name;
+  if (state.shop.mode === "buy") {
+    const cost = buyPrice(item) * qty;
+    if (p.gold < cost) return shopFlash(state, "Not enough gold.", true);
+    p.gold -= cost;
+    if (gearSpecs[item]) takeFromSmithRotation(item);
+    addItem(state, item, qty);
+    playSound("coin");
+    logEvent(state, `Bought ${label} for ${cost} gold.`, "loot");
+    return shopFlash(state, `Bought ${label}.`);
+  }
+
+  const held = p.inventory.find((e) => e.item === item);
+  if (!held) return null;
+  if (!canSell(item)) return shopFlash(state, `Nobody here will buy ${name}.`, true);
+  if (spareQty(p, held) < qty) return shopFlash(state, whyNotSpare(state, item), true);
+  const gain = sellPrice(item) * qty;
+  p.gold += gain;
+  removeItem(state, item, qty);
+  playSound("coin");
+  logEvent(state, `Sold ${label} for ${gain} gold.`, "info");
+  return shopFlash(state, `Sold ${label} for ${gain}g.`);
+}
+
+function salvageFromShop(state, itemId) {
+  const p = state.player;
+  const held = p.inventory.find((e) => e.item === itemId);
+  if (!held) return;
+  if (spareQty(p, held) < 1) {
+    shopFlash(state, whyNotSpare(state, itemId), true);
+    return;
+  }
+  const { name } = ITEMS[itemId];
+  // Anything above common asks first; there is no getting it back.
+  if (rarityOf(itemId).rank > 0 && !confirmTwice(state, `salvage:${itemId}`)) return;
+  const text = `Salvaged ${name}: ${describeMaterials(salvageItem(state, itemId))}.`;
+  shopFlash(state, text);
+  logEvent(state, text, "loot");
+}
+
+// Spare, unlocked, never-upgraded gear of one rarity.
+function spareGear(state, rarityId) {
+  const p = state.player;
+  return p.inventory.filter((e) => ITEMS[e.item] && equipSlotOf(e.item) && rarityOf(e.item) === RARITIES[rarityId] && !ITEMS[e.item].plus && spareQty(p, e) > 0);
+}
+
+function bulkGearAction(state, rarityId) {
+  const p = state.player;
+  const { mode } = state.shop;
+  const gear = spareGear(state, rarityId);
+  if (!gear.length || !confirmTwice(state, `bulk:${mode}:${rarityId}`)) return;
+  let count = 0, gold = 0;
+  const recovered = {};
+  for (const e of gear) {
+    const n = spareQty(p, e);
+    count += n;
+    if (mode === "sell") {
+      gold += n * sellPrice(e.item);
+      removeItem(state, e.item, n);
+    } else {
+      for (let i = 0; i < n; i++) {
+        for (const m of salvageItem(state, e.item)) recovered[m.item] = (recovered[m.item] || 0) + m.qty;
+      }
+    }
+  }
+  p.gold += gold;
+  if (mode === "sell") playSound("coin");
+  const result = mode === "sell" ? `${gold} gold` : describeMaterials(Object.entries(recovered).map(([item, qty]) => ({ item, qty })));
+  const text = `${mode === "sell" ? "Sold" : "Salvaged"} ${count} item${count > 1 ? "s" : ""}: ${result}.`;
+  shopFlash(state, text);
+  logEvent(state, text, "loot");
+}
+
+// --- drawing ---------------------------------------------------------------
 
 function renderShop(ctx, state, canvasW, canvasH) {
-  const panelX = 60, panelY = 40, panelW = canvasW - 120, panelH = canvasH - 80;
-  ctx.fillStyle = "rgba(6,10,8,0.92)";
-  ctx.fillRect(panelX, panelY, panelW, panelH);
-  ctx.strokeStyle = "#e8c97a";
-  ctx.strokeRect(panelX, panelY, panelW, panelH);
-  drawPixelFrameCorners(ctx, panelX, panelY, panelW, panelH, 16, "#e8c97a");
+  beginItemScreen(state);
+  drawItemPanel(ctx, state);
+  const { mode, filterIndex, cursor, title } = state.shop;
+  const x = 90, y = 96, w = 620, leftW = 347;
+  const rightX = x + leftW + 18, rightW = w - leftW - 18;
 
-  ctx.font = "bold 20px 'Segoe UI', sans-serif";
-  let modeX = panelX + 30;
-  const modeY = panelY + 36;
   state.uiHitboxes.shopModeToggle = [];
-  [["buy", "Buy"], ["sell", "Sell"]].forEach(([mode, label]) => {
-    const text = state.shop.mode === mode ? `> ${label} <` : label;
-    ctx.fillStyle = state.shop.mode === mode ? "#e8c97a" : "#cfd8cf";
-    ctx.fillText(text, modeX, modeY);
+  let modeX = x;
+  for (const m of shopModes(state)) {
+    setFont(ctx, 18, true);
+    const active = m.id === mode;
+    const text = active ? `> ${m.label} <` : m.label;
     const textW = ctx.measureText(text).width;
-    state.uiHitboxes.shopModeToggle.push({ mode, x: modeX - 8, y: modeY - 22, w: textW + 16, h: 30 });
-    modeX += textW + 24;
-  });
-
-  const x = panelX + 30, y = panelY + 56;
-  const w = panelW - 60, h = panelH - 56 - 44;
-  const leftW = Math.round(w * 0.56);
-  const rightX = x + leftW + 18;
-  const rightW = w - leftW - 18;
-
-  const catH = 26, catGap = 6;
-  const catW = (leftW - catGap * (ITEM_CATEGORIES.length - 1)) / ITEM_CATEGORIES.length;
-  state.uiHitboxes.shopCategoryTabs = [];
-  ITEM_CATEGORIES.forEach((cat, i) => {
-    const cx = x + i * (catW + catGap);
-    const active = i === state.shop.filterIndex;
-    ctx.fillStyle = active ? "#e8c97a" : "rgba(232,201,122,0.12)";
-    ctx.fillRect(cx, y, catW, catH);
-    ctx.strokeStyle = "rgba(232,201,122,0.5)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(cx, y, catW, catH);
-    ctx.fillStyle = active ? "#1a1206" : "#cfd8cf";
-    ctx.font = "12px 'Segoe UI', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(cat.label, cx + catW / 2, y + catH / 2 + 4);
-    state.uiHitboxes.shopCategoryTabs.push({ index: i, x: cx, y, w: catW, h: catH });
-  });
+    ctx.fillStyle = active ? "#e8c97a" : "#cfd8cf";
+    ctx.fillText(text, modeX, 76);
+    state.uiHitboxes.shopModeToggle.push({ mode: m.id, x: modeX - 8, y: 54, w: textW + 16, h: 30 });
+    modeX += textW + 20;
+  }
+  ctx.fillStyle = "#e8c97a";
+  ctx.textAlign = "right";
+  drawItemLabel(ctx, title || "Shop", x + w, 76, x + w - modeX - 6, 16, true);
   ctx.textAlign = "left";
 
-  const gridY = y + catH + 14;
-  const gridH = h - catH - 14 - 28;
-  const listing = getShopListing(state);
-  const slotSize = 54, slotGap = 8;
-  const rows = Math.max(3, Math.min(5, Math.floor((gridH + slotGap) / (slotSize + slotGap))));
+  drawFilterTabs(ctx, state, "shopCategoryTabs", ITEM_CATEGORIES.map((c) => c.label), filterIndex, x, y, leftW, 24);
 
-  state.uiHitboxes.shopSlots = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < SHOP_GRID_COLS; c++) {
-      const idx = r * SHOP_GRID_COLS + c;
-      const sx = x + c * (slotSize + slotGap);
-      const sy = gridY + r * (slotSize + slotGap);
-      const item = listing[idx];
-      const entry = item ? { item: item.item, qty: item.qty } : null;
-      drawItemSlot(ctx, sx, sy, slotSize, entry, idx === state.shop.cursor && !!entry);
-      // While buying, show how many of this item the player already has -
-      // the sell-mode badge already shows this (its qty IS the owned count),
-      // so this only applies on the buy side.
-      if (item && state.shop.mode === "buy") {
-        const owned = getOwnedQty(state, item.item);
-        if (owned > 0) {
-          ctx.fillStyle = "rgba(10,14,12,0.85)";
-          ctx.font = "bold 10px 'Segoe UI', sans-serif";
-          const label = `(${owned})`;
-          const labelW = ctx.measureText(label).width;
-          ctx.fillRect(sx + 1, sy + 1, labelW + 6, 13);
-          ctx.fillStyle = "#9adf7a";
-          ctx.fillText(label, sx + 4, sy + 11);
-        }
-      }
-      if (item) state.uiHitboxes.shopSlots.push({ idx, x: sx, y: sy, w: slotSize, h: slotSize });
+  const layout = shopLayout(x, y);
+  const listing = getShopListing(state);
+  renderItemGrid(ctx, state, layout, listing, cursor, {
+    emptyText: { buy: "Nothing in stock", sell: "Nothing to sell", upgrade: "No equipment to upgrade", salvage: "No equipment to salvage" }[mode],
+    slotOptions: (entry) => {
+      const owned = mode === "buy" ? countItem(state, entry.item) : 0;
+      return {
+        dim: entry.blocked,
+        badge: owned > 0 ? `(${owned})` : "",
+        upgradeFor: mode === "buy" ? state.player : null,
+        tip: mode === "buy" ? { price: entry.price } : {},
+      };
+    },
+  });
+
+  const selected = listing[Math.min(cursor, listing.length - 1)];
+  const barY = layout.y + gridSize(layout).h + 10;
+  if (mode === "sell" || mode === "salvage") renderBulkButtons(ctx, state, x, barY, leftW);
+  else if (mode === "buy") {
+    itemButton(ctx, state, "act", selected ? `Buy for ${selected.price}g` : "Buy", x, barY, 150, 24, { disabled: !selected || selected.blocked });
+    if (state.shop.stockId === "smith") {
+      ctx.fillStyle = "#8a9a8a";
+      drawItemLabel(ctx, "New pieces are forged every morning.", x + 160, barY + 16, leftW - 160, 11);
     }
   }
 
-  if (listing.length === 0) {
-    const gridW = SHOP_GRID_COLS * (slotSize + slotGap) - slotGap;
-    ctx.fillStyle = "#9aa89a";
-    ctx.font = "13px 'Segoe UI', sans-serif";
-    ctx.textAlign = "center";
-    const label = state.shop.mode === "buy" ? "(nothing in stock)" : "(nothing to sell)";
-    ctx.fillText(label, x + gridW / 2, gridY + (rows * (slotSize + slotGap)) / 2);
-    ctx.textAlign = "left";
-  }
-
-  const descY = y + h - 6;
-  const selected = listing[state.shop.cursor];
-  ctx.font = "13px 'Segoe UI', sans-serif";
   if (selected) {
-    const data = ITEMS[selected.item];
-    ctx.fillStyle = "#e8c97a";
-    ctx.fillText(`${data.name} - ${selected.price}g`, x, descY - 15);
+    const { name, desc, effect } = ITEMS[selected.item];
+    const price = mode === "buy" || (mode === "sell" && canSell(selected.item)) ? ` - ${selected.price}g` : "";
+    ctx.fillStyle = rarityOf(selected.item).color;
+    drawItemLabel(ctx, `${name}${price}`, x, 474, w, 13, true);
     ctx.fillStyle = "#cfd8cf";
-    ctx.fillText(data.desc, x, descY);
+    setFont(ctx, 12);
+    drawItemText(ctx, effect || desc || itemSummary(selected.item), x, 491, leftW, 15, 3);
   } else {
     ctx.fillStyle = "#9aa89a";
-    ctx.fillText("Select an item to trade.", x, descY);
+    drawItemLabel(ctx, "Select an item.", x, 474, w, 13);
   }
 
-  renderPlayerPanel(ctx, state, rightX, y, rightW, h);
+  if (mode === "upgrade" || mode === "salvage") renderSmithPanel(ctx, state, selected, rightX, y, rightW, 400);
+  else renderPlayerPanel(ctx, state, rightX, y, rightW, 380);
 
-  if (performance.now() < state.shopFlashUntil) {
-    ctx.fillStyle = "#7cd68a";
-    ctx.font = "13px 'Segoe UI', sans-serif";
+  drawItemHint(ctx, `${SHOP_MODES.find((m) => m.id === mode).hint}   Q mode   [ ] category   Esc leave`);
+  if (performance.now() < state.shopFlashUntil) drawItemToast(ctx, state.shopFlashMessage, state.shopFlashBad ? "#e88a5a" : "#7cd68a");
+  drawItemTooltip(ctx, state);
+  renderContextMenu(ctx, state);
+}
+
+function renderBulkButtons(ctx, state, x, y, w) {
+  const { mode } = state.shop;
+  const verb = mode === "sell" ? "Sell" : "Salvage";
+  const btnW = (w - 7) / 2;
+  ["common", "uncommon"].forEach((rarityId, i) => {
+    const gear = spareGear(state, rarityId);
+    const count = gear.reduce((n, e) => n + spareQty(state.player, e), 0);
+    const gold = gear.reduce((n, e) => n + spareQty(state.player, e) * sellPrice(e.item), 0);
+    const label = awaitingConfirm(state, `bulk:${mode}:${rarityId}`)
+      ? `Really ${verb.toLowerCase()} ${count}${mode === "sell" ? ` for ${gold}g` : ""}?`
+      : `${verb} all ${rarityId} gear (${count})`;
+    itemButton(ctx, state, `bulk:${rarityId}`, label, x + i * (btnW + 7), y, btnW, 24, { disabled: !count, tone: RARITIES[rarityId].color });
+  });
+}
+
+// The anvil side of the smith's screen: what the selected piece would become,
+// or what it would leave behind.
+function renderSmithPanel(ctx, state, selected, x, y, w, h) {
+  const upgrading = state.shop.mode === "upgrade";
+  ctx.fillStyle = "rgba(20,28,20,0.5)";
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = "rgba(232,201,122,0.4)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, w, h);
+  const pad = 14, innerW = w - pad * 2, left = x + pad;
+  if (!selected) {
+    ctx.fillStyle = "#9aa89a";
+    setFont(ctx, 13);
+    drawItemText(ctx, upgrading ? "Pick a piece of equipment to improve it, up to +5." : "Pick a piece of equipment to break it down for materials.", left, y + 30, innerW, 18);
+    return;
+  }
+
+  const id = selected.item;
+  const p = state.player;
+  drawItemSlot(ctx, x + w / 2 - 30, y + 12, 60, { item: id, qty: 1 }, false, { noTip: true });
+  ctx.textAlign = "center";
+  ctx.fillStyle = rarityOf(id).color;
+  const canGo = upgrading && canUpgrade(id);
+  const next = canGo ? previewUpgrade(id) : null;
+  setFont(ctx, 13, true);
+  let ly = drawItemText(ctx, next ? next.name : ITEMS[id].name, x + w / 2, y + 92, innerW, 17, 2) + 6;
+  ctx.textAlign = "left";
+
+  const row = (label, value, color) => {
+    ctx.fillStyle = "#cfd8cf";
+    drawItemLabel(ctx, label, left, ly, innerW - 96, 12);
+    ctx.fillStyle = color;
     ctx.textAlign = "right";
-    ctx.fillText(state.shopFlashMessage, panelX + panelW - 16, panelY + 24);
+    drawItemLabel(ctx, value, left + innerW, ly, 94, 12, true);
     ctx.textAlign = "left";
+    ly += 17;
+  };
+  const heading = (text) => {
+    ly += 6;
+    ctx.fillStyle = "#e8c97a";
+    drawItemLabel(ctx, text, left, ly, innerW, 12, true);
+    ly += 18;
+  };
+
+  if (!upgrading) {
+    heading("Leaves behind");
+    for (const m of salvageYield(id)) row(ITEMS[m.item].name, `x${m.qty}`, "#7cd68a");
+    if (canSell(id)) {
+      ly += 6;
+      row("Would sell for", `${sellPrice(id)}g`, "#e8c97a");
+    }
+    const asking = awaitingConfirm(state, `salvage:${id}`);
+    itemButton(ctx, state, "act", asking ? "Really break it down?" : "Salvage", left, y + h - 42, innerW, 30, { disabled: selected.blocked, tone: "#e8705a", px: 14 });
+    return;
   }
 
-  ctx.fillStyle = "#8a9a8a";
-  ctx.font = "12px 'Segoe UI', sans-serif";
-  ctx.fillText("Click to browse/trade, or: Q buy/sell   [ ] category   Arrows browse   Enter trade   Esc/I leave", panelX + 30, panelY + panelH - 16);
+  if (!canGo) {
+    ctx.fillStyle = "#9aa89a";
+    setFont(ctx, 12);
+    drawItemText(ctx, "This is as good as it will ever be.", left, ly + 10, innerW, 16);
+    return;
+  }
+  const now = itemStats(id), then = itemStatsOf(next);
+  heading("Improves");
+  for (const key of Object.keys(STAT_INFO).filter((k) => then[k])) {
+    const show = (v) => (STAT_INFO[key].flat ? String(Math.round(v)) : `${Math.round(v * 1000) / 10}%`);
+    const better = then[key] > (now[key] || 0) + 0.0004;
+    row(STAT_INFO[key].label, better ? `${show(now[key] || 0)} > ${show(then[key])}` : show(then[key]), better ? "#7cd68a" : "#9aa89a");
+  }
+  const cost = upgradeCost(id);
+  heading("Costs");
+  row("Gold", `${cost.gold}`, p.gold >= cost.gold ? "#7cd68a" : "#e88a5a");
+  for (const m of cost.materials) {
+    const have = countItem(state, m.item);
+    row(ITEMS[m.item].name, `${have}/${m.qty}`, have >= m.qty ? "#7cd68a" : "#e88a5a");
+  }
+  itemButton(ctx, state, "act", `Upgrade to +${next.plus}`, left, y + h - 42, innerW, 30, { px: 14 });
 }
 
 registerMode("SHOP", { update: updateShop, render: renderShop });

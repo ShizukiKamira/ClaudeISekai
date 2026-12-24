@@ -140,14 +140,15 @@ function findOpenTileNear(state, x, y, maxRadius = 8) {
 
 registerLocation("overworld", {
   name: "The Whispering Wood",
-  buildMap,
+  buildMap: () => buildMap(),
   populate: () => ({
     npcs: NPCS,
     itemPickups: JSON.parse(JSON.stringify(ITEM_PICKUPS)),
   }),
   spawn: (view) => {
-    spawnInitialMonsters(view, INITIAL_FIELD_MONSTERS);
-    spawnInitialRabbits(view, RABBIT_LIMIT);
+    if (!view.flags.defeated_king_slime) spawnBossMonster(view, KING_SLIME_ARENA.x, KING_SLIME_ARENA.y, "king_slime");
+    populateOverworld(view);
+    spawnInitialAnimals(view);
   },
   portals: [
     { x: HOME_EXTERIOR.doorX, y: HOME_EXTERIOR.doorY, to: "home", toX: HOME_SPAWN_INTERIOR.x, toY: HOME_SPAWN_INTERIOR.y, toDir: HOME_SPAWN_INTERIOR.dir, label: "Your Cabin" },
@@ -157,7 +158,7 @@ registerLocation("overworld", {
 registerLocation("home", {
   name: "Your Cabin",
   buildMap: buildHomeMap,
-  populate: () => ({ placedObjects: HOME_FURNITURE.map((f) => ({ ...f })) }),
+  populate: () => ({ placedObjects: HOME_FURNITURE.map((f) => ({ ...f, fixed: true })) }),
   portals: [
     { x: HOME_DOOR.x, y: HOME_DOOR.y, to: "overworld", toX: HOME_EXTERIOR.doorX, toY: HOME_EXTERIOR.doorY + 1, toDir: "down", label: "Exit" },
   ],

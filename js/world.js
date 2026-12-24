@@ -192,7 +192,11 @@ function renderMap(ctx, state) {
   // Monster/rabbit corpses - hold their item drops until looted
   state.uiHitboxes.lootButtons = [];
   state.uiHitboxes.corpseHitboxes = [];
-  for (const corpse of state.corpses) stand(corpse.y + 8, () => drawCorpse(ctx, state, corpse));
+  for (const corpse of state.corpses) {
+    const prize = rarityOf(corpsePrize(corpse).item);
+    if (prize.rank >= 2) addLight(corpse.x, corpse.y - 20, 80 + prize.rank * 10, prize.color, 0.7);
+    stand(corpse.y + 8, () => drawCorpse(ctx, state, corpse));
+  }
   stand(playerY + FEET_DY, () => drawPlayer(ctx, state, playerX, playerY));
   drawStanding();
 
@@ -264,7 +268,7 @@ function collectPlacedObject(ctx, state, obj) {
     drawOverhead(ctx, (c) => drawLabel(c, "!", obj.x * TILE_SIZE + TILE_SIZE / 2, obj.y * TILE_SIZE + 4 + Math.round(Math.sin(gameNow() / 200) * 2), "#ff6a5a", "bold 20px 'Segoe UI', sans-serif"));
   }
   if (!isNearPlayer(state, obj.x, obj.y)) return;
-  if (obj.type === "campfire") drawInteractPrompt(ctx, obj.x, obj.y);
+  if (obj.type === "campfire") drawInteractPrompt(ctx, obj.x, obj.y, "Enter: cook or rest");
   else if (obj.type === "furnace") drawInteractPrompt(ctx, obj.x, obj.y, "Enter: smelt   Hold: pick up");
   else if (obj.type === "crafting_table") drawInteractPrompt(ctx, obj.x, obj.y, "Enter: open recipes");
   else if (obj.type === "basic_trap") drawInteractPrompt(ctx, obj.x, obj.y, obj.loaded ? "Enter: collect catch" : "Enter: check trap");
@@ -797,7 +801,7 @@ function drawPlateBar(ctx, x, y, w, frac, ghost, rank) {
 // Game has no level, name or alert mark, since it never fights back.
 function drawAnimal(ctx, animal) {
   const kind = animal.kind || "rabbit";
-  if (!MONSTER_SPRITES[kind] && typeof ANIMAL_DRAWERS !== "undefined" && ANIMAL_DRAWERS[kind]) return ANIMAL_DRAWERS[kind](ctx, animal);
+  if (!MONSTER_SPRITES[kind] && ANIMAL_DRAWERS[kind]) return ANIMAL_DRAWERS[kind](ctx, animal);
   const id = MONSTER_SPRITES[kind] ? kind : "rabbit", def = MONSTER_SPRITES[id], anim = animal.moving ? "move" : "idle";
   const maxHp = typeof ANIMAL_DEFS !== "undefined" && ANIMAL_DEFS[kind] ? ANIMAL_DEFS[kind].hp : RABBIT_MAX_HP;
   const n = Math.floor((gameNow() + entitySeed(animal)) / (animal.moving ? def.moveMs : def.idleMs || 420)) % MONSTER_FRAMES[anim];
