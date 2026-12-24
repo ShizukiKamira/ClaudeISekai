@@ -455,7 +455,8 @@ function accumulateGameTicks(state, dtMs) {
 }
 
 function fireGameTick(state) {
-  state.turnCount += 1;
+  state.ticks = (state.ticks || 0) + 1;
+  if (state.ticks % TICKS_PER_CLOCK_STEP === 0) state.turnCount += 1;
   tickOutOfCombatRegen(state);
   tickHungerThirst(state);
   if (state.mode === "GAMEOVER") return;

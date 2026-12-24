@@ -254,7 +254,7 @@ registerUpdater((state) => {
 // out of the player's sight and never under something they built.
 
 const REGROW_DAYS = {
-  [TILE.HERB]: 2, [TILE.MOONLEAF]: 3, [TILE.BUSH]: 2, [TILE.SAND]: 2, [TILE.TREE]: 4, [TILE.DEAD_TREE]: 4, [TILE.ROCK]: 5,
+  [TILE.HERB]: 1, [TILE.MOONLEAF]: 1, [TILE.BUSH]: 1, [TILE.SAND]: 1, [TILE.TREE]: 2, [TILE.DEAD_TREE]: 2, [TILE.ROCK]: 2,
 };
 const REGROW_CHECK_MS = 4000;
 const REGROW_SIGHT = 14; // tiles

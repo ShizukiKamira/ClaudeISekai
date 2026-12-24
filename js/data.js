@@ -285,6 +285,7 @@ function instantiateEnemy(id, level = 1, rank = "normal") {
 // ---------------------------------------------------------------------------
 
 const TICK_INTERVAL_MS = 300;
+const TICKS_PER_CLOCK_STEP = 3; // a full day and night lasts about 6 min 45 s
 
 // ---------------------------------------------------------------------------
 // Day/night cycle
