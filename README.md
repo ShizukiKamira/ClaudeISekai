@@ -1,9 +1,9 @@
 # The Whispering Wood
 
-A small browser-based isekai RPG. You play as someone pulled from their own
-world into a mysterious forest, with no idea how to get home.
+A browser-based isekai action RPG. You play as someone pulled from their own
+world into a forest between worlds, with no idea how to get home.
 
-Built with plain HTML5 Canvas + vanilla JavaScript - no build step, no
+Built with plain HTML5 Canvas and vanilla JavaScript: no build step, no
 dependencies.
 
 ## How to play
@@ -17,40 +17,55 @@ python3 -m http.server 8000
 
 then visit `http://localhost:8000`.
 
-**Controls**
-
-- Arrow keys / WASD - move
-- Enter / Space / Z - confirm, talk to NPCs, advance dialogue
-- I / Tab - open the status & inventory menu
-- Escape / X - back out of a menu
+| Key | What it does |
+|---|---|
+| WASD / Arrows | Move, in any of 8 directions |
+| F / Click | Attack toward the mouse; cast a line at water |
+| 1 - 9 | Use the skill or item in that hotbar slot |
+| Q | Dash (3 charges) |
+| C | Crouch: slower, but harder to spot |
+| Enter / Space | Talk, open, gather, loot, confirm |
+| Right-click | Water, item and placed-object options |
+| I / Tab | Menu (Q next tab, S save) |
+| J, K, N | Quest log, skills, talents |
+| M | Map |
+| Esc | Pause; back out of anything open |
 
 ## The story
 
-You wake in the Whispering Wood, a forest between worlds. Kiri, a fox
-spirit, explains what happened and points you toward the Ancient Shrine to
-the north-east. Explore the forest, fight the creatures that lurk in the
-tall grass, collect gold and equipment, and grow strong enough to face the
-Guardian of the Between at the Shrine.
+You wake in the Whispering Wood. Kiri, a fox spirit, explains what happened
+and points you toward the Ancient Shrine to the north-east, where the Guardian
+of the Between waits. What the townsfolk remember, and a crypt full of the
+restless dead, lie between you and an answer.
 
 ## Features
 
-- Tile-based overworld with collision, tall-grass random encounters, item
-  pickups, and an NPC you can talk to
-- Turn-based battles (Attack / Skill / Item / Run) with EXP, leveling, and
-  a boss fight
-- Inventory and equipment (a weapon that boosts attack)
-- Save / continue via `localStorage`
+- Real-time combat with wind-ups to dodge, critical hits, status effects and a
+  dash that slips through blows
+- Three classes (Mage, Swordsman, Ranger), each with six active skills, two
+  passives and three talent branches
+- Four overworld zones and the Hollow Crypt, with ten monster species, elites
+  and three bosses
+- An eight-part main story, ten side quests and daily bounties
+- Six equipment slots, five rarities, nine named legendaries, upgrades and
+  salvage
+- Crafting, cooking, fishing, gathering, hunger and thirst, and a day/night
+  cycle
+- Fog-of-war map, quest tracker, event log and synthesised sound and music
+- A manual save and an autosave, both in `localStorage`
 
 ## Project structure
 
-```
-index.html        entry point
-css/style.css      page chrome
-js/data.js         map layout, items, enemies, dialogue text
-js/input.js        keyboard handling
-js/dialogue.js     textbox overlay system
-js/player.js       player stats, movement, leveling
-js/world.js        overworld rendering
-js/combat.js       turn-based battle system
-js/main.js         game states, screens, save/load, main loop
-```
+Every file in `js/` is a plain script sharing one global scope, loaded in the
+order listed in `index.html`.
+
+| Area | Files |
+|---|---|
+| Core | `core.js` (clock, events, registries), `main.js` (loop, modes), `input.js`, `save.js` |
+| Data | `data.js`, `items.js`, `classes.js`, `story.js`, `questdata.js` |
+| World | `world.js`, `locations.js`, `zones.js`, `terrain.js`, `dungeon.js`, `wildlife.js`, `survival.js` |
+| Combat | `player.js`, `combat.js`, `status.js`, `monsters.js`, `bosses.js`, `telegraph.js`, `skills.js`, `classskills.js`, `talents.js` |
+| Items | `gear.js`, `consumables.js`, `inventory.js`, `shop.js`, `crafting.js`, `furnace.js`, `chest.js`, `loot.js`, `gathering.js`, `fishing.js` |
+| Quests | `quests.js`, `questui.js`, `dialogue.js` |
+| Screens | `ui.js`, `hud.js`, `minimap.js`, `screens.js`, `settings.js`, `profile.js`, `itemui.js` |
+| Art and sound | `pixelart.js`, `tiles.js`, `sprites.js`, `monstersprites.js`, `lighting.js`, `fx.js`, `skillfx.js`, `skillicons.js`, `gearicons.js`, `audio.js` |
