@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Playable classes: starting stats, growth per level, weapon, and hotbar.
-// Their skills are in CLASS_SKILLS (skills.js), talents in talents.js.
+// Their skills are in CLASS_SKILLS (classskills.js), talents in talents.js.
 // ---------------------------------------------------------------------------
 
 // growth: added to the base stats on every level-up.
@@ -10,7 +10,7 @@
 const CLASSES = {
   mage: {
     name: "Mage",
-    blurb: "A fragile elemental caster. Hurls fire, freezes packs in place and calls down meteors, then strikes with the staff to draw mana back.",
+    blurb: "A fragile elemental caster. Hurls fire, freezes packs and calls down meteors. Striking with the staff draws mana back.",
     color: "#8e6fce",
     maxHp: 60, maxMp: 40, atk: 8, def: 3,
     growth: { hp: 12, mp: 6, atk: 3, def: 1 },

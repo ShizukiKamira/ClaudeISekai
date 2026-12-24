@@ -202,9 +202,11 @@ function announceLevelUp(state) {
   const learned = learnUnlockedSkills(state);
   logEvent(state, `Level ${p.level}! +${STAT_POINTS_PER_LEVEL} stat points, +1 talent point (N).`, "heal");
   logLearnedSkills(state, learned);
-  fxLevelUp(state);
   const [cx, cy] = entityCenter(p);
-  combatText(cx, cy - 46, `Level ${p.level}!`, { color: "#f6d97a", size: 20, ms: 1800 });
+  if (p.exp < p.expToNext) { // the last of several levels at once speaks for them all
+    fxLevelUp(state);
+    combatText(cx, cy - 46, `Level ${p.level}!`, { color: "#f6d97a", size: 20, ms: 1800 });
+  }
   if (!learned.length) return `Level ${p.level}! +${STAT_POINTS_PER_LEVEL} stat points, +1 talent point.`;
   const { skill, slotIndex } = learned.find((l) => l.skill.type === "active") || learned[0];
   combatText(cx, cy - 26, skill.name, { color: "#8ff0c0", size: 14, ms: 2200 });
