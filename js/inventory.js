@@ -254,6 +254,26 @@ function drawStaffIcon(ctx, cx, cy, s, gemColor) {
   ctx.restore();
 }
 
+function drawBowIcon(ctx, cx, cy, s) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-Math.PI / 4);
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#e8e2d0";
+  ctx.lineWidth = Math.max(1, s * 0.03);
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.12, -s * 0.44);
+  ctx.lineTo(-s * 0.12, s * 0.44);
+  ctx.stroke();
+  ctx.strokeStyle = "#8a5a34";
+  ctx.lineWidth = Math.max(2, s * 0.09);
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.12, -s * 0.44);
+  ctx.quadraticCurveTo(s * 0.42, 0, -s * 0.12, s * 0.44);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawCharmIcon(ctx, cx, cy, s) {
   ctx.strokeStyle = "#c7a75f";
   ctx.lineWidth = 2;
@@ -877,7 +897,17 @@ function drawBerryIcon(ctx, cx, cy, s) {
   });
 }
 
+// itemId -> fn(ctx, cx, cy, size), for items whose module draws its own icon.
+const ITEM_ICONS = {
+  short_bow: drawBowIcon,
+  hunter_bow: drawBowIcon,
+};
+
 function drawItemIcon(ctx, itemId, cx, cy, s) {
+  if (ITEM_ICONS[itemId]) {
+    ITEM_ICONS[itemId](ctx, cx, cy, s);
+    return;
+  }
   ctx.save();
   switch (itemId) {
     case "potion":

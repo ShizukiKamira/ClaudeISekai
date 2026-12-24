@@ -1,29 +1,6 @@
 // ---------------------------------------------------------------------------
-// In-world HUD: status box, hotbar bars, context menu, event log, night light
+// In-world HUD: status box, hotbar bars, context menu, event log
 // ---------------------------------------------------------------------------
-
-// A soft "torch-light" bubble follows the player through the dark instead
-// of a flat screen-wide tint - lit near them, easing out to full night
-// darkness toward the edges of the view, Core Keeper/Terraria-style.
-function renderNightOverlay(state) {
-  const loc = currentLocation(state);
-  if (loc.lit) return;
-  const darkness = loc.dark ? 1 : 1 - getDaylightFactor(state.turnCount);
-  if (darkness <= 0) return;
-
-  const px = state.player.pixelX + TILE_SIZE / 2 - Camera.x;
-  const py = state.player.pixelY + TILE_SIZE / 2 - Camera.y;
-  const litRadius = TILE_SIZE * 3.2;
-  const fadeRadius = TILE_SIZE * 6.5;
-  const alpha = darkness * 0.82;
-
-  const grad = ctx.createRadialGradient(px, py, 0, px, py, fadeRadius);
-  grad.addColorStop(0, "rgba(6,10,30,0)");
-  grad.addColorStop(Math.min(0.95, litRadius / fadeRadius), `rgba(6,10,30,${(alpha * 0.15).toFixed(3)})`);
-  grad.addColorStop(1, `rgba(6,10,30,${alpha.toFixed(3)})`);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-}
 
 function renderHud() {
   const p = state.player;
