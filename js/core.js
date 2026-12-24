@@ -73,6 +73,9 @@ function registerMode(name, def) {
   MODE_DEFS[name] = def;
 }
 
+// placedObject type -> fn(state, obj), run when the player interacts with one.
+const OBJECT_INTERACTIONS = {};
+
 // fn(ctx, state), drawn in screen space after the built-in HUD.
 const HUD_WIDGETS = [];
 

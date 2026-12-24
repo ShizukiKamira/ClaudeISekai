@@ -239,9 +239,7 @@ function talkToNpc(state, npc) {
 // and handled the target, so callers can fall back to other behavior (e.g.
 // the tile-based gather chain) when it's something with no interaction of
 // its own (a bridge, say). Other modules add object types via
-// OBJECT_INTERACTIONS.
-const OBJECT_INTERACTIONS = {}; // placedObject type -> fn(state, obj)
-
+// OBJECT_INTERACTIONS (core.js).
 function performInteraction(state, target) {
   if (target.npc) {
     const npc = target.npc;
