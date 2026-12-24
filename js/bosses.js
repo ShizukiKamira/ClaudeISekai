@@ -29,6 +29,7 @@ function spawnBossMonster(state, x, y, bossId = "guardian") {
     queue: [], // { at, fn } steps of the attack in progress
     leap: null,
     awayMs: 0,
+    stunEndsAt: 0,
     stunImmuneUntil: 0,
   });
   state.monsters.push(boss);
@@ -87,6 +88,7 @@ GameEvents.on("gameLoaded", (state) => {
 
 function holdBossTimers(boss, gap) {
   boss.busyUntil += gap;
+  boss.stunEndsAt += gap;
   boss.stunImmuneUntil += gap;
   if (boss.nextRainAt) boss.nextRainAt += gap;
   for (const step of boss.queue) step.at += gap;
@@ -145,15 +147,15 @@ function updateBoss(state, boss, dt) {
   chasePlayer(state, boss, dt, contactDist(boss) + 4);
 }
 
+// One short stun, then a long immunity. The end is fixed when it lands, so
+// stunning it again in the meantime can't draw it out.
 function shrugOffStun(boss, now) {
-  const stun = findStatus(boss, "stun");
-  if (!stun) return;
-  if (now < boss.stunImmuneUntil && !boss.stunning) boss.statuses = boss.statuses.filter((s) => s !== stun);
-  else if (!boss.stunning) {
-    stun.until = Math.min(stun.until, now + BOSS_STUN_MAX_MS);
+  if (!findStatus(boss, "stun")) return;
+  if (now >= boss.stunImmuneUntil) {
+    boss.stunEndsAt = now + BOSS_STUN_MAX_MS;
     boss.stunImmuneUntil = now + BOSS_STUN_IMMUNE_MS;
   }
-  boss.stunning = !!findStatus(boss, "stun");
+  if (now >= boss.stunEndsAt) boss.statuses = boss.statuses.filter((s) => s.id !== "stun");
 }
 
 function runBossQueue(state, boss, now) {
