@@ -163,6 +163,7 @@ let frameDt = 1 / 60; // last raw (pre-hitstop) frame delta, in seconds - camera
 
 function loop(now) {
   let dt = Math.min(0.05, (now - lastTime) / 1000);
+  watchFrameRate(now - lastTime);
   lastTime = now;
   frameDt = dt;
   if (state.mode === "OVERWORLD" && !Dialogue.active) advanceGameClock(dt * 1000);

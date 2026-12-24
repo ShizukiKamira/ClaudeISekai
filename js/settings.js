@@ -37,7 +37,7 @@ function changeSetting(key, value) {
 // scales that down, so text and pixel edges stay sharp instead of smearing.
 // ---------------------------------------------------------------------------
 
-const GameDisplay = { canvas: null, ctx: null, logicalW: 0, logicalH: 0, scale: 1, shownW: 0, pinned: false, inline: null };
+const GameDisplay = { canvas: null, ctx: null, logicalW: 0, logicalH: 0, scale: 1, shownW: 0, pinned: false, inline: null, maxScale: 2, slowMs: 0 };
 
 function attachDisplay(canvas, ctx) {
   Object.assign(GameDisplay, {
@@ -88,7 +88,7 @@ function fitDisplay() {
   setBackingScale(1);
   const shown = canvas.getBoundingClientRect();
   const ratio = (shown.width * (window.devicePixelRatio || 1)) / GameDisplay.logicalW;
-  if (ratio > 0.6 && Math.abs(ratio - 1) > 0.01) setBackingScale(2);
+  if (GameDisplay.maxScale > 1 && ratio > 0.6 && Math.abs(ratio - 1) > 0.01) setBackingScale(2);
   // On a page that sizes the canvas from its own pixel dimensions, doubling
   // those would double it on screen too.
   if (Math.abs(canvas.getBoundingClientRect().width - shown.width) > 0.5) {
@@ -97,6 +97,19 @@ function fitDisplay() {
     GameDisplay.pinned = true;
   }
   GameDisplay.shownW = canvas.getBoundingClientRect().width;
+}
+
+const SLOW_FRAME_MS = 40;
+const SLOW_LIMIT_MS = 4000;
+
+// A computer that cannot keep up with the sharp canvas gets the plain one.
+// Very long gaps are a hidden tab, not a slow frame.
+function watchFrameRate(frameMs) {
+  if (GameDisplay.scale === 1 || frameMs > 400) return;
+  GameDisplay.slowMs = Math.max(0, GameDisplay.slowMs + (frameMs > SLOW_FRAME_MS ? frameMs : -frameMs));
+  if (GameDisplay.slowMs < SLOW_LIMIT_MS) return;
+  GameDisplay.maxScale = 1;
+  fitDisplay();
 }
 
 // ---------------------------------------------------------------------------
