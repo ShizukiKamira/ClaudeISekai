@@ -6,7 +6,18 @@
 const HUD_PANEL = "rgba(10,14,12,0.82)";
 const STATUS_BOX = { x: 8, y: 8, w: 222, h: 74 };
 
+// Time as the HUD sees it. The game clock stops while a textbox is up, which
+// would freeze a banner on screen; this one keeps going, but holds while some
+// other screen covers the HUD, so nothing announced there goes by unseen.
+let hudClock = 0;
+let hudFrameAt = 0;
+const hudNow = () => hudClock;
+
 function renderHud() {
+  const frameAt = performance.now();
+  hudClock += Math.min(100, frameAt - hudFrameAt);
+  hudFrameAt = frameAt;
+
   renderDangerEdges(ctx, state);
   renderStatusBox(ctx, state);
   renderStatusEffects(ctx, state);
@@ -358,11 +369,11 @@ const hudBanners = { place: null, level: null }; // { owner, title, note, color,
 function announcePlace(state, title, note = "", color = UI_GOLD) {
   const current = hudBanners.place;
   // Arriving somewhere can announce both the location and the zone it is in.
-  if (current && current.owner === state && current.title === title && gameNow() - current.at < ZONE_BANNER_MS) {
+  if (current && current.owner === state && current.title === title && hudNow() - current.at < ZONE_BANNER_MS) {
     if (note) Object.assign(current, { note, color });
     return;
   }
-  hudBanners.place = { owner: state, title, note, color, at: gameNow() };
+  hudBanners.place = { owner: state, title, note, color, at: hudNow() };
 }
 
 GameEvents.on("locationEntered", (state, { id }) => announcePlace(state, LOCATIONS[id].name));
@@ -375,12 +386,12 @@ GameEvents.on("zoneEntered", (state, { zone }) => {
   announcePlace(state, zone.name, tooHard ? `${range} - tread carefully` : range, tooHard ? "#e88a5a" : zone.color);
 });
 GameEvents.on("levelUp", (state, { level }) => {
-  hudBanners.level = { owner: state, title: `Level ${level}`, note: "", at: gameNow() };
+  hudBanners.level = { owner: state, title: `Level ${level}`, note: "", at: hudNow() };
 });
 
 // 0..1 over a banner's life: quick in, hold, slow out.
 function bannerFade(banner, lifeMs) {
-  const age = gameNow() - banner.at;
+  const age = hudNow() - banner.at;
   if (age < 0 || age > lifeMs) return 0;
   return Math.min(1, age / 250, (lifeMs - age) / 700);
 }
@@ -428,7 +439,7 @@ function renderPlaceBanner(ctx, banner, alpha) {
 
 function renderLevelBanner(ctx, state, banner, alpha) {
   const cx = canvas.width / 2, cy = 142;
-  const age = gameNow() - banner.at;
+  const age = hudNow() - banner.at;
   ctx.save();
   ctx.globalAlpha = alpha;
   drawBannerBand(ctx, cy, 74, 170, "20,16,6", 0.75);
@@ -499,8 +510,16 @@ function renderDangerEdges(ctx, state) {
   ctx.restore();
 }
 
+// The message line's end, on the HUD's clock.
+const hudFlash = { owner: null, gameUntil: 0, until: 0 };
+
 function renderWorldFlash(ctx, state) {
   if (gameNow() >= state.worldFlashUntil || !state.worldFlashMessage) return;
+  if (hudFlash.owner !== state || hudFlash.gameUntil !== state.worldFlashUntil) {
+    Object.assign(hudFlash, { owner: state, gameUntil: state.worldFlashUntil, until: hudNow() + state.worldFlashUntil - gameNow() });
+  }
+  const left = hudFlash.until - hudNow();
+  if (left <= 0) return;
   ctx.save();
   ctx.font = `bold 13px ${UI_FONT}`;
   let lines = uiWrapLines(ctx, state.worldFlashMessage, 400);
@@ -510,7 +529,7 @@ function renderWorldFlash(ctx, state) {
   }
   const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 24;
   const top = lines.length > 1 ? 4 : 14;
-  ctx.globalAlpha = Math.min(1, (state.worldFlashUntil - gameNow()) / 250);
+  ctx.globalAlpha = Math.min(1, left / 250);
   ctx.fillStyle = "rgba(10,14,12,0.72)";
   ctx.fillRect((canvas.width - w) / 2, top, w, lines.length * 15 + 7);
   ctx.textAlign = "center";
@@ -589,12 +608,12 @@ const STARTER_HINT = [["WASD", "move"], ["F", "attack"], ["Q", "dash"], ["Enter"
 let starterHint = null; // { owner, until }
 
 GameEvents.on("newGame", (state) => {
-  starterHint = { owner: state, until: gameNow() + STARTER_HINT_MS };
+  starterHint = { owner: state, until: hudNow() + STARTER_HINT_MS };
 });
 
 function renderStarterHint(ctx, state) {
   if (!starterHint || starterHint.owner !== state) return;
-  const left = starterHint.until - gameNow();
+  const left = starterHint.until - hudNow();
   if (left <= 0) return;
   ctx.save();
   ctx.globalAlpha = Math.min(1, left / 1500);
@@ -741,7 +760,7 @@ const EVENT_LOG_COLORS = {
 };
 
 function logEvent(state, text, kind = "info") {
-  state.eventLog.push({ text, kind, at: gameNow() });
+  state.eventLog.push({ text, kind, at: hudNow() });
   if (state.eventLog.length > EVENT_LOG_MAX) state.eventLog.shift();
 }
 
@@ -827,7 +846,7 @@ function eventLogOpacity(state, minimized) {
   const now = performance.now();
   const { x, y, w, h } = state.eventLogRect;
   const last = state.eventLog[state.eventLog.length - 1];
-  const age = last ? gameNow() - last.at : Infinity;
+  const age = last ? hudNow() - last.at : Infinity;
   const fresh = uiClamp(1 - (age - EVENT_LOG_IDLE_MS) / EVENT_LOG_FADE_MS, 0, 1);
   const awake = Math.max(fresh, uiClamp(1 - (now - eventLogHoverAt - 600) / EVENT_LOG_FADE_MS, 0, 1));
   const reach = awake > 0.2 && !minimized ? h : EVENT_LOG_HEADER_H;
