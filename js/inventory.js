@@ -28,7 +28,7 @@ function updateInventoryTab(state) {
 
   // The browser also reports the end of a drag as a click where it landed.
   const down = Input.mouseDownPos, up = Input.mouseUpPos;
-  if (down && up && Math.hypot(up.x - down.x, up.y - down.y) > DRAG_CLICK_THRESHOLD) Input.clickPos = null;
+  if (down && up && Math.hypot(up.x - down.x, up.y - down.y) > ITEM_DRAG_PX) Input.clickPos = null;
   updateHotbarDrag(state, items, layout.key, "invHotbarSlots");
   // Released outside the canvas, so no mouse-up ever arrived.
   if (state.dragging && !Input.mouseIsDown && !Input.mouseUpPos) {

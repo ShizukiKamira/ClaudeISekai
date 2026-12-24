@@ -53,6 +53,7 @@ function drawItemLabel(ctx, text, x, y, maxW, px, bold = false) {
 
 // --- frame, buttons, tabs --------------------------------------------------
 
+const ITEM_DRAG_PX = 6; // a press that travels further than this is a drag, not a click
 const ITEM_PANEL = { x: 60, y: 40, w: 680, h: 520 };
 
 function beginItemScreen(state) {

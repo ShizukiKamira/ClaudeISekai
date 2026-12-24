@@ -159,7 +159,7 @@ function updateChest(state) {
     const slot = findSlotAt(state, down.x, down.y);
     if (slot && chestSideAt(up.x, up.y) === otherSide(slot.side)) moveChestStack(state, slot.side, slot.item);
     // The browser also reports the end of a drag as a click where it landed.
-    if (Math.hypot(up.x - down.x, up.y - down.y) > DRAG_CLICK_THRESHOLD) Input.clickPos = null;
+    if (Math.hypot(up.x - down.x, up.y - down.y) > ITEM_DRAG_PX) Input.clickPos = null;
     Input.mouseDownPos = null;
   }
 
@@ -278,7 +278,7 @@ function renderChest(ctx, state, canvasW, canvasH) {
 
   const from = Input.mouseIsDown && Input.mouseDownPos;
   const held = from && !state.chestPrompt && findSlotAt(state, from.x, from.y);
-  if (held && Math.hypot(Input.mousePos.x - from.x, Input.mousePos.y - from.y) > DRAG_CLICK_THRESHOLD) {
+  if (held && Math.hypot(Input.mousePos.x - from.x, Input.mousePos.y - from.y) > ITEM_DRAG_PX) {
     const target = chestSideAt(Input.mousePos.x, Input.mousePos.y);
     if (target === otherSide(held.side)) {
       const { x, y } = CHEST_SIDES[target];
