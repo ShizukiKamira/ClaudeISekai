@@ -240,7 +240,7 @@ function circleBlocked(state, cx, cy, r, self) {
     if (hits(o.x * TILE_SIZE + TILE_SIZE / 2, o.y * TILE_SIZE + TILE_SIZE / 2, r + TILE_SIZE * 0.4)) return true;
   }
   for (const m of state.monsters) {
-    if (m === self) continue;
+    if (m === self || m.airborne) continue;
     if (hits(m.pixelX + TILE_SIZE / 2, m.pixelY + TILE_SIZE / 2, r + monsterRadius(m))) return true;
   }
   if (self !== state.player) {

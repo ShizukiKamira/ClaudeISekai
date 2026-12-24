@@ -571,7 +571,8 @@ function keepRange(state, monster, dt, near, far) {
   }
   const away = Math.atan2(cy - py, cx - px);
   const angle = d < near ? away + monster.side * 0.5 : away + monster.side * 1.7;
-  const speed = effectiveMoveSpeed(monster) * (d < near ? 1 : 0.45);
+  // Backing off is slower than the player's approach, or it could never be caught.
+  const speed = effectiveMoveSpeed(monster) * (d < near ? 0.7 : 0.45);
   const moved = driveMonster(state, monster, angle, speed, dt);
   if (moved < speed * dt * 0.4) monster.side = -monster.side;
   monster.moving = moved > 0.05;
@@ -763,6 +764,18 @@ function startWindup(state, monster, kind, ms, { track = 0.5, data = {} } = {}) 
   return monster.attack;
 }
 
+// A blow spoils a bowman's or caster's aim, so closing in on one pays off.
+const FLINCH_MS = 260;
+const MAX_FLINCHES = 2; // per attack
+GameEvents.on("monsterHit", (state, { monster }) => {
+  const attack = monster.attack;
+  if (!attack || !["archer", "caster"].includes(monster.role) || (attack.flinches || 0) >= MAX_FLINCHES) return;
+  attack.flinches = (attack.flinches || 0) + 1;
+  attack.hitAt += FLINCH_MS;
+  monster.windupUntil += FLINCH_MS;
+  if (attack.hazard) attack.hazard.fireAt += FLINCH_MS;
+});
+
 function cancelAttack(monster) {
   if (!monster.attack) return;
   if (monster.attack.hazard) monster.attack.hazard.cancelled = true;
@@ -865,7 +878,7 @@ const ATTACK_RELEASES = {
     playSound("cast_arcane");
     // An elite's volley leaves gaps wide enough to step into, and point-blank
     // it still only counts as one hit.
-    const volley = m.enemy.rank === "elite" ? { landed: false } : null;
+    const volley = m.enemy.rank === "elite" ? { safeUntil: 0 } : null;
     for (const off of volley ? [-0.5, 0, 0.5] : [0]) {
       const shared = { radius: 8, volley, mult: volley ? 0.85 : 1 };
       if (m.enemy.bolt === "wisp_orb") fireMonsterBolt(state, m, attack.angle + off, { kind: "wisp_orb", speed: 135, life: 2800, homing: off ? 0 : 1.2, ...shared });
@@ -880,6 +893,9 @@ const ATTACK_RELEASES = {
   },
 };
 
+// Shots given the same `volley` object cannot all land in one instant.
+const VOLLEY_GRACE_MS = 700;
+
 function fireMonsterBolt(state, monster, angle, { kind, speed, life, radius, mult = 1, text = "", homing = 0, onHit = null, volley = null }) {
   const [cx, cy] = centerOf(monster);
   const lead = monsterRadius(monster) * 0.6;
@@ -888,8 +904,8 @@ function fireMonsterBolt(state, monster, angle, { kind, speed, life, radius, mul
     x: cx + Math.cos(angle) * lead, y: cy + Math.sin(angle) * lead,
     angle, speed, maxLifeMs: life, radius,
     onHitPlayer: () => {
-      if (volley && volley.landed) return;
-      if (volley) volley.landed = true;
+      if (volley && gameNow() < volley.safeUntil) return;
+      if (volley) volley.safeUntil = gameNow() + VOLLEY_GRACE_MS;
       monsterHitsPlayer(state, monster, mult, { text, onHit });
     },
   });

@@ -56,7 +56,7 @@ function resetBoss(state, boss) {
     return;
   }
   Object.assign(boss, {
-    alert: false, engaged: false, phase: 0, busyUntil: 0, queue: [], leap: null, awayMs: 0, windupUntil: 0,
+    alert: false, engaged: false, phase: 0, busyUntil: 0, queue: [], leap: null, airborne: false, awayMs: 0, windupUntil: 0,
     nextAttackAt: 0, currentHp: boss.enemy.hp, pixelX: boss.homeX, pixelY: boss.homeY, moving: false, nextRainAt: 0,
   });
   clearStatuses(boss);
@@ -208,6 +208,7 @@ function openGroundNear(state, boss, x, y) {
 // Carries the boss to a point through the air (height > 0) or in a rush.
 function startLeap(boss, x, y, ms, height, onLand) {
   const now = gameNow();
+  boss.airborne = height > 0; // the player may run beneath it
   boss.leap = {
     fromX: boss.pixelX, fromY: boss.pixelY, toX: x - TILE_SIZE / 2, toY: y - TILE_SIZE / 2, startAt: now, landAt: now + ms, height, onLand,
   };
@@ -221,6 +222,7 @@ function stepLeap(state, boss, now) {
   boss.pixelY = l.fromY + (l.toY - l.fromY) * t - Math.sin(t * Math.PI) * l.height;
   if (t < 1) return;
   boss.leap = null;
+  boss.airborne = false;
   pushPlayerOut(state, boss);
   if (l.onLand) l.onLand();
 }
@@ -246,18 +248,33 @@ registerWorldLayer("ground", (ctx, state) => {
 
 // --- who does what ---------------------------------------------------------
 
+// It never comes down right at the water's edge, so whoever is backed up
+// against it still has somewhere to run.
+const SLIME_LANDING_RADIUS = 150;
+
 function kingSlimeLeap(state, boss, windup, air, recover, onDone) {
-  const [lx, ly] = leadPoint(state, 260);
+  let [lx, ly] = leadPoint(state, 120);
+  const hx = boss.homeX + TILE_SIZE / 2, hy = boss.homeY + TILE_SIZE / 2;
+  const out = Math.hypot(lx - hx, ly - hy);
+  if (out > SLIME_LANDING_RADIUS) {
+    lx = hx + ((lx - hx) / out) * SLIME_LANDING_RADIUS;
+    ly = hy + ((ly - hy) / out) * SLIME_LANDING_RADIUS;
+  }
   const [x, y] = openGroundNear(state, boss, lx, ly);
   bossCommit(boss, windup + air, windup + air + recover);
   bossHazard(state, boss, {
-    shape: "circle", x, y, r: 84, delay: windup + air, mult: 1.45, fx: "slam", lingerMs: 500, text: "King Slime crashes down on you!",
+    shape: "circle", x, y, r: 72, delay: windup + air, mult: 1.35, fx: "slam", lingerMs: 500, text: "King Slime crashes down on you!",
     onFire: (s) => {
       playSound("explosion");
       triggerShake(s, 380, 8);
-      bossHazard(s, boss, { shape: "ring", x, y, r: 60, maxR: boss.phase >= 2 ? 290 : 230, speed: 235, w: 20, delay: 0, mult: 0.75, color: "#5fd18a", text: "The shockwave knocks you back!" });
       if (onDone) onDone();
     },
+  });
+  // Its reach is such that running from the first shadow clears it; a dash
+  // through the wave is for whoever wants to stay close.
+  bossHazard(state, boss, {
+    shape: "ring", x, y, r: 60, maxR: 165, speed: 185, w: 18, delay: windup + air, mult: 0.75, color: "#5fd18a",
+    text: "The shockwave knocks you back!",
   });
   bossAfter(boss, windup, () => startLeap(boss, x, y, air, 110, null));
 }
@@ -292,8 +309,8 @@ const BOSS_LOGIC = {
         id: "leap", weight: 5,
         start(state, boss) {
           if (boss.phase < 2) return kingSlimeLeap(state, boss, 480, 640, 1500);
-          return kingSlimeLeap(state, boss, 380, 560, 2600, () => {
-            bossAfter(boss, 260, () => kingSlimeLeap(state, boss, 280, 540, 1500));
+          return kingSlimeLeap(state, boss, 460, 580, 2800, () => {
+            bossAfter(boss, 260, () => kingSlimeLeap(state, boss, 420, 560, 1500));
           });
         },
       },
@@ -305,9 +322,10 @@ const BOSS_LOGIC = {
             const aim = angleToPlayer(state, boss);
             const shots = boss.phase >= 2 ? [-0.5, -0.25, 0, 0.25, 0.5] : [-0.3, 0, 0.3];
             playSound("cast_ice");
+            const volley = { safeUntil: 0 };
             for (const off of shots) {
               fireMonsterBolt(state, boss, aim + off, {
-                kind: "slime_glob", speed: 215, life: 2000, radius: 10, mult: 0.7, text: "A glob of slime hits you!",
+                kind: "slime_glob", speed: 215, life: 2000, radius: 10, mult: 0.7, volley, text: "A glob of slime hits you!",
                 onHit: (s) => applyStatus(s, s.player, "slow", { ms: 1300 }),
               });
             }
@@ -368,12 +386,12 @@ const BOSS_LOGIC = {
         id: "cleave", weight: 5, when: (s, b, d) => d < 125,
         start(state, boss) {
           const sweep = (delay) => bossHazard(state, boss, {
-            shape: "cone", r: 122, half: 1.1, angle: angleToPlayer(state, boss), delay, mult: 1.2, text: "The Hollow King cleaves you!",
+            shape: "cone", r: 112, half: 1.05, angle: angleToPlayer(state, boss), delay, mult: 1.2, text: "The Hollow King cleaves you!",
             onFire: (s) => { playSound("swing"); triggerShake(s, 160, 4); },
           });
-          bossCommit(boss, 680, boss.phase >= 2 ? 2250 : 1600);
+          bossCommit(boss, 680, boss.phase >= 2 ? 2350 : 1600);
           sweep(680);
-          if (boss.phase >= 2) bossAfter(boss, 820, () => { boss.windupUntil = gameNow() + 520; sweep(520); });
+          if (boss.phase >= 2) bossAfter(boss, 820, () => { boss.windupUntil = gameNow() + 620; sweep(620); });
         },
       },
       {
@@ -476,7 +494,8 @@ const BOSS_LOGIC = {
       {
         id: "volley", weight: 4,
         start(state, boss) {
-          const orb = (angle, speed) => fireMonsterBolt(state, boss, angle, { kind: "rift_orb", speed, life: 3400, radius: 8, mult: 0.75, text: "A rift orb bursts against you!" });
+          const volley = { safeUntil: 0 };
+          const orb = (angle, speed) => fireMonsterBolt(state, boss, angle, { kind: "rift_orb", speed, life: 3400, radius: 8, mult: 0.75, volley, text: "A rift orb bursts against you!" });
           const spiral = boss.phase >= 1 && Math.random() < 0.5;
           if (spiral) {
             const turns = boss.phase === 2 ? 34 : 26;
@@ -491,7 +510,7 @@ const BOSS_LOGIC = {
           for (let w = 0; w < waves; w++) {
             bossAfter(boss, 650 + w * 420, () => {
               playSound("cast_arcane");
-              for (let i = 0; i < 12; i++) orb(from + ((i + (w % 2) * 0.5) * Math.PI) / 6, 150);
+              for (let i = 0; i < 10; i++) orb(from + ((i + (w % 2) * 0.5) * Math.PI) / 5, 150);
             });
           }
         },
@@ -499,8 +518,8 @@ const BOSS_LOGIC = {
       {
         id: "sweep", weight: 4, when: (s, b, d) => d < 110,
         start(state, boss) {
-          bossCommit(boss, 600, 1450);
-          bossHazard(state, boss, { shape: "cone", r: 114, half: 1.15, angle: angleToPlayer(state, boss), delay: 600, mult: 1.15, text: "The Guardian sweeps you aside!", onFire: () => playSound("swing") });
+          bossCommit(boss, 680, 1550);
+          bossHazard(state, boss, { shape: "cone", r: 108, half: 1.05, angle: angleToPlayer(state, boss), delay: 680, mult: 1.15, text: "The Guardian sweeps you aside!", onFire: () => playSound("swing") });
         },
       },
     ],

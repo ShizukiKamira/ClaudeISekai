@@ -213,6 +213,14 @@ function drawHazard(ctx, hz) {
       fillHazardCells(ctx, hz, 8, 1, hz.color);
       ctx.globalAlpha = 0.9;
       fillHazardCells(ctx, { ...hz, w: hz.w * 0.4 }, 8, 1, "#fff2c8");
+    } else { // how far the wave will carry
+      ctx.globalAlpha = 0.7;
+      ctx.fillStyle = hz.color;
+      const dots = Math.round(hz.maxR / 5);
+      for (let i = 0; i < dots; i++) {
+        const a = (i / dots) * Math.PI * 2;
+        ctx.fillRect(Math.round((hz.x + Math.cos(a) * hz.maxR) / 4) * 4, Math.round((hz.y + Math.sin(a) * hz.maxR) / 4) * 4, 8, 4);
+      }
     }
   } else if (!hz.fired) {
     const t = Math.min(1, (now - hz.startAt) / Math.max(1, hz.fireAt - hz.startAt));

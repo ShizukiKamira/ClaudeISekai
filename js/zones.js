@@ -259,7 +259,9 @@ function generateOverworld() {
 
   // The King Slime's wallow: open mud inside a broken ring of water.
   disc(KING_SLIME_ARENA.x, KING_SLIME_ARENA.y, KING_SLIME_ARENA.r + 1.4, (x, y, d) => {
-    if (d <= KING_SLIME_ARENA.r) set(x, y, d > 4.6 && rng() < 0.25 ? TILE.REEDS : TILE.MUD);
+    // Mostly firm underfoot: nobody outruns that jump through mud.
+    const muddy = d > 5.2 || smoothNoise(x / 2, y / 2, 91) > 0.62;
+    if (d <= KING_SLIME_ARENA.r) set(x, y, d > 4.6 && rng() < 0.25 ? TILE.REEDS : muddy ? TILE.MUD : TILE.GRASS);
     else if (!(x >= 9 && x <= 11 && y > KING_SLIME_ARENA.y)) set(x, y, rng() < 0.75 ? TILE.WATER : TILE.DEAD_TREE);
   });
   for (let y = 9; y <= 13; y++) set(10, y, TILE.PATH);
