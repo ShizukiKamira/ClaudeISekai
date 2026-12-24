@@ -479,9 +479,9 @@ function renderPlayerPanel(ctx, state, x, y, w, h) {
 }
 
 function drawPaperDoll(ctx, p, cx, cy) {
-  const scale = 3;
+  const scale = 2.5;
   ctx.save();
-  ctx.translate(cx - (TILE_SIZE * scale) / 2, cy - (TILE_SIZE * scale) / 2 + 2);
+  ctx.translate(cx - (TILE_SIZE * scale) / 2, cy - (TILE_SIZE * scale) / 2 + 9);
   ctx.scale(scale, scale);
   drawCharacter(ctx, 0, 0, "#f2d9a0", "down", true, false);
   drawWeaponInHand(ctx, { ...p, pixelX: 0, pixelY: 0, dir: "down", facingAngle: Math.PI / 2 });
