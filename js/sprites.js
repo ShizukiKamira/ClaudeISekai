@@ -367,7 +367,7 @@ const HEADGEAR = {
     }
     if (side) g.rect(hx + 4, y0 + 1, 5, 1, hat[1]);
     else if (!up) g.rect(hx - 6, y0 + 2, 12, 1, hat[0]);
-    if (look.feather) g.stamp(side ? hx - 8 : hx + 4, y0 - 8, ["..ww", ".wwr", ".wr.", "wr..", "w..."], { w: col("#f0ead8"), r: col("#d9584f") });
+    if (look.feather) g.stamp(side ? hx - 7 : hx + 3, y0 - 8, side ? ["ww..", "rww.", ".rw.", "..rw", "...w"] : ["..ww", ".wwr", ".wr.", "wr..", "w..."], { w: col("#f0ead8"), r: col("#d9584f") });
   },
 
   wizard({ g, side, up, hat, trim, pose }, hx, y0) {
@@ -618,15 +618,15 @@ const WEAPON_PAINTERS = {
     const w = rampFrom(look.tint, 5);
     const bend = drawn ? 1.18 : 1;
     let px = null, py = null;
-    for (let i = -12; i <= 12; i++) {
-      const t = i / 12;
+    for (let i = -10; i <= 10; i++) {
+      const t = i / 10;
       const x = Math.round(c + 5 * bend - t * t * 7 * bend), y = c + Math.round(i * (drawn ? 0.86 : 1));
       if (px !== null) g.line(px, py, x, y, w[i < 0 ? 3 : 2], 2);
       px = x;
       py = y;
     }
     g.rect(c + 3, c - 2, 3, 5, LEATHER[1]);
-    const tipX = Math.round(c + 5 * bend - 7 * bend), tipY = Math.round(12 * (drawn ? 0.86 : 1));
+    const tipX = Math.round(c + 5 * bend - 7 * bend), tipY = Math.round(10 * (drawn ? 0.86 : 1));
     g.px(tipX - 1, c - tipY, look.glow ? col(look.glow) : GOLD[2]);
     g.px(tipX - 1, c + tipY, look.glow ? col(look.glow) : GOLD[2]);
     const string = col("#efe8d2");
@@ -699,7 +699,9 @@ function heldWeapon(id, dir, opts) {
   if (kind === "bow") angle = dir === "left" || dir === "down" ? Math.PI : 0;
   if (kind === "dagger") angle = dir === "right" ? 0.4 : dir === "left" ? Math.PI - 0.4 : dir === "down" ? 2.2 : 0.9;
   const lift = kind === "staff" ? -2 : 0;
-  return { frame: weaponFrame(id, angle), x: grip.x + swing, y: grip.y + sink + lift, behind: grip.behind };
+  // Long things are held out ahead, clear of the face.
+  const ahead = kind === "staff" || kind === "bow" ? (dir === "right" ? 6 : dir === "left" ? -6 : 0) : 0;
+  return { frame: weaponFrame(id, angle), x: grip.x + ahead + swing, y: grip.y + sink + lift, behind: grip.behind };
 }
 
 function drawHeld(ctx, held, x, y, scale, opts) {

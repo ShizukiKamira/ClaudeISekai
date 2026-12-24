@@ -233,8 +233,8 @@ const MONSTER_SPRITES = {
       for (const s of [-1, 1]) {
         const sx = cx + s * 11, sy = 38 + sink;
         const swing = a.state === "move" ? walk * s * 3 : 0;
-        const [ex, ey] = raised ? [cx + s * 20, 22 - a.n * 2] : a.state === "strike" ? [cx + s * 22, 56] : [cx + s * 19, 46 + swing];
-        const [hx, hy] = raised ? [cx + s * 13, 5 - a.n * 2] : a.state === "strike" ? [cx + s * 19, 67] : [cx + s * 21, 60 + swing];
+        const [ex, ey] = raised ? [cx + s * 23, 30 - a.n] : a.state === "strike" ? [cx + s * 22, 56] : [cx + s * 19, 46 + swing];
+        const [hx, hy] = raised ? [cx + s * 27, 13 - a.n * 2] : a.state === "strike" ? [cx + s * 19, 67] : [cx + s * 21, 60 + swing];
         g.line(sx, sy, ex, ey, r[2], 5);
         g.line(sx - 1, sy - 1, ex - 1, ey - 1, r[3], 2);
         g.line(ex, ey, hx, hy, r[2], 4);
@@ -371,7 +371,7 @@ const MONSTER_SPRITES = {
         const lift = a.state === "move" ? Math.max(0, walk * s) * 3 : 0;
         for (let y = top + 34; y < 74 - lift; y++) g.rect(cx + s * 6 - 3, y, 6, 1, plate[y > 68 - lift ? 3 : y % 7 === 0 ? 0 : 2]);
         g.rect(cx + s * 6 - 4 + (dir === "right" ? 1 : 0), 72 - lift, 8, 2, plate[1]);
-        g.rect(cx + s * 6 - 3, top + 34, 1, 38 - lift - bob, plate[4]);
+        g.rect(cx + s * 6 - 3, top + 34, 1, 38 - top - lift, plate[4]);
       }
       // Ribcage showing through a split breastplate.
       for (let y = top + 13; y < top + 36; y++) {
