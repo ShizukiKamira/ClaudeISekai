@@ -517,6 +517,9 @@ function renderDangerEdges(ctx, state) {
 // The message line's end, on the HUD's clock.
 const hudFlash = { owner: null, gameUntil: 0, until: 0 };
 
+// Widest a centred message can be and still clear the status box.
+const FLASH_TEXT_W = 300;
+
 function renderWorldFlash(ctx, state) {
   if (gameNow() >= state.worldFlashUntil || !state.worldFlashMessage) return;
   if (hudFlash.owner !== state || hudFlash.gameUntil !== state.worldFlashUntil) {
@@ -526,10 +529,10 @@ function renderWorldFlash(ctx, state) {
   if (left <= 0) return;
   ctx.save();
   ctx.font = `bold 13px ${UI_FONT}`;
-  let lines = uiWrapLines(ctx, state.worldFlashMessage, 400);
+  let lines = uiWrapLines(ctx, state.worldFlashMessage, FLASH_TEXT_W);
   if (lines.length > 2) {
     ctx.font = `bold 11px ${UI_FONT}`;
-    lines = uiWrapLines(ctx, state.worldFlashMessage, 400).slice(0, 2);
+    lines = uiWrapLines(ctx, state.worldFlashMessage, FLASH_TEXT_W).slice(0, 3);
   }
   const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 24;
   const top = lines.length > 1 ? 4 : 14;

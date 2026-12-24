@@ -611,8 +611,7 @@ const introUi = { index: -1, at: 0 };
 
 function updateIntro() {
   if (Input.wasPressed("Escape") || uiHitAt(state.uiHitboxes.introSkip, Input.clickPos)) {
-    Dialogue.index = Dialogue.lines.length - 1;
-    Dialogue.advance();
+    Dialogue.finish(Dialogue.onComplete);
     return;
   }
   Dialogue.update();

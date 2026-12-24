@@ -456,7 +456,7 @@ function renderMap(ctx, state) {
       ctx.textAlign = "center";
       ctx.fillStyle = "#e8c97a";
       ctx.font = "bold 11px 'Segoe UI', sans-serif";
-      ctx.fillText(`${npc.name} (Merchant)`, npc.x * TILE_SIZE + TILE_SIZE / 2, npc.y * TILE_SIZE - 4);
+      ctx.fillText(`${npc.name} (${npc.title || "Merchant"})`, npc.x * TILE_SIZE + TILE_SIZE / 2, npc.y * TILE_SIZE - 4);
       ctx.textAlign = "left";
       if (isNearPlayer(state, npc.x, npc.y)) {
         drawInteractPrompt(ctx, npc.x, npc.y);
