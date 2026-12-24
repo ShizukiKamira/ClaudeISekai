@@ -171,11 +171,32 @@ function loop(now) {
   // weight - see triggerHitStop.
   if (now < state.hitStopUntil) dt *= HITSTOP_DT_SCALE;
 
-  update(dt);
-  render();
+  // One bad frame must not end the game: the error still reaches the console,
+  // but the next frame is scheduled regardless.
+  try {
+    update(dt);
+    dropStaleUiState();
+    render();
+  } finally {
+    Input.endFrame();
+    requestAnimationFrame(loop);
+  }
+}
 
-  Input.endFrame();
-  requestAnimationFrame(loop);
+let lastScreen = "";
+
+// Drags, prompts and right-click menus belong to the screen they began on.
+function dropStaleUiState() {
+  const screen = state.mode === "MENU" ? `MENU:${state.menuTab}` : state.mode;
+  if (screen !== lastScreen) {
+    lastScreen = screen;
+    state.dragging = null;
+    state.contextMenu = null;
+    state.storePrompt = null;
+    Input.mouseDownPos = null;
+  } else if (state.dragging && !Input.mouseIsDown && !Input.mouseUpPos) {
+    state.dragging = null; // released outside the canvas
+  }
 }
 
 function update(dt) {
@@ -409,8 +430,11 @@ function updateOverworld(dt) {
     const corpseHit = (state.uiHitboxes.corpseHitboxes || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
     if (corpseHit) {
       const corpse = state.corpses.find((c) => c.id === corpseHit.corpseId);
-      if (corpse) openCorpseLoot(state, corpse);
-      Input.clickPos = null;
+      const p = state.player;
+      if (corpse && dist2D(p.pixelX + TILE_SIZE / 2, p.pixelY + TILE_SIZE / 2, corpse.x, corpse.y) <= CORPSE_LOOT_RANGE) {
+        openCorpseLoot(state, corpse);
+        Input.clickPos = null;
+      }
     }
   }
 
@@ -422,7 +446,8 @@ function updateOverworld(dt) {
     const withinRange = chebyshevDist(clicked.x, clicked.y, state.player.tileX, state.player.tileY) <= INTERACT_CLICK_RANGE;
     const obj = state.placedObjects.find((o) => o.x === clicked.x && o.y === clicked.y);
     const tileType = state.map[clicked.y] && state.map[clicked.y][clicked.x];
-    if (withinRange && obj) {
+    const storable = obj && !obj.fixed && ITEMS[obj.type] && ITEMS[obj.type].type === "placeable";
+    if (withinRange && storable) {
       openStorePrompt(state, obj);
       Input.rightClickPos = null;
     } else if (withinRange && tileType === TILE.WATER) {
@@ -482,7 +507,7 @@ function updateOverworld(dt) {
         handleGatherHerb(state, target.x, target.y);
       } else if (tile === TILE.MOONLEAF) {
         handleGatherMoonleaf(state, target.x, target.y);
-      } else if (tile === TILE.BUSH) {
+      } else if (FORAGE_SOURCES[tile]) {
         handleForage(state, target.x, target.y);
       } else if (tile === TILE.WATER) {
         handleDrinkWater(state);
@@ -663,8 +688,8 @@ function renderMenu() {
   if (performance.now() < state.menuFlashUntil) {
     ctx.fillStyle = "#7cd68a";
     ctx.font = "13px 'Segoe UI', sans-serif";
-    ctx.textAlign = "right";
-    ctx.fillText(state.menuFlashMessage, panelX + panelW - 16, panelY + 24);
+    ctx.textAlign = "center";
+    ctx.fillText(state.menuFlashMessage, canvas.width / 2, panelY + panelH + 22, panelW);
     ctx.textAlign = "left";
   }
 

@@ -77,7 +77,10 @@ function restoreLocationBundle(state, id, data) {
   const saved = new Map((data.itemPickups || []).map((p) => [p.id, p]));
   bundle.itemPickups = bundle.itemPickups.map((p) => saved.get(p.id) || p);
   if (data.placedObjects) bundle.placedObjects = data.placedObjects;
-  bundle.corpses = data.corpses || [];
+  for (const o of bundle.placedObjects) {
+    if (o.contents) o.contents = o.contents.filter((e) => ITEMS[e.item]);
+  }
+  bundle.corpses = (data.corpses || []).map((c) => ({ ...c, items: c.items.filter((e) => ITEMS[e.item]) }));
   bundle.resourceHits = data.resourceHits || {};
   spawnLocationEntities(state, id, bundle);
   return bundle;
@@ -136,6 +139,14 @@ function migrateSave(payload) {
   };
 }
 
+// An id with no ITEMS entry (from an older version, or cabin furniture an old
+// bug let the player pocket) would crash every screen that draws it.
+function dropUnknownItems(player) {
+  player.inventory = player.inventory.filter((e) => ITEMS[e.item]);
+  if (!ITEMS[player.weapon]) player.weapon = null;
+  if (!ITEMS[player.accessory]) player.accessory = null;
+}
+
 // Returns a complete state for the save, or null if it can't be read.
 function loadGame(save) {
   try {
@@ -146,7 +157,7 @@ function loadGame(save) {
     s.player = Object.assign(createPlayer(), payload.player);
     s.flags = Object.assign(s.flags, payload.flags);
     for (const [key, def] of Object.entries(SAVE_SECTIONS)) def.load(s, (payload.sections || {})[key]);
-    s.player.inventory = s.player.inventory.filter((e) => ITEMS[e.item]);
+    dropUnknownItems(s.player);
 
     const loc = LOCATIONS[payload.location] && LOCATIONS[payload.location].persist !== false ? payload.location : "overworld";
     const movedOut = loc !== payload.location;

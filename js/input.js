@@ -9,7 +9,7 @@ const Input = {
   clickPos: null, // {x, y} in canvas pixel space for a click this frame, cleared after the frame
   wheelDelta: 0, // accumulated mouse-wheel deltaY this frame, cleared after the frame
   rightClickPos: null, // {x, y} for a right-click (context menu) this frame, cleared after the frame
-  mouseDownPos: null, // {x, y} set on left-mouse-down this frame, cleared after the frame
+  mouseDownPos: null, // {x, y} where the held left button went down, kept until it is released
   mouseUpPos: null, // {x, y} set on left-mouse-up this frame, cleared after the frame
   mouseIsDown: false, // true continuously while the left mouse button is held (for drag rendering)
   mousePos: { x: 400, y: 300 }, // continuously-updated cursor position, never cleared
@@ -65,9 +65,9 @@ const Input = {
     this.wheelDelta = 0;
     this.rightClickPos = null;
     this.mouseUpPos = null;
-    // mouseDownPos is intentionally NOT cleared here - a drag can span many
-    // frames between mousedown and mouseup, so it persists until whoever
-    // pairs it with a mouseUpPos (e.g. chest.js's drag handling) clears it.
+    // A drag spans many frames, so its origin lasts as long as the button is
+    // held - but no longer, or a later screen would mistake it for a new press.
+    if (!this.mouseIsDown) this.mouseDownPos = null;
   },
 
   // Combines every held WASD/arrow key into one normalized vector, so
