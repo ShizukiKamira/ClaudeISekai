@@ -230,8 +230,8 @@ function shootBow(state) {
   });
 }
 
-// One arrow from the player. `kind` picks the sprite; onHit(monster) runs
-// after the damage.
+// One arrow from the player. `kind` picks the sprite, mult is a number or
+// fn(target), and onHit(monster) runs after the damage.
 function spawnArrow(state, { angle, mult, kind = "player_arrow", pierce = 0, range = bowRange(state.player), light = false, onHit = null }) {
   const p = state.player;
   return spawnProjectile(state, {
@@ -245,10 +245,10 @@ function spawnArrow(state, { angle, mult, kind = "player_arrow", pierce = 0, ran
     pierce,
     hitsAnimals: true,
     onHitMonster: (monster) => {
-      strikeMonster(state, monster, { mult, arrow: true, light, knockback: light ? 0.3 : 0.6 });
+      strikeMonster(state, monster, { mult: typeof mult === "function" ? mult(monster) : mult, arrow: true, light, knockback: light ? 0.3 : 0.6 });
       if (onHit) onHit(monster);
     },
-    onHitAnimal: (animal) => strikeAnimal(state, animal, { mult }),
+    onHitAnimal: (animal) => strikeAnimal(state, animal, { mult: typeof mult === "function" ? mult(animal) : mult }),
     onExpire: (proj) => fxArrowExpire(state, proj),
   });
 }
@@ -309,7 +309,10 @@ registerUpdater(function holdToAttack(state) {
   if (Input.isDown("KeyF") && !Input.wasPressed("KeyF") && !busy) {
     const spot = facingTile(state.player);
     const facingWater = state.map[spot.y] && state.map[spot.y][spot.x] === TILE.WATER;
-    if (!(facingWater && hasItem(state, "fishing_rod"))) tryPlayerAttack(state);
+    const [cx, cy] = entityCenter(state.player);
+    // With a rod in the bag F means fishing, unless something is close enough to hit.
+    const canFish = facingWater && hasItem(state, "fishing_rod") && !monstersInRadius(state, cx, cy, MELEE_RANGE).length;
+    if (!canFish) tryPlayerAttack(state);
   }
 
   if (!Input.mouseIsDown) {
