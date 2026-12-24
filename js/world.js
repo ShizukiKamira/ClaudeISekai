@@ -156,6 +156,7 @@ function renderMap(ctx, state) {
   };
   ctx.save();
   ctx.imageSmoothingEnabled = false;
+  matchLabelDetail(ctx);
   beginLighting();
   platesDrawn = [];
   env.sync(view.x0 - LIGHT_REACH, view.y0 - LIGHT_REACH, view.x1 + LIGHT_REACH, view.y1 + LIGHT_REACH);

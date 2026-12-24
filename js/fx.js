@@ -225,19 +225,19 @@ const FLOATER_COLORS = {
 };
 
 function floaterImage(text, colors, big) {
-  if (!isPixelNumber(text)) return labelSprite(text, colors[1], `bold ${big ? 16 : 13}px 'Segoe UI', sans-serif`).cv;
+  if (!isPixelNumber(text)) return labelSprite(text, colors[1], `bold ${big ? 16 : 13}px 'Segoe UI', sans-serif`);
   return cachedFrame(`num:${text}:${colors.join()}:${big}`, () => {
     const g = paintPixelNumber(text, col(colors[0]), col(colors[1]));
-    return { cv: upscaleCanvas(g.toCanvas(), big ? 3 : 2) };
-  }).cv;
+    const cv = upscaleCanvas(g.toCanvas(), big ? 3 : 2);
+    return { cv, w: cv.width, h: cv.height };
+  });
 }
 
 // Text that pops out of (x, y), arcs up to a free spot and fades there. Spots
 // are reserved, so numbers landing together stack instead of overprinting.
 function spawnFloater(x, y, text, { colors = FLOATER_COLORS.hit, big = false, ms = 850 } = {}) {
   const now = gameNow();
-  const cv = floaterImage(text, colors, big);
-  const w = cv.width, h = cv.height;
+  const { cv, w, h } = floaterImage(text, colors, big);
   floaters = floaters.filter((f) => now - f.bornAt < f.ms && now >= f.bornAt);
   let spot = null;
   for (let row = 0; row < 7 && !spot; row++) {

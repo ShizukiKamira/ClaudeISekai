@@ -374,7 +374,7 @@ function rimFrame(frame, color) {
 // Draws a frame with its anchor at (x, y). scale is relative to world size.
 function drawFrame(ctx, frame, x, y, { scale = 1, sx = 1, sy = 1, image = frame.cv } = {}) {
   if (scale === 1 && sx === 1 && sy === 1) {
-    ctx.drawImage(image, x - frame.ax * ART, y - frame.ay * ART);
+    ctx.drawImage(image, x - frame.ax * ART, y - frame.ay * ART, frame.w * ART, frame.h * ART);
     return;
   }
   const kx = scale * sx, ky = scale * sy;
@@ -434,9 +434,16 @@ function paintPixelNumber(text, top, bottom) {
 // often is slow, so each distinct label is rendered once.
 
 const LABEL_CACHE = new Map();
+let labelDetail = 1; // canvas px per label px
+
+// On a high-density screen the main canvas is scaled up; labels are rendered
+// at that scale too, or they would be the one blurred thing on it.
+function matchLabelDetail(ctx) {
+  labelDetail = Math.max(1, Math.round(ctx.getTransform().a));
+}
 
 function labelSprite(text, color, font = "bold 11px 'Segoe UI', sans-serif", outline = "rgba(12,10,20,0.92)") {
-  const key = `${font}|${color}|${outline}|${text}`;
+  const key = `${labelDetail}|${font}|${color}|${outline}|${text}`;
   let s = LABEL_CACHE.get(key);
   if (s) return s;
   if (LABEL_CACHE.size > 400) LABEL_CACHE.clear();
@@ -445,8 +452,9 @@ function labelSprite(text, color, font = "bold 11px 'Segoe UI', sans-serif", out
   const w = Math.ceil(probe.measureText(text).width) + 8;
   const size = parseInt(font.match(/(\d+)px/)[1], 10);
   const h = Math.ceil(size * 1.35) + 6;
-  const cv = makeCanvas(w, h);
+  const cv = makeCanvas(w * labelDetail, h * labelDetail);
   const c2 = cv.getContext("2d");
+  c2.scale(labelDetail, labelDetail);
   c2.font = font;
   c2.textBaseline = "alphabetic";
   c2.lineJoin = "round";
@@ -463,6 +471,6 @@ function labelSprite(text, color, font = "bold 11px 'Segoe UI', sans-serif", out
 // Centred on x with its baseline at y.
 function drawLabel(ctx, text, x, y, color, font) {
   const s = labelSprite(text, color, font);
-  ctx.drawImage(s.cv, Math.round(x - s.w / 2), Math.round(y - s.base));
+  ctx.drawImage(s.cv, Math.round(x - s.w / 2), Math.round(y - s.base), s.w, s.h);
   return s.w - 8;
 }
