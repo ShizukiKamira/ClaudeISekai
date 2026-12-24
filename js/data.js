@@ -231,17 +231,17 @@ const ENEMIES = {
 const BOSSES = {
   king_slime: {
     name: "King Slime", color: "#3fae6a", level: 6, radius: 30, speed: 62, role: "boss",
-    hits: 98, dmg: 0.125, armour: 1.2, exp: 9, gold: 16, wake: 230, leash: 520,
+    hits: 140, dmg: 0.095, armour: 1.2, exp: 9, gold: 16, wake: 230, leash: 520,
     drops: [{ item: "slime_gel", chance: 1, min: 4, max: 7 }, { item: "hi_potion", chance: 1 }],
   },
   hollow_king: {
     name: "The Hollow King", color: "#b9a7e0", level: 9, radius: 21, speed: 84, role: "boss",
-    hits: 104, dmg: 0.14, armour: 1.4, exp: 10, gold: 20, wake: 250, leash: 620,
+    hits: 160, dmg: 0.17, armour: 1.4, exp: 10, gold: 20, wake: 250, leash: 620,
     drops: [{ item: "bone_shard", chance: 1, min: 3, max: 6 }, { item: "hi_potion", chance: 1, min: 1, max: 2 }],
   },
   guardian: {
     name: "Guardian of the Between", color: "#8e6fce", level: 11, radius: 21, speed: 88, role: "boss", finalBoss: true,
-    hits: 118, dmg: 0.14, armour: 1.4, exp: 12, gold: 26, wake: 900, leash: 760,
+    hits: 180, dmg: 0.14, armour: 1.4, exp: 12, gold: 26, wake: 900, leash: 760,
     drops: [{ item: "moonleaf", chance: 1, min: 2, max: 4 }],
   },
 };

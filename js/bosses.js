@@ -5,8 +5,6 @@
 // ---------------------------------------------------------------------------
 
 const BOSS_AWAY_MS = 1800; // out of its reach this long and it gives up
-const BOSS_STUN_MAX_MS = 600;
-const BOSS_STUN_IMMUNE_MS = 7000;
 
 function spawnBossMonster(state, x, y, bossId = "guardian") {
   // The arch calls the Guardian to the middle of its court, not into the
@@ -22,15 +20,12 @@ function spawnBossMonster(state, x, y, bossId = "guardian") {
   Object.assign(boss, {
     id: `boss_${boss.id}`,
     isBoss: true,
-    knockbackResist: 1,
     engaged: false,
     phase: 0,
     busyUntil: 0, // mid-attack or recovering until then
     queue: [], // { at, fn } steps of the attack in progress
     leap: null,
     awayMs: 0,
-    stunEndsAt: 0,
-    stunImmuneUntil: 0,
   });
   state.monsters.push(boss);
   if (bossId === "guardian") engageBoss(state, boss);
@@ -88,8 +83,6 @@ GameEvents.on("gameLoaded", (state) => {
 
 function holdBossTimers(boss, gap) {
   boss.busyUntil += gap;
-  boss.stunEndsAt += gap;
-  boss.stunImmuneUntil += gap;
   if (boss.nextRainAt) boss.nextRainAt += gap;
   for (const step of boss.queue) step.at += gap;
   if (boss.leap) {
@@ -104,9 +97,7 @@ function updateBoss(state, boss, dt) {
   const logic = BOSS_LOGIC[boss.enemy.id];
   const now = gameNow();
   const p = state.player;
-  boss.knockback = null;
   boss.returning = false;
-  shrugOffStun(boss, now);
 
   const fromHome = Math.hypot(p.pixelX - boss.homeX, p.pixelY - boss.homeY);
   if (!boss.engaged) {
@@ -145,17 +136,6 @@ function updateBoss(state, boss, dt) {
     return;
   }
   chasePlayer(state, boss, dt, contactDist(boss) + 4);
-}
-
-// One short stun, then a long immunity. The end is fixed when it lands, so
-// stunning it again in the meantime can't draw it out.
-function shrugOffStun(boss, now) {
-  if (!findStatus(boss, "stun")) return;
-  if (now >= boss.stunImmuneUntil) {
-    boss.stunEndsAt = now + BOSS_STUN_MAX_MS;
-    boss.stunImmuneUntil = now + BOSS_STUN_IMMUNE_MS;
-  }
-  if (now >= boss.stunEndsAt) boss.statuses = boss.statuses.filter((s) => s.id !== "stun");
 }
 
 function runBossQueue(state, boss, now) {
@@ -285,7 +265,7 @@ const BOSS_LOGIC = {
   king_slime: {
     wakeText: "The mire bulges upward. The King Slime has noticed you!",
     phases: [0.75, 0.5, 0.25],
-    gapMs: (b) => (b.phase >= 2 ? 650 : 1150),
+    gapMs: (b) => (b.phase >= 2 ? 850 : 1300),
     onPhase(state, boss, phase) {
       if (phase === 2) {
         boss.moveSpeed = boss.enemy.speed * 1.45;
@@ -303,8 +283,8 @@ const BOSS_LOGIC = {
       {
         id: "slap", weight: 4, when: (s, b, d) => d < 105,
         start(state, boss) {
-          bossCommit(boss, 640, 1350);
-          bossHazard(state, boss, { shape: "circle", r: 88, delay: 640, fx: "slam", lingerMs: 360, text: "King Slime flattens you!", onFire: (s) => { playSound("break"); triggerShake(s, 200, 5); } });
+          bossCommit(boss, 720, 1450);
+          bossHazard(state, boss, { shape: "circle", r: 88, delay: 720, fx: "slam", lingerMs: 360, text: "King Slime flattens you!", onFire: (s) => { playSound("break"); triggerShake(s, 200, 5); } });
         },
       },
       {
@@ -458,13 +438,13 @@ const BOSS_LOGIC = {
         start(state, boss) {
           const cuts = boss.phase === 0 ? 2 : 3;
           const spin = Math.random() * Math.PI;
-          const speed = boss.phase === 2 ? 0.85 : 1;
+          const speed = boss.phase === 2 ? 0.92 : 1;
           for (let i = 0; i < cuts; i++) {
             bossAfter(boss, i * 240 * speed, () => {
               const [px, py] = centerOf(state.player);
               const a = spin + (i * Math.PI) / cuts + (Math.random() - 0.5) * 0.3;
               spawnHazard(state, {
-                shape: "line", x: px - Math.cos(a) * 270, y: py - Math.sin(a) * 270, len: 540, w: 42, angle: a, delay: 780 * speed, source: boss, mult: 1.1, fx: "rift", lingerMs: 300,
+                shape: "line", x: px - Math.cos(a) * 270, y: py - Math.sin(a) * 270, len: 540, w: 36, angle: a, delay: 780 * speed, source: boss, mult: 1.1, fx: "rift", lingerMs: 300,
                 color: "#b48cff", text: "A rift slash cuts through you!", onFire: () => playSound("cast_arcane"),
               });
             });

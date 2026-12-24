@@ -128,7 +128,6 @@ function makeElite(monster, { affixes, name } = {}) {
   monster.enemy.name = name || names[Math.floor(Math.random() * names.length)];
   monster.enemy.affixes = chosen;
   monster.radius = Math.max(monster.radius, MONSTER_RADIUS * 1.25);
-  monster.knockbackResist = 0.5;
   for (const id of chosen) if (ELITE_AFFIXES[id].apply) ELITE_AFFIXES[id].apply(monster);
 }
 
