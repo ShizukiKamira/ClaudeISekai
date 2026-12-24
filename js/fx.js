@@ -61,7 +61,7 @@ function triggerShake(state, durationMs, magnitude) {
 
 function getShakeOffset(state) {
   const now = performance.now();
-  if (now >= state.shakeUntil) return { x: 0, y: 0 };
+  if (now >= state.shakeUntil || !GameSettings.shake) return { x: 0, y: 0 };
   const t = 1 - (now - state.shakeStartedAt) / state.shakeDurationMs; // 1 -> 0
   const mag = state.shakeMag * Math.max(0, t);
   return { x: (Math.random() * 2 - 1) * mag, y: (Math.random() * 2 - 1) * mag };
