@@ -201,7 +201,7 @@ function zoneOf(state, x, y) {
 }
 
 function placeName(state) {
-  const zone = zoneOf(state, state.player.tileX, state.player.tileY);
+  const zone = state.location === "overworld" && zoneOf(state, state.player.tileX, state.player.tileY);
   return zone ? zone.name : currentLocation(state).name;
 }
 

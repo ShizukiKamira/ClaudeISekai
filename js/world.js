@@ -375,7 +375,7 @@ function renderMap(ctx, state) {
   for (const obj of state.placedObjects) {
     drawPlacedObject(ctx, obj);
     if (obj.type === "campfire" && isNearPlayer(state, obj.x, obj.y)) {
-      drawInteractPrompt(ctx, obj.x, obj.y);
+      drawInteractPrompt(ctx, obj.x, obj.y, "Enter: cook or rest");
     } else if (obj.type === "furnace" && isNearPlayer(state, obj.x, obj.y)) {
       drawInteractPrompt(ctx, obj.x, obj.y, "Enter: smelt   Hold: pick up");
     } else if (obj.type === "crafting_table") {

@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Resource gathering: chopping trees with an axe, mining boulders with a
-// pickaxe, and resting at a placed campfire to skip to morning
+// pickaxe, foraging, and sleeping until morning
 // ---------------------------------------------------------------------------
 
 function hasItem(state, itemId) {
@@ -80,13 +80,14 @@ function sleepUntilMorning(state) {
 }
 
 function handleCampfireInteract(state) {
-  if (isNightTime(state.turnCount)) {
-    Dialogue.show(["You settle down by the campfire's warmth.", "Sleep comes quickly..."], {
-      onComplete: () => sleepUntilMorning(state),
-    });
-  } else {
-    Dialogue.show(["The fire crackles quietly. It's still daylight - no need to sleep yet."]);
-  }
+  openStation(state, "campfire");
+}
+
+function restAtCampfire(state) {
+  state.mode = "OVERWORLD";
+  Dialogue.show(["You settle down by the campfire's warmth.", "Sleep comes quickly..."], {
+    onComplete: () => sleepUntilMorning(state),
+  });
 }
 
 // Herb/Moonleaf patches route through the same unified forage flow as

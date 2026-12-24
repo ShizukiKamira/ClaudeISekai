@@ -1,160 +1,154 @@
 // ---------------------------------------------------------------------------
-// Furnace: short press to smelt ore into ingots, long press (with a
-// Pickaxe) to break it back down into inventory
+// Fires: a furnace smelts, boils and cooks, burning sticks or logs; a campfire
+// or the cabin hearth cooks for free. A short press opens the screen, a long
+// one (with a Pickaxe) breaks a furnace back down into the inventory.
 // ---------------------------------------------------------------------------
 
-const SMELTING_RECIPES = [
-  { id: "iron_ingot", name: "Iron Ingot", result: "iron_ingot", resultQty: 1, ore: "iron_ore", oreQty: 1 },
-  { id: "copper_ingot", name: "Copper Ingot", result: "copper_ingot", resultQty: 1, ore: "copper_ore", oreQty: 1 },
-  { id: "purified_water", name: "Purified Water", result: "purified_water", resultQty: 1, ore: "dirty_water", oreQty: 1, verb: "Boiled" },
-  { id: "empty_flask_fired", name: "Empty Flask", result: "empty_flask", resultQty: 1, ore: "sand", oreQty: 3, verb: "Fired" },
+// Recipes marked cook also work at a campfire. verb is the past tense shown
+// when one is made.
+const STATION_RECIPES = [
+  { id: "iron_ingot", name: "Iron Ingot", result: "iron_ingot", resultQty: 1, ingredients: [{ item: "iron_ore", qty: 1 }], verb: "Smelted" },
+  { id: "copper_ingot", name: "Copper Ingot", result: "copper_ingot", resultQty: 1, ingredients: [{ item: "copper_ore", qty: 1 }], verb: "Smelted" },
+  { id: "empty_flask_fired", name: "Empty Flask", result: "empty_flask", resultQty: 1, ingredients: [{ item: "sand", qty: 3 }], verb: "Fired" },
+  { id: "purified_water", name: "Purified Water", result: "purified_water", resultQty: 1, cook: true, ingredients: [{ item: "dirty_water", qty: 1 }], verb: "Boiled" },
+  { id: "roast_rabbit", name: "Roast Rabbit", result: "roast_rabbit", resultQty: 1, cook: true, ingredients: [{ item: "rabbit_meat", qty: 1 }], verb: "Roasted" },
+  { id: "roast_venison", name: "Roast Venison", result: "roast_venison", resultQty: 1, cook: true, ingredients: [{ item: "venison", qty: 1 }], verb: "Roasted" },
+  {
+    id: "grilled_fish", name: "Grilled Fish", result: "grilled_fish", resultQty: 1, cook: true, verb: "Grilled",
+    altIngredients: [[{ item: "fish_small", qty: 2 }], [{ item: "fish_medium", qty: 1 }]],
+  },
+  {
+    id: "fish_stew", name: "Fish Stew", result: "fish_stew", resultQty: 1, cook: true, verb: "Cooked",
+    ingredients: [{ item: "fish_large", qty: 1 }, { item: "healing_herb", qty: 1 }, { item: "berry", qty: 2 }],
+  },
+  {
+    id: "berry_tea", name: "Berry Tea", result: "berry_tea", resultQty: 1, cook: true, verb: "Brewed",
+    ingredients: [{ item: "berry", qty: 2 }, { item: "moonleaf", qty: 1 }, { item: "purified_water", qty: 1 }],
+  },
+  {
+    id: "hunters_feast", name: "Hunter's Feast", result: "hunters_feast", resultQty: 1, cook: true, verb: "Cooked",
+    altIngredients: [
+      [{ item: "fish_extra_large", qty: 1 }, { item: "rabbit_meat", qty: 1 }, { item: "berry", qty: 3 }],
+      [{ item: "fish_extra_large", qty: 1 }, { item: "venison", qty: 1 }, { item: "berry", qty: 3 }],
+    ],
+  },
 ];
-const FURNACE_FUEL_ITEMS = ["log", "stick"];
+
+// Burned in this order, so sticks go before the logs that build things.
+const FURNACE_FUEL_ITEMS = ["stick", "log"];
+const STATION_TITLES = { furnace: "Furnace", campfire: "Campfire", fireplace: "Hearth" };
+const STATION_ROWS = 4;
+
+function stationRecipes(state) {
+  return state.stationType === "furnace" ? STATION_RECIPES : STATION_RECIPES.filter((r) => r.cook);
+}
 
 function findFuel(state) {
-  for (const id of FURNACE_FUEL_ITEMS) {
-    if (getIngredientCount(state, id) > 0) return id;
-  }
-  return null;
+  return FURNACE_FUEL_ITEMS.find((id) => getIngredientCount(state, id) > 0) || null;
 }
 
-function canSmelt(state, recipe) {
-  return getIngredientCount(state, recipe.ore) >= recipe.oreQty && !!findFuel(state);
+function canUseStation(state, recipe) {
+  return findSatisfiableSet(state, recipe) !== null && (state.stationType !== "furnace" || !!findFuel(state));
 }
 
-function smelt(state, recipe) {
-  const fuel = findFuel(state);
-  if (getIngredientCount(state, recipe.ore) < recipe.oreQty || !fuel) {
-    state.menuFlashMessage = "Not enough ore or fuel.";
-    state.menuFlashUntil = performance.now() + 1400;
-    return;
+function runStationRecipe(state, recipe) {
+  if (!canUseStation(state, recipe)) {
+    playSound("error");
+    return flashMenu(state, findSatisfiableSet(state, recipe) ? "You need a Stick or a Log to burn." : "Not enough ingredients.");
   }
-  const oreEntry = state.player.inventory.find((i) => i.item === recipe.ore);
-  oreEntry.qty -= recipe.oreQty;
-  const fuelEntry = state.player.inventory.find((i) => i.item === fuel);
-  fuelEntry.qty -= 1;
-  state.player.inventory = state.player.inventory.filter((i) => i.qty > 0);
-  addItem(state, recipe.result, recipe.resultQty);
-  state.menuFlashMessage = `${recipe.verb || "Smelted"} ${ITEMS[recipe.result].name} (used ${ITEMS[fuel].name} as fuel).`;
-  state.menuFlashUntil = performance.now() + 1600;
+  const fuel = state.stationType === "furnace" ? findFuel(state) : null;
+  if (fuel) removeItem(state, fuel, 1);
+  makeRecipe(state, recipe);
+  playSound("craft");
+  flashMenu(state, `${recipe.verb} ${ITEMS[recipe.result].name}${fuel ? ` (burned a ${ITEMS[fuel].name})` : ""}.`, 1600);
   logEvent(state, state.menuFlashMessage, "loot");
 }
+
+function openStation(state, type, obj) {
+  state.mode = "FURNACE";
+  state.stationType = type;
+  state.furnaceCursor = 0;
+  state.gridArmed = null;
+  state.furnaceTarget = obj ? { x: obj.x, y: obj.y } : null;
+  playSound("open");
+}
+
+function openFurnace(state, furnaceObj) {
+  openStation(state, "furnace", furnaceObj);
+}
+
+OBJECT_INTERACTIONS.fireplace = (state, obj) => openStation(state, "fireplace", obj);
 
 function updateFurnaceUI(state) {
   if (Input.cancelPressed() || Input.menuPressed()) {
     state.mode = "OVERWORLD";
     return;
   }
-  if (Input.wasPressed("ArrowUp")) state.furnaceCursor = Math.max(0, state.furnaceCursor - 1);
-  if (Input.wasPressed("ArrowDown")) state.furnaceCursor = Math.min(SMELTING_RECIPES.length - 1, state.furnaceCursor + 1);
-  if (Input.confirmPressed()) smelt(state, SMELTING_RECIPES[state.furnaceCursor]);
-  if (Input.clickPos) {
-    const hit = (state.uiHitboxes.furnaceCards || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
-    if (hit) {
-      state.furnaceCursor = hit.idx;
-      smelt(state, SMELTING_RECIPES[hit.idx]);
-      Input.clickPos = null;
-    }
+  const layout = recipeLayout("furnaceCards", 90, 104, STATION_ROWS);
+  const { cursor, chosen, button } = updateRecipeBrowser(state, layout, stationRecipes(state), state.furnaceCursor);
+  state.furnaceCursor = cursor;
+  if (state.stationType === "campfire" && isNightTime(state.turnCount) && (button === "rest" || Input.wasPressed("KeyR"))) {
+    restAtCampfire(state);
+    return;
   }
+  if (chosen) runStationRecipe(state, chosen);
 }
 
 function renderFurnaceUI(ctx, state, canvasW, canvasH) {
-  const panelX = 60, panelY = 40, panelW = canvasW - 120, panelH = canvasH - 80;
-  ctx.fillStyle = "rgba(6,10,8,0.92)";
-  ctx.fillRect(panelX, panelY, panelW, panelH);
-  ctx.strokeStyle = "#e8c97a";
-  ctx.strokeRect(panelX, panelY, panelW, panelH);
-  drawPixelFrameCorners(ctx, panelX, panelY, panelW, panelH, 16, "#e8c97a");
-
-  ctx.fillStyle = "#e8c97a";
-  ctx.font = "bold 20px 'Segoe UI', sans-serif";
-  ctx.fillText("Furnace", panelX + 30, panelY + 36);
-
-  const x = panelX + 30, y = panelY + 56;
-  const w = panelW - 60, h = panelH - 56 - 44;
-  const leftW = Math.round(w * 0.56);
+  beginItemScreen(state);
+  drawItemPanel(ctx, state, STATION_TITLES[state.stationType]);
+  const x = 90, w = 620, leftW = 347;
   const rightX = x + leftW + 18;
-  const rightW = w - leftW - 18;
-
-  const cardH = 78, cardGap = 8;
-  const fuel = findFuel(state);
-  state.uiHitboxes.furnaceCards = [];
-  SMELTING_RECIPES.forEach((recipe, i) => {
-    const cy = y + i * (cardH + cardGap);
-    state.uiHitboxes.furnaceCards.push({ idx: i, x, y: cy, w: leftW, h: cardH });
-    const selected = state.furnaceCursor === i;
-    ctx.fillStyle = selected ? "rgba(232,201,122,0.18)" : "rgba(20,28,20,0.75)";
-    ctx.fillRect(x, cy, leftW, cardH);
-    ctx.strokeStyle = selected ? "#e8c97a" : "rgba(199,167,95,0.35)";
-    ctx.lineWidth = selected ? 2.5 : 1.5;
-    ctx.strokeRect(x + 1, cy + 1, leftW - 2, cardH - 2);
-
-    drawItemIcon(ctx, recipe.result, x + 44, cy + cardH / 2, 48);
-
-    ctx.fillStyle = "#e8c97a";
-    ctx.font = "bold 15px 'Segoe UI', sans-serif";
-    ctx.fillText(recipe.name, x + 84, cy + 24);
-
-    ctx.font = "12px 'Segoe UI', sans-serif";
-    const oreHave = getIngredientCount(state, recipe.ore);
-    ctx.fillStyle = oreHave >= recipe.oreQty ? "#7cd68a" : "#e88a5a";
-    ctx.fillText(`${ITEMS[recipe.ore].name} ${oreHave}/${recipe.oreQty}`, x + 84, cy + 44);
-
-    ctx.fillStyle = fuel ? "#7cd68a" : "#e88a5a";
-    ctx.fillText(fuel ? `Fuel: ${ITEMS[fuel].name}` : "Fuel: none (need Stick or Log)", x + 84, cy + 62);
+  const burnsFuel = state.stationType === "furnace";
+  const fuel = burnsFuel ? findFuel(state) : null;
+  renderRecipeBrowser(ctx, state, recipeLayout("furnaceCards", x, 104, STATION_ROWS), stationRecipes(state), state.furnaceCursor, {
+    x, w: leftW, bottom: 526,
+    ready: (r) => canUseStation(state, r),
+    buttonLabel: (r) => (r.cook ? "Cook" : r.verb === "Fired" ? "Fire" : "Smelt"),
+    note: () => {
+      if (!burnsFuel) return null;
+      return fuel ? { ok: true, text: `Burns 1 ${ITEMS[fuel].name} (have ${getIngredientCount(state, fuel)})` } : { ok: false, text: "Needs a Stick or a Log to burn" };
+    },
   });
 
-  ctx.fillStyle = "#8a9a8a";
-  ctx.font = "12px 'Segoe UI', sans-serif";
-  ctx.fillText("Arrows: select   Enter: smelt   Esc/I: leave", x, y + h - 6);
-
-  if (performance.now() < state.menuFlashUntil) {
-    ctx.fillStyle = "#7cd68a";
-    ctx.font = "13px 'Segoe UI', sans-serif";
-    ctx.textAlign = "right";
-    ctx.fillText(state.menuFlashMessage, panelX + panelW - 16, panelY + 24);
-    ctx.textAlign = "left";
+  if (state.stationType === "campfire") {
+    const night = isNightTime(state.turnCount);
+    itemButton(ctx, state, "rest", night ? "Rest until morning (R)" : "Too early to sleep", x + leftW - 170, 58, 170, 26, { disabled: !night });
   }
-
-  renderPlayerPanel(ctx, state, rightX, y, rightW, h);
-}
-
-function openFurnace(state, furnaceObj) {
-  state.mode = "FURNACE";
-  state.furnaceCursor = 0;
-  state.furnaceTarget = { x: furnaceObj.x, y: furnaceObj.y };
+  renderPlayerPanel(ctx, state, rightX, 96, w - leftW - 18, 380);
+  drawItemHint(ctx, "Click twice, or press Enter, to make one   Arrows select   Esc leave");
+  if (performance.now() < state.menuFlashUntil) drawItemToast(ctx, state.menuFlashMessage);
+  drawItemTooltip(ctx, state);
 }
 
 function pickUpFurnace(state, furnaceObj) {
+  if (!canStoreObject(furnaceObj)) return;
   if (!hasItem(state, "pickaxe")) {
-    state.worldFlashMessage = "You need a Pickaxe to break this down.";
-    state.worldFlashUntil = gameNow() + 1400;
+    flashWorld(state, "You need a Pickaxe to break this down.");
     return;
   }
   state.placedObjects = state.placedObjects.filter((o) => o !== furnaceObj);
   addItem(state, "furnace", 1);
-  state.worldFlashMessage = "Picked up the Furnace.";
-  state.worldFlashUntil = gameNow() + 1400;
+  flashWorld(state, "Picked up the Furnace.");
   logEvent(state, state.worldFlashMessage, "info");
 }
 
+// Only a press that starts here counts: one still held from dismissing a
+// textbox, or from placing the furnace, belongs to whatever came before.
 function updateFurnaceHold(state, furnaceObj) {
   const fh = state.furnaceHold;
-  if (Input.confirmDown()) {
-    if (!fh.active) {
-      fh.active = true;
-      fh.longFired = false;
-    }
-    if (Input.confirmHeldMs() >= FURNACE_LONG_PRESS_MS && !fh.longFired) {
-      fh.longFired = true;
-      pickUpFurnace(state, furnaceObj);
-    }
-  } else {
-    if (fh.active && !fh.longFired) {
-      openFurnace(state, furnaceObj);
-    }
-    fh.active = false;
+  if (Input.confirmPressed()) {
+    fh.active = true;
     fh.longFired = false;
+  }
+  if (!fh.active) return;
+  if (!Input.confirmDown()) {
+    fh.active = false;
+    if (!fh.longFired) openFurnace(state, furnaceObj);
+    fh.longFired = false;
+  } else if (Input.confirmHeldMs() >= FURNACE_LONG_PRESS_MS && !fh.longFired) {
+    fh.longFired = true;
+    pickUpFurnace(state, furnaceObj);
   }
 }
 

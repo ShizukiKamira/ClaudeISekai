@@ -417,7 +417,8 @@ onQuestEvent("monsterKilled", ({ monster, enemy }) => {
 onQuestEvent("bossDefeated", ({ enemy }) => [`boss:${enemy.id}`]);
 onQuestEvent("animalKilled", ({ animal }) => [`kill:${animal.kind}`]);
 onQuestEvent("itemCrafted", ({ item }) => [`craft:${item}`], ({ qty }) => qty);
-onQuestEvent("itemGained", ({ item }) => [`gain:${item}`], ({ qty }) => qty);
+// Rolled gear has a one-off id each, which no quest can ask for.
+onQuestEvent("itemGained", ({ item }) => (ITEMS[item].generated ? [] : [`gain:${item}`]), ({ qty }) => qty);
 onQuestEvent("resourceGathered", ({ kind }) => [`gather:${kind}`]);
 onQuestEvent("fishCaught", ({ item }) => [`fish:${item}`, "fish:*"]);
 onQuestEvent("npcTalked", ({ npc }) => [`talk:${npc.id}`]);
