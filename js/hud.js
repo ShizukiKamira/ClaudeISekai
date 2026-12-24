@@ -20,8 +20,8 @@ function renderHud() {
 
   renderDangerEdges(ctx, state);
   renderStatusBox(ctx, state);
-  renderStatusEffects(ctx, state);
   renderEventLog(ctx, state);
+  renderStatusEffects(ctx, state); // its tooltip lies over the log
 
   const boss = activeBoss(state);
   if (boss) renderBossBar(ctx, boss);
@@ -35,9 +35,9 @@ function renderHud() {
     renderHotbar(ctx, state);
     if (state.placingItem) renderPlacingBar(ctx, state);
     else {
-      renderSurvivalMeters(ctx, state);
-      renderExpBar(ctx, state);
       renderStarterHint(ctx, state);
+      renderExpBar(ctx, state);
+      renderSurvivalMeters(ctx, state);
     }
   }
   renderStorePrompt(ctx, state, canvas.width, canvas.height);
@@ -60,7 +60,9 @@ function easeMeter(key, owner, target) {
     m = { owner, target, shown: target, lag: target, holdUntil: 0 };
     hudMeters.set(key, m);
   }
-  if (target < m.target) m.holdUntil = now + METER_LAG_HOLD_MS;
+  // Only a fresh loss waits: poison ticking faster than the hold would
+  // otherwise keep renewing it, and the trail would never drain.
+  if (target < m.target && m.lag - m.target < 0.01) m.holdUntil = now + METER_LAG_HOLD_MS;
   m.target = target;
   m.shown += (target - m.shown) * Math.min(1, frameDt * 14);
   if (Math.abs(target - m.shown) < 0.002) m.shown = target;
@@ -75,8 +77,10 @@ function drawMeter(ctx, x, y, w, h, meter, color, lagColor = "#f6e0a0") {
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = "#2a302b";
   ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
-  ctx.fillStyle = lagColor;
-  ctx.fillRect(x + 1, y + 1, px(meter.lag), h - 2);
+  if (lagColor) {
+    ctx.fillStyle = lagColor;
+    ctx.fillRect(x + 1, y + 1, px(meter.lag), h - 2);
+  }
   ctx.fillStyle = color;
   ctx.fillRect(x + 1, y + 1, px(meter.shown), h - 2);
   ctx.fillStyle = "rgba(255,255,255,0.22)";
@@ -573,7 +577,7 @@ function renderSurvivalMeters(ctx, state) {
     ctx.fillStyle = "rgba(10,14,12,0.7)";
     ctx.fillRect(x, y, half, 15);
     drawPixelSprite(ctx, m.sprite, m.palette, x + 3, y - 1 - (beat ? 1 : 0), 2);
-    drawMeter(ctx, x + 22, y + 3, half - 26, 9, easeMeter(m.key, state, m.value / m.max), beat ? "#d9483a" : m.color, m.color);
+    drawMeter(ctx, x + 22, y + 3, half - 26, 9, easeMeter(m.key, state, m.value / m.max), beat ? "#d9483a" : m.color, null);
     if (low) {
       ctx.strokeStyle = beat ? "#ff8a70" : "#8a3a30";
       ctx.lineWidth = 1;
