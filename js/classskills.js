@@ -14,7 +14,7 @@
 
 const EAGLE_EYE_CRIT = 0.08;
 const EAGLE_EYE_RANGE = 0.25;
-const FOCUS_MP_PER_HIT = 1;
+const FOCUS_MP_PER_HIT = 2;
 const SPELL_WEAVER_MS = 4000;
 const BURN_MS = 4000;
 const BLEED_MS = 4000;
@@ -47,7 +47,7 @@ function parryChance(player) {
 }
 
 function siphonMp(player) {
-  return 4 + talentRank(player, "deep_siphon");
+  return 3 + talentRank(player, "deep_siphon");
 }
 
 function rhythmMp(player) {
@@ -282,7 +282,7 @@ function castMeteor(state, p, v) {
   dropMeteor(state, p, v, spot.x, spot.y, v.radius, v.mult, v.delay);
   for (let i = 0; i < v.aftershocks; i++) {
     const a = Math.random() * Math.PI * 2;
-    dropMeteor(state, p, v, spot.x + Math.cos(a) * 62, spot.y + Math.sin(a) * 62, v.radius * 0.65, v.mult * 0.45, v.delay + 320 * (i + 1));
+    dropMeteor(state, p, v, spot.x + Math.cos(a) * 62, spot.y + Math.sin(a) * 62, v.radius * 0.65, v.mult * 0.35, v.delay + 320 * (i + 1));
   }
 }
 
@@ -648,13 +648,13 @@ const CLASS_SKILLS = {
     {
       id: "fireball", name: "Fireball", type: "active", level: 1, spell: true,
       mp: (p) => 8 - talentRank(p, "quick_kindling"),
-      cooldown: (p) => 1200 * (1 - 0.15 * talentRank(p, "quick_kindling")),
+      cooldown: (p) => 1500 * (1 - 0.1 * talentRank(p, "quick_kindling")),
       params: (p) => ({
-        mult: 1.6 * fireMult(p),
+        mult: 1.5 * fireMult(p),
         radius: 46 * (1 + 0.35 * talentRank(p, "blast_wave")),
         splash: 0.5 + 0.15 * talentRank(p, "blast_wave"),
-        burn: [0, 0.15, 0.25, 0.35][talentRank(p, "ignite")],
-        meteorRefundMs: talentRank(p, "cataclysm") * 1000,
+        burn: 0.1 * talentRank(p, "ignite"),
+        meteorRefundMs: talentRank(p, "cataclysm") * 750,
       }),
       describe: (p, v) => `Hurls a bolt of flame for ${expectedDamage(p, v.mult, true)} damage that bursts on impact, catching everything close by for ${pctText(v.splash)} of that.`
         + (v.burn ? ` Burns for ${dotPower(p, v.burn, true)} a second over ${secsText(BURN_MS)}.` : ""),
@@ -698,13 +698,13 @@ const CLASS_SKILLS = {
     {
       id: "chain_lightning", name: "Chain Lightning", type: "active", level: 7, spell: true, mp: 18, cooldown: 8000,
       noTarget: "No enemy in range.",
-      params: (p) => ({ mult: 1.9, jumps: 3 + talentRank(p, "forked_lightning"), falloff: 0.8, range: 320, jumpRange: 150 }),
+      params: (p) => ({ mult: 1.5, jumps: 3 + talentRank(p, "forked_lightning"), falloff: 0.8, range: 320, jumpRange: 150 }),
       describe: (p, v) => `Strikes the enemy nearest the cursor instantly for ${expectedDamage(p, v.mult, true)} damage, then leaps to ${v.jumps} more, losing ${pctText(1 - v.falloff)} with each jump. Never misses.`,
       cast: castChainLightning,
     },
     {
       id: "meteor", name: "Meteor", type: "active", level: 10, spell: true, mp: 34, cooldown: 24000,
-      params: (p) => ({ mult: 4.2 * fireMult(p), radius: 92, delay: 900, burn: 0.3, range: 280, aftershocks: talentRank(p, "cataclysm") * 2 }),
+      params: (p) => ({ mult: 3.2 * fireMult(p), radius: 92, delay: 900, burn: 0.2, range: 280, aftershocks: talentRank(p, "cataclysm") * 2 }),
       describe: (p, v) => `Calls a burning rock down on the cursor. After ${secsText(v.delay)} it lands for ${expectedDamage(p, v.mult, true)} damage to everything in the circle and leaves it burning for ${dotPower(p, v.burn, true)} a second.`
         + (v.aftershocks ? ` ${v.aftershocks} smaller rocks follow.` : ""),
       cast: castMeteor,
@@ -741,7 +741,7 @@ const CLASS_SKILLS = {
     },
     {
       id: "whirlwind", name: "Whirlwind", type: "active", level: 5, mp: 16, cooldown: 13000,
-      params: (p) => ({ mult: 0.55, ms: 2100, every: 300, radius: 78, heal: 0.1 * talentRank(p, "bloody_whirl") }),
+      params: (p) => ({ mult: 0.7, ms: 2100, every: 300, radius: 78, heal: 0.1 * talentRank(p, "bloody_whirl") }),
       describe: (p, v) => `Spin for ${secsText(v.ms)}, hitting everything around you ${Math.round(v.ms / v.every)} times for ${expectedDamage(p, v.mult)} damage. You can walk while spinning.`
         + (v.heal ? ` Heals you for ${pctText(v.heal)} of the damage.` : ""),
       cast: castWhirlwind,

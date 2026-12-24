@@ -20,11 +20,11 @@ const TALENT_TREES = {
     {
       id: "fire", name: "Fire", color: "#e8935a",
       talents: [
-        { id: "ignite", name: "Ignite", max: 3, tier: 0, icon: "flame", skill: "fireball", describe: (r) => `Fireball sets its victims ablaze, burning for ${[15, 25, 35][r - 1]}% of your attack every second for 4s.` },
+        { id: "ignite", name: "Ignite", max: 3, tier: 0, icon: "flame", skill: "fireball", describe: (r) => `Fireball sets its victims ablaze, burning for ${10 * r}% of your attack every second for 4s.` },
         { id: "searing_heat", name: "Searing Heat", max: 3, tier: 0, icon: "fireball", skill: "fireball", describe: (r) => `Fireball and Meteor deal ${4 * r}% more damage.` },
-        { id: "quick_kindling", name: "Quick Kindling", max: 2, tier: 1, icon: "hourglass", skill: "fireball", describe: (r) => `Fireball costs ${r} less MP and is ready ${15 * r}% sooner.` },
+        { id: "quick_kindling", name: "Quick Kindling", max: 2, tier: 1, icon: "hourglass", skill: "fireball", describe: (r) => `Fireball costs ${r} less MP and is ready ${10 * r}% sooner.` },
         { id: "blast_wave", name: "Blast Wave", max: 2, tier: 2, icon: "blast", skill: "fireball", describe: (r) => `Fireball's burst reaches ${35 * r}% further and does ${50 + 15 * r}% of the main hit instead of 50%.` },
-        { id: "cataclysm", name: "Cataclysm", max: 1, tier: 3, icon: "meteor", skill: "meteor", describe: () => "Two smaller rocks follow every Meteor, and each Fireball that hits brings Meteor back 1s sooner." },
+        { id: "cataclysm", name: "Cataclysm", max: 1, tier: 3, icon: "meteor", skill: "meteor", describe: () => "Two smaller rocks follow every Meteor, and each Fireball that hits brings Meteor back 0.75s sooner." },
       ],
     },
     {
