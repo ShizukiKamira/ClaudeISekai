@@ -146,7 +146,7 @@ function collectProps(ctx, env, view, feet, movers, night) {
 
 function renderMap(ctx, state) {
   const map = state.map, p = state.player;
-  const env = terrainCache(state);
+  const env = terrainEnv(state);
   // Only the tiles on screen - the rest of the map costs nothing.
   const view = {
     x0: Math.max(0, Math.floor(Camera.x / TILE_SIZE)),

@@ -142,7 +142,7 @@ function updateFootstepDust(state, player, dt) {
   player.footstepAccumMs += dt * 1000;
   if (player.footstepAccumMs < 180) return;
   player.footstepAccumMs = 0;
-  const ground = GROUND_NAMES[terrainCache(state).ground(player.tileX, player.tileY)];
+  const ground = GROUND_NAMES[terrainEnv(state).ground(player.tileX, player.tileY)];
   state.particles.push({
     x: player.pixelX + TILE_SIZE / 2 + (Math.random() * 10 - 5),
     y: player.pixelY + FEET_DY - 2,
@@ -444,7 +444,7 @@ function cssOf(c) {
 }
 
 function resourceChips(state, tileX, tileY, count) {
-  const prop = terrainCache(state).prop(tileX, tileY);
+  const prop = terrainEnv(state).prop(tileX, tileY);
   const x = tileX * TILE_SIZE + TILE_SIZE / 2, y = tileY * TILE_SIZE + 24;
   if (prop && prop.kind === "tree") {
     sprayParticles(state, x, y, { count, color: ["#b48a5c", "#8d6643", "#e6c79a"], speed: 110, size: 4, life: 0.4 });
@@ -454,7 +454,7 @@ function resourceChips(state, tileX, tileY, count) {
 
 // Emitted before the tile changes, so the tree's own sprite can still be had.
 function fellResource(state, { kind, x, y }) {
-  const prop = terrainCache(state).prop(x, y);
+  const prop = terrainEnv(state).prop(x, y);
   resourceShakes.delete(`${x},${y}`);
   resourceChips(state, x, y, 10);
   if (kind !== "tree" || !prop) return;
@@ -542,7 +542,7 @@ function driftFor(state) {
   const loc = currentLocation(state);
   if (loc.lit) return null;
   if (loc.dark) return DRIFTS.crypt;
-  return DRIFTS[terrainCache(state).theme(state.player.tileX, state.player.tileY)] || DRIFTS.glade;
+  return DRIFTS[terrainEnv(state).theme(state.player.tileX, state.player.tileY)] || DRIFTS.glade;
 }
 
 function drawDrift(ctx, state) {
@@ -561,7 +561,7 @@ function drawDrift(ctx, state) {
 const FIREFLY_COLORS = ["#d8f27a", "#f4e88a", "#a8f0a0"];
 
 function drawFireflies(ctx, state, amount) {
-  const env = terrainCache(state);
+  const env = terrainEnv(state);
   eachMote(26, 5, 3, 34, 29, (x, y, i, t) => {
     const pulse = Math.max(0, Math.sin(t * 1.7 + i)) * amount;
     if (pulse < 0.08 || env.ground(Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE)) !== GROUND_INDEX.grass) return;
