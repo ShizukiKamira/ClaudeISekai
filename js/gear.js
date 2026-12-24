@@ -430,7 +430,8 @@ function gearItemFromSpec(spec) {
 function referencedGear(state) {
   const seen = new Set();
   const scan = (value) => {
-    for (const id of (JSON.stringify(value) || "").match(/gear_\d+/g) || []) seen.add(id);
+    // Whole ids only: a counter keyed "gain:gear_12" isn't holding the item.
+    for (const [, id] of (JSON.stringify(value) || "").matchAll(/"(gear_\d+)"/g)) seen.add(id);
   };
   scan({ ...state.player, lockedItems: null });
   scan(state.flags);
