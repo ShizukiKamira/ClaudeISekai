@@ -12,6 +12,7 @@
 // Species without an entry are drawn as a plain blob by drawMonsterSprite.
 // ---------------------------------------------------------------------------
 
+const MONSTER_ROOM = 16;
 const MONSTER_FRAMES = { idle: 4, move: 6, windup: 2, strike: 1 };
 const EYE_RED = col("#ff4a3c"), EYE_GLOW = col("#ffd6a0");
 
@@ -643,7 +644,7 @@ function paintSlimeBody(g, cx, base, rx, h, r, dir, a, faceScale = 1) {
     g.rect(ex, ey, Math.round(s), Math.round(s), angry ? EYE_GLOW : WHITE);
     if (angry) for (let i = 0; i < 3 * s; i++) g.rect(ex + (k < 0 ? i : 2 * s - i), ey - s * 1.6 + i * 0.5, 1, s, r[0]);
   }
-  const my = Math.round(ey + 4 * s);
+  const my = Math.min(Math.round(ey + 4 * s), Math.round(base - 3 * s));
   if (angry) {
     g.rect(cx + ox - 2 * s, my, 4 * s, 2.4 * s, INK);
     g.rect(cx + ox - 1.6 * s, my, s, s, WHITE);
@@ -881,10 +882,11 @@ function monsterSpeciesId(monster) {
 function speciesFrame(id, dir, anim, n) {
   const def = MONSTER_SPRITES[id], flip = dir === "left";
   return cachedFrame(`mon:${id}:${dir}:${anim}:${n}`, () => {
-    const g = new PixelGrid(def.w, def.h);
+    const roomy = new RoomyGrid(def.w, def.h, MONSTER_ROOM);
     const count = MONSTER_FRAMES[anim], t = n / count;
-    def.paint(g, flip ? "right" : dir, { state: anim, n, t, ph: t * Math.PI * 2 });
-    return bakeFrame((flip ? g.flipped() : g).outline(), flip ? def.w - def.ax : def.ax, def.ay);
+    def.paint(roomy, flip ? "right" : dir, { state: anim, n, t, ph: t * Math.PI * 2 });
+    const { grid, x, y } = roomy.trimmed(), ax = def.ax - x, ay = def.ay - y;
+    return bakeFrame((flip ? grid.flipped() : grid).outline(), flip ? grid.w - ax : ax, ay);
   });
 }
 
@@ -972,8 +974,8 @@ function eliteColor(monster) {
 // px from the feet to the top of its idle sprite.
 function headHeight(id) {
   const f = speciesFrame(id, "down", "idle", 0);
-  if (f.head === undefined) f.head = (f.ay - f.grid.data.findIndex((c) => c) / f.w) * ART;
-  return Math.round(f.head);
+  if (f.head === undefined) f.head = (f.ay - Math.floor(f.grid.data.findIndex((c) => c) / f.w)) * ART;
+  return f.head;
 }
 
 function drawAura(ctx, frame, x, y, { scale, sx, sy }, color, alpha) {

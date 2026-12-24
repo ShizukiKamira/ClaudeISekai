@@ -267,6 +267,43 @@ class PixelGrid {
   }
 }
 
+// A grid with spare room around it, for sprites whose limbs, hats and leaps
+// reach past the box they are drawn in. Same coordinates as a plain one.
+class RoomyGrid extends PixelGrid {
+  constructor(w, h, room) {
+    super(w + room * 2, h + room * 2);
+    this.room = room;
+  }
+
+  px(x, y, c) {
+    super.px(x + this.room, y + this.room, c);
+  }
+
+  get(x, y) {
+    return super.get(x + this.room, y + this.room);
+  }
+
+  // Cut down to what was painted, plus a border for the outline. Returns the
+  // plain grid and where its corner sits in this one's coordinates.
+  trimmed() {
+    const { w, h, data, room } = this;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (!data[y * w + x]) continue;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = y;
+      }
+    }
+    if (x1 < 0) x0 = y0 = x1 = y1 = 0;
+    const g = new PixelGrid(x1 - x0 + 3, y1 - y0 + 3);
+    for (let y = y0; y <= y1; y++) g.data.set(data.subarray(y * w + x0, y * w + x1 + 1), (y - y0 + 1) * g.w + 1);
+    return { grid: g, x: x0 - 1 - room, y: y0 - 1 - room };
+  }
+}
+
 function makeCanvas(w, h) {
   const cv = document.createElement("canvas");
   cv.width = w;
