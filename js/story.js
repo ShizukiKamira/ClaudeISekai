@@ -164,8 +164,8 @@ const GAMEOVER_TEXT = [
 const HOW_TO_PLAY_TEXT = [
   "Arrow keys / WASD to move. Enter / Space / Z to confirm or talk. Q dashes, C crouches.",
   "Press I to open your menu (Q to switch tabs, S to save). The game also autosaves as you go.",
-  "Monsters roam the forest in real time - press F or click to swing toward the mouse, or move away to flee.",
-  "Skills are cast from the hotbar - assign one to a number key (1-9) from the Skills tab, then press that key to cast it at the mouse.",
+  "Monsters roam the forest in real time - press F or click to attack toward the mouse (hold to keep going), or move away to flee.",
+  "Skills are cast from the hotbar - assign one to a number key (1-9) from the Skills tab, then press that key to cast it at the mouse. Each level also gives a talent point: press N.",
   "A gold ! over someone's head means they have a quest for you, and a gold ? means you can hand one in. Press J for your quest log.",
   "If you fall you wake up at home, a little poorer. Find the Ancient Shrine to the north-east to face the Guardian and complete your story.",
 ];

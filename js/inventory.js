@@ -1151,7 +1151,7 @@ function renderPlayerPanel(ctx, state, x, y, w, h) {
   ctx.fillText("Accessory", x + eqGap * 2 + eqSize + eqSize / 2, eqY + eqSize + 13);
   ctx.textAlign = "left";
 
-  const className = p.class === "mage" ? "Mage" : p.class === "swordsman" ? "Swordsman" : "Traveler";
+  const className = CLASSES[p.class] ? CLASSES[p.class].name : "Traveler";
   let sy = eqY + eqSize + 34;
   ctx.fillStyle = "#e8c97a";
   ctx.font = "bold 14px 'Segoe UI', sans-serif";

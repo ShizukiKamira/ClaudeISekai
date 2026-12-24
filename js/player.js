@@ -2,11 +2,14 @@
 // Player entity: stats, inventory, leveling, free (non-tile) movement
 // ---------------------------------------------------------------------------
 
-// Every field below that holds a gameNow() time.
+// Every field below that holds a gameNow() time, plus the two that only older
+// saves carry (hotbarCooldownUntil, slowCooldownUntil - see skills.js).
 const PLAYER_TIMESTAMP_KEYS = [
   "attackCooldownUntil", "lastAttackAt", "lastCastAt", "fatalParryUsedAt", "lastToolSwingAt",
   "regenCooldownUntil", "hotbarCooldownUntil", "dashChargeRegenAt", "slowCooldownUntil",
   "hpFloatText", "mpFloatText", "statuses",
+  "skillCooldowns", "itemCooldowns", "globalCooldownUntil", "channelUntil", "invulnerableUntil",
+  "aimLockUntil", "comboUntil", "lastStandAt",
 ];
 const LONG_AGO = -1e9; // a "never happened" time that survives JSON, unlike -Infinity
 
@@ -51,7 +54,7 @@ function createPlayer() {
     thirst: THIRST_MAX,
     regenCooldownUntil: 0,
     hotbar: new Array(HOTBAR_SIZE).fill(null),
-    hotbarCooldownUntil: new Array(HOTBAR_SIZE).fill(0),
+    itemCooldowns: {}, // consumable id -> gameNow() time it can be used from the hotbar again
     statuses: [], // see status.js
     hpFloatText: null,
     mpFloatText: null,
@@ -62,11 +65,24 @@ function createPlayer() {
     velY: 0,
     knockback: null, // { dx, dy, force, startedAt } while reeling from a hit
     footstepAccumMs: 0,
-    slowCooldownUntil: 0,
     statPoints: 0, // unspent points from leveling, spent on the Profile tab
-    allocStr: 0, // Strength - flat bonus ATK
-    allocMnd: 0, // Mind - bonus max MP (granted immediately when spent) + magic damage scaling
-    allocDef: 0, // Defence - flat bonus DEF
+    allocStr: 0, // see ATTRIBUTES in classes.js
+    allocMnd: 0,
+    allocAgi: 0,
+    allocVit: 0,
+    allocDef: 0,
+    talents: {}, // talent id -> rank, see talents.js
+    talentPoints: 0, // unspent, one per level from level 2
+    skillCooldowns: {}, // skill id -> gameNow() time it is ready again
+    globalCooldownUntil: 0,
+    channelUntil: 0, // mid-Whirlwind / mid-Rapid Fire until this time
+    invulnerableUntil: 0,
+    aimLockUntil: 0,
+    comboStep: 0, // how many swings into the blade combo the player is
+    comboUntil: 0,
+    lastStandAt: LONG_AGO,
+    skillsSeen: [], // skills already announced and offered a hotbar slot
+    earlySkills: [], // skills an older save had before their current unlock level
   };
 }
 
@@ -75,33 +91,26 @@ function playerAtk(player) {
   return Math.round(player.baseAtk + bonus + player.allocStr * STR_ATK_PER_POINT + playerBonus(player, "atk"));
 }
 
-// Multiplies magic-skill damage (Fireball, Slow) - each point of Mind adds
+// Multiplies magic-skill damage - each point of Mind adds
 // MIND_MAGIC_DMG_PER_POINT (2%) on top of the base 1x.
 function magicPower(player) {
   return 1 + player.allocMnd * MIND_MAGIC_DMG_PER_POINT + playerBonus(player, "magic");
 }
 
-// Spends one of the player's unspent stat points on Strength, Mind, or
-// Defence - called from the Profile tab. Mind's max-MP bonus is granted
-// immediately (like a level-up would), rather than computed on the fly, so
-// the player's current MP grows along with the cap instead of just the
-// ceiling moving away from them.
+// Spends one of the player's unspent stat points - called from the Profile
+// tab. A bigger HP or MP pool arrives already filled (like a level-up), so
+// the ceiling never just moves away from the current value.
 function spendStatPoint(state, stat) {
   const p = state.player;
-  if (p.statPoints <= 0) return;
-  if (stat === "str") {
-    p.allocStr += 1;
-  } else if (stat === "mnd") {
-    p.allocMnd += 1;
-    p.baseMaxMp += MIND_MP_PER_POINT;
-    syncDerivedStats(p);
-    p.mp += MIND_MP_PER_POINT;
-  } else if (stat === "def") {
-    p.allocDef += 1;
-  } else {
-    return;
-  }
+  const attribute = ATTRIBUTES.find((a) => a.id === stat);
+  if (p.statPoints <= 0 || !attribute) return;
   p.statPoints -= 1;
+  p[attribute.key] = (p[attribute.key] || 0) + 1;
+  if (stat === "mnd") p.baseMaxMp += MIND_MP_PER_POINT;
+  const { maxHp, maxMp } = p;
+  syncDerivedStats(p);
+  p.hp += Math.max(0, p.maxHp - maxHp);
+  p.mp += Math.max(0, p.maxMp - maxMp);
 }
 
 // "sword" | "dagger" | "staff" | null (barehanded) - drives which melee/cast
@@ -128,19 +137,18 @@ function grantExp(state, amount) {
     p.exp -= p.expToNext;
     p.level += 1;
     p.expToNext = expNeededFor(p.level);
-    p.baseMaxHp += 14;
-    p.baseMaxMp += 4;
-    p.baseAtk += 3;
-    p.baseDef += 1;
+    const growth = classGrowth(p);
+    p.baseMaxHp += growth.hp;
+    p.baseMaxMp += growth.mp;
+    p.baseAtk += growth.atk;
+    p.baseDef += growth.def;
     p.statPoints += STAT_POINTS_PER_LEVEL;
     syncDerivedStats(p);
     p.hp = p.maxHp;
     p.mp = p.maxMp;
     playSound("levelup");
     GameEvents.emit("levelUp", state, { level: p.level });
-    const levelMsg = `Level up! You are now level ${p.level}. +${STAT_POINTS_PER_LEVEL} stat points to spend (Profile tab).`;
-    messages.push(levelMsg);
-    logEvent(state, levelMsg, "heal");
+    messages.push(announceLevelUp(state));
   }
   return messages;
 }
@@ -406,7 +414,9 @@ function tryMovePlayer(state, dt) {
     player.velY = 0;
   }
 
-  if (move) {
+  // Mid-swing or mid-cast the player keeps facing where they aimed, so the
+  // attack animation doesn't veer off toward the walking direction.
+  if (move && gameNow() >= player.aimLockUntil) {
     const angle = Math.atan2(move.y, move.x);
     player.facingAngle = angle;
     player.dir = angleToDir8(angle);
@@ -542,9 +552,12 @@ function checkItemPickup(state) {
 // Dash: Q (optionally held alongside WASD/arrows to aim it) instantly
 // commits to a direction and a collision-clamped endpoint up to
 // DASH_DISTANCE away, then animates the player there over DASH_DURATION_MS -
-// fast, but not an instant teleport. Up to DASH_MAX_CHARGES uses are banked,
-// each recharging independently over DASH_RECHARGE_MS.
+// fast, but not an instant teleport, and untouchable while it lasts. Up to
+// DASH_MAX_CHARGES uses are banked, each recharging independently over
+// DASH_RECHARGE_MS. Charge and Evasive Roll reuse it through startDash.
 // ---------------------------------------------------------------------------
+
+const DASH_GRACE_MS = 70; // invulnerability lingers this long past the dash itself
 
 function updateDashCharges(state) {
   const p = state.player;
@@ -583,7 +596,7 @@ function computeDashEndpoint(state, entity, dirVec, maxDist) {
 
 function tryStartDash(state) {
   const p = state.player;
-  if (p.dash) return;
+  if (p.dash || isStunned(p) || hasStatus(p, "root")) return;
   if (p.dashCharges <= 0) {
     state.worldFlashMessage = "Dash is on cooldown.";
     state.worldFlashUntil = gameNow() + 900;
@@ -591,24 +604,27 @@ function tryStartDash(state) {
   }
 
   const held = Input.moveVector();
-  const angle = held ? Math.atan2(held.y, held.x) : p.facingAngle;
-  const dirVec = [Math.cos(angle), Math.sin(angle)];
+  if (p.dashCharges === DASH_MAX_CHARGES) p.dashChargeRegenAt = gameNow() + DASH_RECHARGE_MS;
+  p.dashCharges -= 1;
+  playSound("dash");
+  startDash(state, held ? Math.atan2(held.y, held.x) : p.facingAngle, DASH_DISTANCE, DASH_DURATION_MS);
+}
+
+function startDash(state, angle, distance, durationMs) {
+  const p = state.player;
+  const now = gameNow();
   p.facingAngle = angle;
   p.dir = angleToDir8(angle);
-
-  const now = gameNow();
-  if (p.dashCharges === DASH_MAX_CHARGES) p.dashChargeRegenAt = now + DASH_RECHARGE_MS;
-  p.dashCharges -= 1;
-
-  const endpoint = computeDashEndpoint(state, p, dirVec, DASH_DISTANCE);
-  playSound("dash");
-  p.dash = { fromX: p.pixelX, fromY: p.pixelY, toX: endpoint.x, toY: endpoint.y, startedAt: now };
+  p.knockback = null;
+  const endpoint = computeDashEndpoint(state, p, [Math.cos(angle), Math.sin(angle)], distance);
+  p.dash = { fromX: p.pixelX, fromY: p.pixelY, toX: endpoint.x, toY: endpoint.y, startedAt: now, durationMs };
+  p.invulnerableUntil = Math.max(p.invulnerableUntil, now + durationMs + DASH_GRACE_MS);
 }
 
 function updateDash(state, dt) {
   const p = state.player;
   const d = p.dash;
-  const t = Math.min(1, (gameNow() - d.startedAt) / DASH_DURATION_MS);
+  const t = Math.min(1, (gameNow() - d.startedAt) / (d.durationMs || DASH_DURATION_MS));
   const eased = easeOutCubic(t);
   p.pixelX = d.fromX + (d.toX - d.fromX) * eased;
   p.pixelY = d.fromY + (d.toY - d.fromY) * eased;

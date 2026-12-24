@@ -575,7 +575,7 @@ function renderClassCard(ctx, id, x, y, w, h, selected, stats, tops, number) {
   if (ITEMS[def.weapon]) row(ty + 1, (ix, iy) => drawItemIcon(ctx, def.weapon, ix, iy, 21), ITEMS[def.weapon].name, "Starting weapon");
   if (skill) {
     const icon = SKILL_ICON_DRAWERS[skill.id] || ((c, ix, iy) => drawPixelSprite(c, STATUS_ICON_BUFF, { c: def.color }, ix - 8, iy - 8, 2));
-    row(ty + 29, (ix, iy) => icon(ctx, ix, iy, 20), skill.name, skill.type === "passive" ? "Passive skill" : `Skill - ${skill.costLabel}`);
+    row(ty + 29, (ix, iy) => icon(ctx, ix, iy, 20), skill.name, skill.type === "passive" ? "Passive skill" : `Skill - ${skillMpCost(state.player, skill)} MP`);
   }
 }
 

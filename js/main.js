@@ -598,6 +598,11 @@ function updateMenu() {
     state.dragging = null;
     return;
   }
+  const hotkeyTab = MENU_TAB_DEFS.find((t) => t !== tab && t.hotkey && Input.wasPressed(t.hotkey));
+  if (hotkeyTab) {
+    openMenuTab(state, hotkeyTab.id);
+    return;
+  }
   if (Input.wasPressed("KeyQ")) {
     const idx = MENU_TAB_DEFS.indexOf(tab);
     openMenuTab(state, MENU_TAB_DEFS[(idx + 1) % MENU_TAB_DEFS.length].id);

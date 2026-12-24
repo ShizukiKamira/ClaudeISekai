@@ -1,38 +1,14 @@
 // ---------------------------------------------------------------------------
-// Skills tab: the player's class skill card, alongside the player panel
+// Skill rules: what is unlocked, casting, cooldowns and MP, the hotbar row and
+// its drag-and-drop, and the Skills tab. The skills themselves are in
+// CLASS_SKILLS (classskills.js), their icons in skillicons.js.
 // ---------------------------------------------------------------------------
 
-const CLASS_SKILLS = {
-  mage: [
-    {
-      id: "fireball",
-      name: "Fireball",
-      type: "active",
-      costLabel: "8 MP",
-      desc: "Assign to a hotbar slot below, then press or click it to hurl a bolt of flame in front of you for ~1.6x your Attack (scaled further by Mind) in damage.",
-    },
-    {
-      id: "slow",
-      name: "Slow",
-      type: "active",
-      costLabel: "10 MP + 12s cooldown",
-      desc: "Assign to a hotbar slot below, then press or click it to hurl a chilling bolt at the chosen target, halving its move speed for 10 seconds. Has its own cooldown on top of the usual cast delay.",
-    },
-  ],
-  swordsman: [
-    {
-      id: "parry",
-      name: "Parry",
-      type: "passive",
-      costLabel: "Passive",
-      desc: "Always active. 10% chance to parry any incoming attack. 50% chance to parry a blow that would otherwise be fatal - that reflex needs about 15 seconds to recover between uses.",
-    },
-  ],
-};
+const GLOBAL_COOLDOWN_MS = 400; // casting or attacking again has to wait at least this long
+const SKILL_QUEUE_MS = 300; // a key pressed this shortly before a skill is ready still counts
+const MAX_COOLDOWN_REDUCTION = 0.4;
+const CAST_FAIL_REPEAT_MS = 1200;
 
-// Every active skill this class has, in one flat list - used wherever code
-// needs to check "is this hotbar value one of my skills" without caring
-// which specific skill it is.
 function classSkillList(playerClass) {
   return CLASS_SKILLS[playerClass] || [];
 }
@@ -41,198 +17,338 @@ function findClassSkillById(playerClass, skillId) {
   return classSkillList(playerClass).find((s) => s.id === skillId) || null;
 }
 
-function drawFireballIcon(ctx, cx, cy, s) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - s * 0.5);
-  ctx.quadraticCurveTo(cx + s * 0.38, cy - s * 0.05, cx + s * 0.18, cy + s * 0.5);
-  ctx.quadraticCurveTo(cx, cy + s * 0.3, cx - s * 0.18, cy + s * 0.5);
-  ctx.quadraticCurveTo(cx - s * 0.38, cy - s * 0.05, cx, cy - s * 0.5);
-  ctx.closePath();
-  ctx.fillStyle = "#e8935a";
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - s * 0.28);
-  ctx.quadraticCurveTo(cx + s * 0.18, cy + s * 0.02, cx + s * 0.08, cy + s * 0.32);
-  ctx.quadraticCurveTo(cx, cy + s * 0.18, cx - s * 0.08, cy + s * 0.32);
-  ctx.quadraticCurveTo(cx - s * 0.18, cy + s * 0.02, cx, cy - s * 0.28);
-  ctx.closePath();
-  ctx.fillStyle = "#f6d97a";
-  ctx.fill();
-  ctx.restore();
+function isSkillUnlocked(player, skill) {
+  return player.level >= skill.level || player.earlySkills.includes(skill.id);
 }
 
-function drawSlowIcon(ctx, cx, cy, s) {
-  ctx.save();
-  ctx.strokeStyle = "#8ec9e8";
-  ctx.lineWidth = Math.max(2, s * 0.06);
-  ctx.lineCap = "round";
-  for (let i = 0; i < 3; i++) {
-    const angle = (Math.PI / 3) * i;
-    const dx = Math.cos(angle) * s * 0.46, dy = Math.sin(angle) * s * 0.46;
-    ctx.beginPath();
-    ctx.moveTo(cx - dx, cy - dy);
-    ctx.lineTo(cx + dx, cy + dy);
-    ctx.stroke();
-    for (const sign of [1, -1]) {
-      const ex = cx + dx * sign, ey = cy + dy * sign;
-      const tickAngle = angle + Math.PI / 3;
-      const tdx = Math.cos(tickAngle) * s * 0.14, tdy = Math.sin(tickAngle) * s * 0.14;
-      ctx.beginPath();
-      ctx.moveTo(ex - tdx, ey - tdy);
-      ctx.lineTo(ex + tdx, ey + tdy);
-      ctx.stroke();
-    }
-  }
-  ctx.fillStyle = "#f2f9ff";
-  ctx.beginPath();
-  ctx.arc(cx, cy, s * 0.09, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+function hasPassive(player, skillId) {
+  const skill = findClassSkillById(player.class, skillId);
+  return !!skill && isSkillUnlocked(player, skill);
 }
 
-function drawParryIcon(ctx, cx, cy, s) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - s * 0.46);
-  ctx.lineTo(cx + s * 0.34, cy - s * 0.3);
-  ctx.lineTo(cx + s * 0.34, cy + s * 0.12);
-  ctx.quadraticCurveTo(cx + s * 0.3, cy + s * 0.4, cx, cy + s * 0.5);
-  ctx.quadraticCurveTo(cx - s * 0.3, cy + s * 0.4, cx - s * 0.34, cy + s * 0.12);
-  ctx.lineTo(cx - s * 0.34, cy - s * 0.3);
-  ctx.closePath();
-  ctx.fillStyle = "#7d8a99";
-  ctx.fill();
-  ctx.strokeStyle = "#c7a75f";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  ctx.strokeStyle = "rgba(255,255,255,0.5)";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(cx - s * 0.1, cy - s * 0.2);
-  ctx.lineTo(cx + s * 0.1, cy + s * 0.15);
-  ctx.stroke();
-  ctx.restore();
+function resolveSkillNumber(value, player) {
+  return typeof value === "function" ? value(player) : value;
 }
 
-// Active skills (Fireball) live on a numbered hotbar slot the player
-// assigns from this tab; passive skills (Parry) are always on and never
-// occupy a slot. Shared by both the digit-key press and clicking a slot.
-function assignSkillToSlot(state, skill, slotIndex) {
+function skillMpCost(player, skill) {
+  return Math.max(0, Math.round(resolveSkillNumber(skill.mp, player)));
+}
+
+function skillCooldownMs(player, skill) {
+  return resolveSkillNumber(skill.cooldown, player) * (1 - Math.min(MAX_COOLDOWN_REDUCTION, playerBonus(player, "cooldownReduction")));
+}
+
+function skillParams(player, skill) {
+  return skill.params ? skill.params(player) : {};
+}
+
+function describeSkill(player, skill) {
+  return skill.describe(player, skillParams(player, skill));
+}
+
+function skillCooldownLeft(player, skillId) {
+  return Math.max(0, (player.skillCooldowns[skillId] || 0) - gameNow());
+}
+
+function reduceCooldown(player, skillId, ms) {
+  if (player.skillCooldowns[skillId]) player.skillCooldowns[skillId] -= ms;
+}
+
+function resetCooldown(player, skillId) {
+  delete player.skillCooldowns[skillId];
+}
+
+// ---------------------------------------------------------------------------
+// Casting
+// ---------------------------------------------------------------------------
+
+let queuedCast = null; // { slotIndex, until } - a press waiting out the last moment of a cooldown
+let lastCastFail = { text: "", at: -Infinity };
+let hotbarFail = { slotIndex: -1, until: 0 };
+
+// Says why nothing happened, without repeating itself while a key is mashed.
+function reportCastFail(state, slotIndex, text) {
+  const now = performance.now();
+  hotbarFail = { slotIndex, until: now + 220 };
+  if (text === lastCastFail.text && now - lastCastFail.at < CAST_FAIL_REPEAT_MS) return;
+  lastCastFail = { text, at: now };
+  playSound("error");
+  flashWorld(state, text, 1000);
+}
+
+// Dispatches a hotbar slot press or click to whatever it holds: a class skill
+// or a consumable.
+function activateHotbarSlot(state, slotIndex) {
   const p = state.player;
-  if (p.hotbar[slotIndex] === skill.id) {
-    p.hotbar[slotIndex] = null; // press/click the same slot again to unassign
-  } else {
-    for (let j = 0; j < HOTBAR_SIZE; j++) {
-      if (p.hotbar[j] === skill.id) p.hotbar[j] = null;
+  const val = p.hotbar[slotIndex];
+  if (!val) return;
+  const skill = findClassSkillById(p.class, val);
+  if (skill && skill.type === "active") {
+    castSkill(state, skill, slotIndex);
+  } else if (ITEMS[val] && ITEMS[val].type === "consumable") {
+    useHotbarItem(state, slotIndex);
+  }
+}
+
+function castSkill(state, skill, slotIndex) {
+  const p = state.player;
+  const now = gameNow();
+  if (!isSkillUnlocked(p, skill)) return reportCastFail(state, slotIndex, `${skill.name} unlocks at level ${skill.level}.`);
+  if (isStunned(p)) return reportCastFail(state, slotIndex, "You can't act right now.");
+
+  const cooldownLeft = skillCooldownLeft(p, skill.id);
+  const busyLeft = skill.offGcd ? 0 : Math.max(p.globalCooldownUntil - now, p.channelUntil - now, 0);
+  const wait = Math.max(cooldownLeft, busyLeft);
+  if (wait > 0) {
+    if (wait <= Math.max(SKILL_QUEUE_MS, cooldownLeft > 0 ? 0 : GLOBAL_COOLDOWN_MS)) queuedCast = { slotIndex, until: now + wait + 100 };
+    else if (cooldownLeft > 0) reportCastFail(state, slotIndex, `${skill.name} is on cooldown.`);
+    return;
+  }
+
+  const empowered = hasStatus(p, "overload") && skill.type === "active";
+  const mpCost = empowered ? 0 : skillMpCost(p, skill);
+  if (p.mp < mpCost) return reportCastFail(state, slotIndex, "Not enough MP!");
+
+  aimTowardMouse(state);
+  const v = skillParams(p, skill);
+  if (empowered && v.mult) v.mult *= OVERLOAD_MULT;
+  // Set before casting so a skill can shorten or reset its own cooldown.
+  p.skillCooldowns[skill.id] = now + skillCooldownMs(p, skill);
+  if (skill.cast(state, p, v) === false) {
+    resetCooldown(p, skill.id);
+    reportCastFail(state, slotIndex, skill.noTarget);
+    return;
+  }
+
+  p.mp -= mpCost;
+  if (!skill.offGcd) p.globalCooldownUntil = now + GLOBAL_COOLDOWN_MS;
+  if (skill.spell) {
+    // Only a staff channels magic; anything else falls back to the bare-handed
+    // gesture.
+    p.castAnimKind = getWeaponKind(p) === "staff" ? "staff" : "hands";
+    p.lastCastAt = now;
+    if (hasPassive(p, "spell_weaver")) applyStatus(state, p, "spell_weaver", { ms: SPELL_WEAVER_MS });
+  }
+  if (!p.dash) lockAim(p, SWING_ANIM_MS);
+  if (state.fishing.active) cancelFishing(state, "You drop your line.");
+  onSkillCast(state, skill, empowered);
+}
+
+registerUpdater(function castQueuedSkill(state) {
+  if (!queuedCast) return;
+  const { slotIndex, until } = queuedCast;
+  const p = state.player;
+  const skill = findClassSkillById(p.class, p.hotbar[slotIndex]);
+  const now = gameNow();
+  if (!skill || now > until || isStunned(p)) {
+    queuedCast = null;
+    return;
+  }
+  if (skillCooldownLeft(p, skill.id) > 0 || (!skill.offGcd && now < Math.max(p.globalCooldownUntil, p.channelUntil))) return;
+  queuedCast = null;
+  castSkill(state, skill, slotIndex);
+});
+
+function itemCooldownLeft(player, itemId) {
+  return Math.max(0, (player.itemCooldowns[itemId] || 0) - gameNow());
+}
+
+function useHotbarItem(state, slotIndex) {
+  const p = state.player;
+  const itemId = p.hotbar[slotIndex];
+  const data = ITEMS[itemId];
+  if (!hasItem(state, itemId)) return reportCastFail(state, slotIndex, `Out of ${data.name}.`);
+  if (itemCooldownLeft(p, itemId) > 0) return reportCastFail(state, slotIndex, `${data.name} is on cooldown.`);
+  const message = applyItemEffect(state, itemId);
+  if (!message) return;
+  p.itemCooldowns[itemId] = gameNow() + HOTBAR_ITEM_COOLDOWN_MS;
+  flashWorld(state, message, 1400);
+}
+
+// ---------------------------------------------------------------------------
+// Unlocking
+// ---------------------------------------------------------------------------
+
+// Puts every newly unlocked active skill in the first empty hotbar slot, once.
+// Returns [{ skill, slotIndex }] for whatever is new, slotIndex -1 if it is a
+// passive or the hotbar is full.
+function learnUnlockedSkills(state) {
+  const p = state.player;
+  const learned = [];
+  for (const skill of classSkillList(p.class)) {
+    if (!isSkillUnlocked(p, skill) || p.skillsSeen.includes(skill.id)) continue;
+    p.skillsSeen.push(skill.id);
+    let slotIndex = -1;
+    if (skill.type === "active") {
+      if (p.hotbar.includes(skill.id)) continue;
+      slotIndex = getLowestEmptyHotbarSlot(state);
+      if (slotIndex >= 0) p.hotbar[slotIndex] = skill.id;
     }
-    p.hotbar[slotIndex] = skill.id;
+    learned.push({ skill, slotIndex });
+  }
+  return learned;
+}
+
+function logLearnedSkills(state, learned) {
+  for (const { skill, slotIndex } of learned) {
+    const where = skill.type === "passive" ? "(passive)" : slotIndex >= 0 ? `- key ${slotIndex + 1}` : "- assign it in the Skills tab";
+    logEvent(state, `New skill: ${skill.name} ${where}`, "loot");
   }
 }
 
-function updateSkillsTab(state) {
-  if (Input.rightClickPos) {
-    const hit = (state.uiHitboxes.skillCards || []).find((b) => pointInRect(Input.rightClickPos.x, Input.rightClickPos.y, b));
-    if (hit) {
-      openSkillHotbarMenu(state, hit.skill, Input.rightClickPos.x, Input.rightClickPos.y);
-      Input.rightClickPos = null;
-    }
+// Called by grantExp for each level gained. Returns the line to flash.
+function announceLevelUp(state) {
+  const p = state.player;
+  const learned = learnUnlockedSkills(state);
+  logEvent(state, `Level ${p.level}! +${STAT_POINTS_PER_LEVEL} stat points, +1 talent point (N).`, "heal");
+  logLearnedSkills(state, learned);
+  const [cx, cy] = entityCenter(p);
+  if (p.exp < p.expToNext) { // the last of several levels at once speaks for them all
+    fxLevelUp(state);
+    combatText(cx, cy - 46, `Level ${p.level}!`, { color: "#f6d97a", size: 20, ms: 1800 });
   }
+  if (!learned.length) return `Level ${p.level}! +${STAT_POINTS_PER_LEVEL} stat points, +1 talent point.`;
+  const { skill, slotIndex } = learned.find((l) => l.skill.type === "active") || learned[0];
+  combatText(cx, cy - 26, skill.name, { color: "#8ff0c0", size: 14, ms: 2200 });
+  return `Level ${p.level}! New skill: ${skill.name}${slotIndex >= 0 ? ` (key ${slotIndex + 1})` : ""}`;
 }
 
-// Right-click menu for the skill card: offers to equip the skill onto the
-// hotbar (prompting a second menu to pick which slot) or, if it's already
-// assigned somewhere, to unequip it - the discoverable replacement for the
-// old "click a mini-slot / press a number" toggle.
-function openSkillHotbarMenu(state, skill, x, y) {
-  const currentSlot = state.player.hotbar.indexOf(skill.id);
-  const options = currentSlot >= 0
-    ? [{ label: "Unequip from Hotbar", onSelect: () => assignSkillToSlot(state, skill, currentSlot) }]
-    : [{ label: "Equip onto Hotbar", onSelect: () => openSkillSlotPicker(state, skill, x, y) }];
-  openContextMenu(state, x, y, options);
-}
+GameEvents.on("newGame", (state) => learnUnlockedSkills(state));
 
-function openSkillSlotPicker(state, skill, x, y) {
-  const options = [];
-  for (let i = 0; i < HOTBAR_SIZE; i++) {
-    options.push({ label: `Slot ${i + 1}`, onSelect: () => assignSkillToSlot(state, skill, i) });
+GameEvents.on("gameLoaded", (state) => {
+  const p = state.player;
+  const now = gameNow();
+  // Older saves could hold a skill that now unlocks later; it stays theirs.
+  for (const id of p.hotbar) {
+    const skill = id && findClassSkillById(p.class, id);
+    if (skill && !isSkillUnlocked(p, skill)) p.earlySkills.push(id);
   }
-  openContextMenu(state, x, y, options);
+  // ...and tracked cooldowns per hotbar slot, and Slow's on its own.
+  (p.hotbarCooldownUntil || []).forEach((until, i) => {
+    if (until > now && ITEMS[p.hotbar[i]]) p.itemCooldowns[p.hotbar[i]] = Math.min(until, now + HOTBAR_ITEM_COOLDOWN_MS);
+  });
+  if (p.slowCooldownUntil > now) p.skillCooldowns.slow = Math.min(p.slowCooldownUntil, now + SLOW_COOLDOWN_MS);
+  delete p.hotbarCooldownUntil;
+  delete p.slowCooldownUntil;
+  logLearnedSkills(state, learnUnlockedSkills(state));
+});
+
+// ---------------------------------------------------------------------------
+// Hotbar row: shared by the HUD (during OVERWORLD) and the menu tabs that let
+// you rearrange it.
+// ---------------------------------------------------------------------------
+
+function drawCooldownSweep(ctx, x, y, size, fraction) {
+  const cx = x + size / 2, cy = y + size / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, size, size);
+  ctx.clip();
+  ctx.fillStyle = "rgba(4,8,6,0.72)";
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, size, -Math.PI / 2 + (1 - fraction) * Math.PI * 2, Math.PI * 1.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
-// Shared by the persistent HUD hotbar (during OVERWORLD) and the Inventory
-// tab's copy of it (the only place a potion drag can reach it, since the
-// HUD one is hidden behind the MENU panel). A slot holds either the class's
-// assigned active skill (dims on the shared attack cooldown, as before) or a
-// dragged-on consumable (dims and counts down its own per-slot cooldown).
-const SKILL_ICON_DRAWERS = {
-  fireball: drawFireballIcon,
-  slow: drawSlowIcon,
-};
+function drawHotbarContents(ctx, id, player, cx, cy, size) {
+  if (findClassSkillById(player.class, id)) SKILL_ICON_DRAWERS[id](ctx, cx, cy, size);
+  else if (ITEMS[id]) drawItemIcon(ctx, id, cx, cy, size);
+}
 
 function renderHotbarRow(ctx, state, x, y, slotSize, hitboxKey) {
   const p = state.player;
   const gap = Math.max(3, Math.round(slotSize * 0.18));
   const now = gameNow();
-  const classSkills = classSkillList(p.class);
-  const onSharedCooldown = now < p.attackCooldownUntil;
 
   state.uiHitboxes[hitboxKey] = [];
   for (let i = 0; i < HOTBAR_SIZE; i++) {
     const sx = x + i * (slotSize + gap);
     const val = p.hotbar[i];
-    const skill = classSkills.find((s) => s.type === "active" && s.id === val) || null;
-    const itemData = !skill && val ? ITEMS[val] : null;
-    const itemCooldownRemain = itemData ? Math.max(0, (p.hotbarCooldownUntil[i] || 0) - now) : 0;
-    // Slow carries its own cooldown on top of the shared attack cooldown -
-    // whichever is still running is the one shown counting down.
-    const skillOwnCooldownRemain = skill && skill.id === "slow" ? Math.max(0, p.slowCooldownUntil - now) : 0;
-    const skillCoolingDown = !!skill && (onSharedCooldown || skillOwnCooldownRemain > 0);
+    const skill = val ? findClassSkillById(p.class, val) : null;
+    const item = !skill && val ? ITEMS[val] : null;
+    const owned = item ? (p.inventory.find((e) => e.item === val) || { qty: 0 }).qty : 0;
 
-    ctx.save();
-    if (skill && skillCoolingDown) ctx.globalAlpha = 0.5;
-    if (itemData && itemCooldownRemain > 0) ctx.globalAlpha = 0.4;
+    let left = 0, total = 1, usable = true;
+    if (skill) {
+      left = skillCooldownLeft(p, skill.id);
+      total = skillCooldownMs(p, skill);
+      const busy = skill.offGcd ? 0 : Math.max(p.globalCooldownUntil - now, p.channelUntil - now);
+      if (busy > left) {
+        left = busy;
+        total = Math.max(GLOBAL_COOLDOWN_MS, busy);
+      }
+      usable = isSkillUnlocked(p, skill) && (p.mp >= skillMpCost(p, skill) || hasStatus(p, "overload"));
+    } else if (item) {
+      left = itemCooldownLeft(p, val);
+      total = HOTBAR_ITEM_COOLDOWN_MS;
+      usable = owned > 0;
+    }
+
     ctx.fillStyle = "rgba(10,14,12,0.78)";
     ctx.fillRect(sx, y, slotSize, slotSize);
-    ctx.strokeStyle = "#e8c97a";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(sx, y, slotSize, slotSize);
-    if (skill && SKILL_ICON_DRAWERS[skill.id]) {
-      SKILL_ICON_DRAWERS[skill.id](ctx, sx + slotSize / 2, y + slotSize / 2, slotSize * 0.7);
-    } else if (itemData) {
-      drawItemIcon(ctx, val, sx + slotSize / 2, y + slotSize / 2, slotSize * 0.7);
+    if (val) {
+      ctx.save();
+      if (!usable) ctx.globalAlpha = 0.32;
+      drawHotbarContents(ctx, val, p, sx + slotSize / 2, y + slotSize / 2, slotSize * 0.7);
+      ctx.restore();
+      if (left > 0) drawCooldownSweep(ctx, sx, y, slotSize, Math.min(1, left / total));
     }
-    ctx.restore();
 
-    const cooldownLabelMs = itemData ? itemCooldownRemain : skillOwnCooldownRemain > 0 && !onSharedCooldown ? skillOwnCooldownRemain : 0;
-    if (cooldownLabelMs > 0) {
-      ctx.fillStyle = "#f2f2ec";
-      ctx.font = `bold ${Math.max(10, Math.floor(slotSize * 0.4))}px 'Segoe UI', sans-serif`;
-      ctx.textAlign = "center";
-      ctx.fillText(String(Math.ceil(cooldownLabelMs / 1000)), sx + slotSize / 2, y + slotSize / 2 + slotSize * 0.15);
+    const failed = hotbarFail.slotIndex === i && performance.now() < hotbarFail.until && hitboxKey === "hotbar";
+    ctx.strokeStyle = failed ? "#e84f4f" : skill && !usable ? "#4f8dae" : "#e8c97a";
+    ctx.lineWidth = failed ? 2 : 1;
+    ctx.strokeRect(sx, y, slotSize, slotSize);
+
+    ctx.textAlign = "center";
+    if (left >= 1000 || (left > 0 && total >= 2000)) {
+      const label = left >= 1000 ? String(Math.ceil(left / 1000)) : (left / 1000).toFixed(1);
+      ctx.font = `bold ${Math.floor(slotSize * 0.42)}px 'Segoe UI', sans-serif`;
+      ctx.fillStyle = "#10140f";
+      ctx.fillText(label, sx + slotSize / 2 + 1, y + slotSize * 0.65 + 1);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(label, sx + slotSize / 2, y + slotSize * 0.65);
+    }
+
+    ctx.textAlign = "left";
+    ctx.font = "9px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#cfd8cf";
+    ctx.fillText(String(i + 1), sx + 2, y + 10);
+    if (item) {
+      ctx.textAlign = "right";
+      ctx.font = "bold 10px 'Segoe UI', sans-serif";
+      ctx.fillStyle = owned > 0 ? "#f2f2ec" : "#e88a5a";
+      ctx.fillText(String(owned), sx + slotSize - 3, y + slotSize - 3);
       ctx.textAlign = "left";
     }
-
-    ctx.fillStyle = "#cfd8cf";
-    ctx.font = "9px 'Segoe UI', sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText(String(i + 1), sx + 2, y + 10);
     state.uiHitboxes[hitboxKey].push({ idx: i, x: sx, y, w: slotSize, h: slotSize });
   }
+  ctx.lineWidth = 1;
+}
+
+function renderHotbar(ctx, state) {
+  const slotSize = 34;
+  const gap = 6;
+  const totalW = HOTBAR_SIZE * slotSize + (HOTBAR_SIZE - 1) * gap;
+  const startX = (VIEWPORT_COLS * TILE_SIZE - totalW) / 2;
+  const y = VIEWPORT_ROWS * TILE_SIZE - slotSize - 36; // clears the "placing item" bottom bar
+  renderHotbarRow(ctx, state, startX, y, slotSize, "hotbar");
 }
 
 // ---------------------------------------------------------------------------
-// Hotbar drag-and-drop: dragging a consumable from the inventory grid onto a
-// hotbar slot assigns it there; dragging directly from one hotbar slot to
-// another moves it (not just inventory-grid -> hotbar); a plain click
-// (down+up with barely any movement) on an already-assigned slot removes
-// it. The same item can never occupy two hotbar slots at once - assigning
-// or moving one clears any other slot that already held it.
+// Hotbar drag-and-drop, for any menu tab that shows the row. A consumable from
+// the inventory grid or a skill card can be dropped on a slot, and a slot can
+// be dragged onto another to swap the two. A plain click on a filled slot
+// empties it. Nothing ever sits in two slots at once.
 // ---------------------------------------------------------------------------
 
-const DRAG_CLICK_THRESHOLD = 6; // px - below this, a mousedown+up counts as a click, not a drag
+const DRAG_THRESHOLD = 6; // px the cursor has to travel before a press becomes a drag
+
+// The press that may turn into a drag: { from: "inv"|"skill"|"hotbar", idx,
+// itemId, x, y, tab }. state.dragging holds the same thing once it has.
+let hotbarPress = null;
 
 function hotbarSlotAt(hitboxList, x, y) {
   return (hitboxList || []).find((b) => pointInRect(x, y, b)) || null;
@@ -249,60 +365,81 @@ function assignHotbarSlot(state, slotIdx, itemId) {
   state.player.hotbar[slotIdx] = itemId;
 }
 
-function startHotbarDrag(state, invItems, invHitboxKey, hotbarHitboxKey) {
-  // Deliberately keyed off mouseDownPos (which persists across frames until
-  // this same flow clears it) rather than the momentary mouseIsDown flag -
-  // a fast click can see its mousedown AND mouseup both land between two
-  // polls of the game loop, in which case mouseIsDown would already be back
-  // to false by the time this runs, and the drag/click would never resolve.
-  if (state.dragging || !Input.mouseDownPos) return;
-  const invHit = hotbarSlotAt(state.uiHitboxes[invHitboxKey], Input.mouseDownPos.x, Input.mouseDownPos.y);
-  if (invHit && invItems[invHit.idx] && ITEMS[invItems[invHit.idx].item].type === "consumable") {
-    state.dragging = { from: "inv", idx: invHit.idx, itemId: invItems[invHit.idx].item };
-    return;
+function swapHotbarSlots(state, a, b) {
+  const bar = state.player.hotbar;
+  [bar[a], bar[b]] = [bar[b], bar[a]];
+}
+
+// `cards` are extra sources beside the hotbar itself: [{ from, idx, itemId, box }].
+function pressedHotbarSource(state, pos, cards, hotbarHitboxKey) {
+  const card = cards.find((c) => pointInRect(pos.x, pos.y, c.box));
+  if (card) return { from: card.from, idx: card.idx, itemId: card.itemId };
+  const slot = hotbarSlotAt(state.uiHitboxes[hotbarHitboxKey], pos.x, pos.y);
+  const itemId = slot && state.player.hotbar[slot.idx];
+  return itemId ? { from: "hotbar", idx: slot.idx, itemId } : null;
+}
+
+function cancelHotbarDrag(state) {
+  hotbarPress = null;
+  state.dragging = null;
+}
+
+function trackHotbarDrag(state, cards, hotbarHitboxKey) {
+  const up = Input.mouseUpPos;
+  if (hotbarPress && (hotbarPress.tab !== state.menuTab || (!Input.mouseIsDown && !up))) cancelHotbarDrag(state);
+
+  // Requires the button to be down right now: a remembered press that a
+  // context menu, another screen or the world already dealt with is stale.
+  if (!hotbarPress && Input.mouseDownPos && Input.mouseIsDown) {
+    const source = pressedHotbarSource(state, Input.mouseDownPos, cards, hotbarHitboxKey);
+    if (source) hotbarPress = { ...source, x: Input.mouseDownPos.x, y: Input.mouseDownPos.y, tab: state.menuTab };
   }
-  const hotHit = hotbarSlotAt(state.uiHitboxes[hotbarHitboxKey], Input.mouseDownPos.x, Input.mouseDownPos.y);
-  const cur = hotHit && state.player.hotbar[hotHit.idx];
-  if (hotHit && cur && ITEMS[cur] && ITEMS[cur].type === "consumable") {
-    state.dragging = { from: "hotbar", idx: hotHit.idx, itemId: cur };
+
+  if (hotbarPress) {
+    const at = up || Input.mousePos;
+    if (!state.dragging && Math.hypot(at.x - hotbarPress.x, at.y - hotbarPress.y) > DRAG_THRESHOLD) state.dragging = hotbarPress;
+    if (up) {
+      if (state.dragging) {
+        const target = hotbarSlotAt(state.uiHitboxes[hotbarHitboxKey], up.x, up.y);
+        if (target && hotbarPress.from === "hotbar") swapHotbarSlots(state, hotbarPress.idx, target.idx);
+        else if (target) assignHotbarSlot(state, target.idx, hotbarPress.itemId);
+        Input.clickPos = null; // letting go of a drag is not also a click on what is below
+      }
+      cancelHotbarDrag(state);
+    }
+  }
+  if (up) Input.mouseDownPos = null;
+
+  if (Input.clickPos) {
+    const slot = hotbarSlotAt(state.uiHitboxes[hotbarHitboxKey], Input.clickPos.x, Input.clickPos.y);
+    if (slot) {
+      state.player.hotbar[slot.idx] = null;
+      Input.clickPos = null;
+    }
   }
 }
 
 function updateHotbarDrag(state, invItems, invHitboxKey, hotbarHitboxKey) {
-  startHotbarDrag(state, invItems, invHitboxKey, hotbarHitboxKey);
-
-  if (state.dragging && Input.mouseUpPos) {
-    const d = state.dragging;
-    state.dragging = null;
-    const downPos = Input.mouseDownPos;
-    const upPos = Input.mouseUpPos;
-    const movedFar = !downPos || Math.hypot(upPos.x - downPos.x, upPos.y - downPos.y) > DRAG_CLICK_THRESHOLD;
-
-    if (d.from === "hotbar" && !movedFar) {
-      state.player.hotbar[d.idx] = null; // a plain click on an assigned slot removes it
-    } else {
-      const hotHit = hotbarSlotAt(state.uiHitboxes[hotbarHitboxKey], upPos.x, upPos.y);
-      if (hotHit && !(d.from === "hotbar" && hotHit.idx === d.idx)) {
-        assignHotbarSlot(state, hotHit.idx, d.itemId);
-      }
-      // dropped outside any hotbar slot (or back on its own slot after
-      // moving) - cancel, leaving everything unchanged.
-    }
-  }
-  if (Input.mouseUpPos) Input.mouseDownPos = null;
+  const cards = (state.uiHitboxes[invHitboxKey] || [])
+    .filter((box) => invItems[box.idx] && ITEMS[invItems[box.idx].item].type === "consumable")
+    .map((box) => ({ from: "inv", idx: box.idx, itemId: invItems[box.idx].item, box }));
+  trackHotbarDrag(state, cards, hotbarHitboxKey);
 }
 
-// Drawn on top of the Inventory tab: the dragged item's icon follows the
-// cursor, and whichever slot it's currently over glows yellow (a hotbar
-// slot - a valid drop) or red (an equipment slot - never a valid drop for a
-// dragged consumable).
+registerUpdater((state) => {
+  if (hotbarPress || state.dragging) cancelHotbarDrag(state);
+});
+
+// Drawn on top of a tab: the dragged icon follows the cursor, and the slot it
+// is over glows yellow (a hotbar slot) or red (an equipment slot, never a
+// valid drop).
 function renderHotbarDragOverlay(ctx, state, hotbarHitboxKey) {
   const d = state.dragging;
   if (!d) return;
   const mx = Input.mousePos.x, my = Input.mousePos.y;
 
   const hotHit = hotbarSlotAt(state.uiHitboxes[hotbarHitboxKey], mx, my);
-  const equipHit = !hotHit && hotbarSlotAt(state.uiHitboxes.equipSlots, mx, my);
+  const equipHit = !hotHit && d.from !== "skill" && hotbarSlotAt(state.uiHitboxes.equipSlots, mx, my);
   const target = hotHit || equipHit;
   if (target) {
     ctx.save();
@@ -316,106 +453,257 @@ function renderHotbarDragOverlay(ctx, state, hotbarHitboxKey) {
 
   ctx.save();
   ctx.globalAlpha = 0.9;
-  drawItemSlot(ctx, mx - 22, my - 22, 44, { item: d.itemId, qty: 1 }, false);
+  drawItemSlot(ctx, mx - 22, my - 22, 44, null, true);
+  drawHotbarContents(ctx, d.itemId, state.player, mx, my, 30);
   ctx.restore();
 }
 
-function renderHotbar(ctx, state) {
-  const slotSize = 34;
-  const gap = 6;
-  const totalW = HOTBAR_SIZE * slotSize + (HOTBAR_SIZE - 1) * gap;
-  const startX = (canvas.width - totalW) / 2;
-  const y = canvas.height - slotSize - 36; // clears the "placing item" bottom bar
-  renderHotbarRow(ctx, state, startX, y, slotSize, "hotbar");
+// ---------------------------------------------------------------------------
+// Skills tab: every skill of the class on the left, the highlighted one in
+// full on the right, and the hotbar below to drop it on.
+// ---------------------------------------------------------------------------
+
+const SKILL_ROW_H = 40;
+const SKILL_LIST_H = 320;
+
+let skillScroll = 0;
+
+function wrapLines(ctx, text, maxWidth) {
+  const lines = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    const test = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(test).width > maxWidth) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  return line ? [...lines, line] : lines;
 }
 
-// One card per class skill - active skills are right-click-assignable to
-// the hotbar (tracked in state.uiHitboxes.skillCards); passives (e.g.
-// Parry) just display their effect, with no hotbar row.
-function renderSkillCard(ctx, state, skill, x, y, w, cardH) {
-  const p = state.player;
-  ctx.fillStyle = "rgba(20,28,20,0.75)";
-  ctx.fillRect(x, y, w, cardH);
-  ctx.strokeStyle = "rgba(199,167,95,0.4)";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(x, y, w, cardH);
+// Draws wrapped text and returns the y just below it.
+function drawWrapped(ctx, text, x, y, maxWidth, lineHeight) {
+  for (const line of wrapLines(ctx, text, maxWidth)) {
+    ctx.fillText(line, x, y);
+    y += lineHeight;
+  }
+  return y;
+}
 
-  if (skill.type === "active") {
-    state.uiHitboxes.skillCards.push({ skill, x, y, w, h: cardH });
+// Shrinks the font a little if a wider fallback typeface would push the text
+// past maxWidth, then lets the canvas squeeze whatever is left.
+function drawFitted(ctx, text, x, y, maxWidth, size, weight = "") {
+  do {
+    ctx.font = `${weight} ${size}px 'Segoe UI', sans-serif`.trim();
+    size -= 1;
+  } while (size > 9 && ctx.measureText(text).width > maxWidth);
+  ctx.fillText(text, x, y, maxWidth);
+}
+
+function hoveredSkillRow(state) {
+  return (state.uiHitboxes.skillCards || []).find((b) => pointInRect(Input.mousePos.x, Input.mousePos.y, b)) || null;
+}
+
+function assignSkillToSlot(state, skill, slotIndex) {
+  if (state.player.hotbar[slotIndex] === skill.id) state.player.hotbar[slotIndex] = null;
+  else assignHotbarSlot(state, slotIndex, skill.id);
+}
+
+function updateSkillsTab(state) {
+  const p = state.player;
+  const skills = classSkillList(p.class);
+  if (!skills.length) return;
+
+  const cards = (state.uiHitboxes.skillCards || [])
+    .filter((box) => box.skill.type === "active" && isSkillUnlocked(p, box.skill))
+    .map((box) => ({ from: "skill", idx: box.idx, itemId: box.skill.id, box }));
+  trackHotbarDrag(state, cards, "skillHotbarSlots");
+
+  if (Input.wasPressed("ArrowDown")) state.menuCursor = (state.menuCursor + 1) % skills.length;
+  if (Input.wasPressed("ArrowUp")) state.menuCursor = (state.menuCursor - 1 + skills.length) % skills.length;
+  state.menuCursor = Math.min(state.menuCursor, skills.length - 1);
+
+  const visible = Math.floor(SKILL_LIST_H / SKILL_ROW_H);
+  const maxScroll = Math.max(0, skills.length - visible);
+  if (Input.wheelDelta) skillScroll += Math.sign(Input.wheelDelta);
+  else if (Input.wasPressed("ArrowDown") || Input.wasPressed("ArrowUp")) {
+    skillScroll = Math.max(state.menuCursor - visible + 1, Math.min(state.menuCursor, skillScroll));
+  }
+  skillScroll = Math.max(0, Math.min(maxScroll, skillScroll));
+
+  const hovered = hoveredSkillRow(state);
+  if (Input.clickPos && hovered) state.menuCursor = hovered.idx;
+  const focused = hovered ? hovered.skill : skills[state.menuCursor];
+  for (let i = 0; i < HOTBAR_SIZE; i++) {
+    if (!Input.wasPressed(`Digit${i + 1}`) || focused.type !== "active") continue;
+    if (isSkillUnlocked(p, focused)) assignSkillToSlot(state, focused, i);
+    else flashMenu(state, `${focused.name} unlocks at level ${focused.level}.`);
   }
 
-  const iconSize = Math.min(64, cardH * 0.5);
-  const iconCx = x + 64, iconCy = y + cardH / 2 - 4;
-  if (skill.id === "fireball") drawFireballIcon(ctx, iconCx, iconCy, iconSize);
-  else if (skill.id === "slow") drawSlowIcon(ctx, iconCx, iconCy, iconSize);
-  else if (skill.id === "parry") drawParryIcon(ctx, iconCx, iconCy, iconSize);
-
-  const textX = x + 128;
-  ctx.fillStyle = "#e8c97a";
-  ctx.font = "bold 16px 'Segoe UI', sans-serif";
-  ctx.fillText(skill.name, textX, y + 26);
-
-  ctx.fillStyle = skill.type === "passive" ? "#8ec9e8" : "#e89a5a";
-  ctx.font = "11px 'Segoe UI', sans-serif";
-  ctx.fillText((skill.type === "passive" ? "PASSIVE - " : "ACTIVE - ") + skill.costLabel, textX, y + 44);
-
-  ctx.fillStyle = "#cfd8cf";
-  ctx.font = "12px 'Segoe UI', sans-serif";
-  wrapText(ctx, skill.desc, textX, y + 64, x + w - textX - 16, 15);
-
-  if (skill.type === "active") {
-    const slotIdx = p.hotbar.indexOf(skill.id);
-    ctx.fillStyle = slotIdx >= 0 ? "#7cd68a" : "#e88a5a";
-    ctx.font = "11px 'Segoe UI', sans-serif";
-    ctx.fillText("Right-click card to equip/unequip on the hotbar", textX, y + cardH - 28);
-
-    const miniSize = 18, miniGap = 3;
-    const rowY = y + cardH - 18;
-    for (let i = 0; i < HOTBAR_SIZE; i++) {
-      const sx = textX + i * (miniSize + miniGap);
-      const assigned = p.hotbar[i] === skill.id;
-      ctx.fillStyle = assigned ? "rgba(124,214,138,0.25)" : "rgba(10,14,12,0.6)";
-      ctx.fillRect(sx, rowY, miniSize, miniSize);
-      ctx.strokeStyle = assigned ? "#7cd68a" : "rgba(232,201,122,0.4)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(sx, rowY, miniSize, miniSize);
-      ctx.fillStyle = "#cfd8cf";
-      ctx.font = "8px 'Segoe UI', sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(String(i + 1), sx + miniSize / 2, rowY + miniSize / 2 + 3);
+  if (Input.rightClickPos) {
+    const hit = (state.uiHitboxes.skillCards || []).find((b) => pointInRect(Input.rightClickPos.x, Input.rightClickPos.y, b));
+    if (hit && hit.skill.type === "active" && isSkillUnlocked(p, hit.skill)) {
+      openSkillHotbarMenu(state, hit.skill, Input.rightClickPos.x, Input.rightClickPos.y);
     }
+    Input.rightClickPos = null;
+  }
+}
+
+function openSkillHotbarMenu(state, skill, x, y) {
+  const currentSlot = state.player.hotbar.indexOf(skill.id);
+  const options = [];
+  if (currentSlot >= 0) options.push({ label: `Take off slot ${currentSlot + 1}`, onSelect: () => assignSkillToSlot(state, skill, currentSlot) });
+  for (let i = 0; i < HOTBAR_SIZE; i++) {
+    if (i === currentSlot) continue;
+    const held = state.player.hotbar[i];
+    const heldSkill = held && findClassSkillById(state.player.class, held);
+    const name = heldSkill ? heldSkill.name : held && ITEMS[held] ? ITEMS[held].name : "empty";
+    options.push({ label: `Slot ${i + 1} (${name})`, onSelect: () => assignHotbarSlot(state, i, skill.id) });
+  }
+  openContextMenu(state, x, y, options);
+}
+
+function renderSkillRow(ctx, state, skill, idx, x, y, w, focused) {
+  const p = state.player;
+  const h = SKILL_ROW_H - 5;
+  const unlocked = isSkillUnlocked(p, skill);
+  ctx.fillStyle = focused ? "rgba(232,201,122,0.16)" : "rgba(20,28,20,0.75)";
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = focused ? "#e8c97a" : "rgba(199,167,95,0.35)";
+  ctx.lineWidth = focused ? 1.5 : 1;
+  ctx.strokeRect(x, y, w, h);
+  state.uiHitboxes.skillCards.push({ skill, idx, x, y, w, h });
+
+  ctx.save();
+  if (!unlocked) ctx.globalAlpha = 0.3;
+  SKILL_ICON_DRAWERS[skill.id](ctx, x + 19, y + h / 2, 24);
+  ctx.restore();
+
+  const slotIdx = p.hotbar.indexOf(skill.id);
+  const textW = w - 42 - (slotIdx >= 0 ? 34 : 8);
+  ctx.fillStyle = unlocked ? "#f2f2ec" : "#7f8c7f";
+  drawFitted(ctx, skill.name, x + 40, y + 15, textW, 13, "bold");
+  ctx.fillStyle = unlocked ? (skill.type === "passive" ? "#8ec9e8" : "#e8b07a") : "#7f8c7f";
+  const summary = !unlocked
+    ? `Unlocks at level ${skill.level}`
+    : skill.type === "passive"
+    ? "Passive"
+    : `${skillMpCost(p, skill)} MP, ${secsText(skillCooldownMs(p, skill))} cooldown`;
+  drawFitted(ctx, summary, x + 40, y + 29, textW, 11);
+
+  if (slotIdx >= 0) {
+    ctx.fillStyle = "rgba(124,214,138,0.18)";
+    ctx.fillRect(x + w - 28, y + 8, 20, 20);
+    ctx.strokeStyle = "#7cd68a";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + w - 28, y + 8, 20, 20);
+    ctx.fillStyle = "#c9f0cf";
+    ctx.font = "bold 12px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(String(slotIdx + 1), x + w - 18, y + 22);
     ctx.textAlign = "left";
   }
 }
 
+function renderSkillDetail(ctx, state, skill, x, y, w, h) {
+  const p = state.player;
+  const unlocked = isSkillUnlocked(p, skill);
+  ctx.fillStyle = "rgba(20,28,20,0.6)";
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = "rgba(232,201,122,0.4)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, w, h);
+
+  const pad = 16;
+  ctx.fillStyle = "rgba(10,14,12,0.8)";
+  ctx.fillRect(x + pad, y + pad, 58, 58);
+  ctx.save();
+  if (!unlocked) ctx.globalAlpha = 0.45;
+  SKILL_ICON_DRAWERS[skill.id](ctx, x + pad + 29, y + pad + 29, 48);
+  ctx.restore();
+
+  const headX = x + pad + 70, headW = w - pad * 2 - 70;
+  ctx.fillStyle = "#e8c97a";
+  drawFitted(ctx, skill.name, headX, y + pad + 16, headW, 18, "bold");
+  ctx.fillStyle = skill.type === "passive" ? "#8ec9e8" : "#e8b07a";
+  drawFitted(ctx, skill.type === "passive" ? "Passive - always on" : `${skillMpCost(p, skill)} MP   ${secsText(skillCooldownMs(p, skill))} cooldown`, headX, y + pad + 36, headW, 12);
+  ctx.fillStyle = unlocked ? "#8a9a8a" : "#e88a5a";
+  drawFitted(ctx, unlocked ? `Learned at level ${skill.level}` : `Unlocks at level ${skill.level}`, headX, y + pad + 54, headW, 12);
+
+  ctx.fillStyle = "#dbe3db";
+  ctx.font = "13px 'Segoe UI', sans-serif";
+  let ty = drawWrapped(ctx, describeSkill(p, skill), x + pad, y + 98, w - pad * 2 - 4, 18);
+
+  const talents = talentsForSkill(p, skill.id);
+  if (talents.length) {
+    ty += 10;
+    ctx.fillStyle = "#e8c97a";
+    ctx.font = "bold 12px 'Segoe UI', sans-serif";
+    ctx.fillText("Talents that change it", x + pad, ty);
+    ty += 18;
+    for (const talent of talents) {
+      const rank = talentRank(p, talent.id);
+      ctx.fillStyle = rank ? "#7cd68a" : "#8a9a8a";
+      drawFitted(ctx, `${talent.name} ${rank}/${talent.max}`, x + pad, ty, w - pad * 2, 12);
+      ty += 16;
+    }
+  }
+
+  if (skill.type === "active" && unlocked) {
+    const slotIdx = p.hotbar.indexOf(skill.id);
+    ctx.fillStyle = slotIdx >= 0 ? "#7cd68a" : "#e88a5a";
+    drawFitted(ctx, slotIdx >= 0 ? `On hotbar key ${slotIdx + 1}` : "Not on the hotbar", x + pad, y + h - 14, w - pad * 2, 12);
+  }
+}
+
 function renderSkillsTab(ctx, state, x, y, w, h) {
-  const leftW = Math.round(w * 0.56);
-  const rightX = x + leftW + 18;
-  const rightW = w - leftW - 18;
-
-  const skills = classSkillList(state.player.class);
+  const p = state.player;
+  const skills = classSkillList(p.class);
   state.uiHitboxes.skillCards = [];
-
-  if (skills.length === 0) {
+  if (!skills.length) {
     ctx.fillStyle = "#9aa89a";
     ctx.font = "14px 'Segoe UI', sans-serif";
     ctx.fillText("No class selected.", x + 20, y + 40);
-  } else {
-    const cardGap = 12;
-    const cardH = Math.min(190, Math.floor((h - cardGap * (skills.length - 1)) / skills.length));
-    skills.forEach((skill, idx) => {
-      renderSkillCard(ctx, state, skill, x, y + idx * (cardH + cardGap), leftW, cardH);
-    });
+    return;
   }
 
-  renderPlayerPanel(ctx, state, rightX, y, rightW, h);
+  const listW = 284;
+  const visible = Math.floor(SKILL_LIST_H / SKILL_ROW_H);
+  const hovered = !state.dragging && !state.contextMenu
+    ? skills.findIndex((_, i) => i >= skillScroll && i < skillScroll + visible
+      && pointInRect(Input.mousePos.x, Input.mousePos.y, { x, y: y + (i - skillScroll) * SKILL_ROW_H, w: listW, h: SKILL_ROW_H - 5 }))
+    : -1;
+  const focus = hovered >= 0 ? hovered : Math.min(state.menuCursor, skills.length - 1);
+  skills.slice(skillScroll, skillScroll + visible).forEach((skill, i) => {
+    renderSkillRow(ctx, state, skill, i + skillScroll, x, y + i * SKILL_ROW_H, listW, i + skillScroll === focus);
+  });
+  if (skills.length > visible) {
+    const trackH = SKILL_LIST_H - 5, thumbH = (trackH * visible) / skills.length;
+    ctx.fillStyle = "rgba(232,201,122,0.15)";
+    ctx.fillRect(x + listW + 4, y, 4, trackH);
+    ctx.fillStyle = "#e8c97a";
+    ctx.fillRect(x + listW + 4, y + (trackH - thumbH) * (skillScroll / (skills.length - visible)), 4, thumbH);
+  }
+
+  renderSkillDetail(ctx, state, skills[focus], x + listW + 16, y, w - listW - 16, SKILL_LIST_H - 5);
+
+  const barY = y + SKILL_LIST_H + 12;
+  renderHotbarRow(ctx, state, x, barY, 34, "skillHotbarSlots");
+  const barW = HOTBAR_SIZE * 40 - 6;
+  ctx.fillStyle = "#9aa89a";
+  drawFitted(ctx, "Drag a skill onto a slot, right-click it,", x + barW + 18, barY + 14, w - barW - 18, 12);
+  drawFitted(ctx, "or hover it and press 1-9.", x + barW + 18, barY + 30, w - barW - 18, 12);
+  renderHotbarDragOverlay(ctx, state, "skillHotbarSlots");
 }
 
 registerMenuTab({
   id: "skills",
   label: "Skills",
   order: 20,
-  hint: "Right-click a skill card to manage its hotbar slot",
+  hotkey: "KeyK",
+  hint: "Click a hotbar slot to empty it",
   update: updateSkillsTab,
   render: renderSkillsTab,
 });
