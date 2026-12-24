@@ -14,6 +14,7 @@
 const QUESTS_BY_ID = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
 const QUEST_BOARD_ID = "quest_board";
 const QUEST_TICK_MS = 250;
+const FINAL_BOSS_ID = "guardian";
 const MAX_BOUNTIES = 2; // pinned up and taken, together
 
 // The saved state, on player.quests:
@@ -87,7 +88,11 @@ function hasVisited(state, { zone, location }) {
 }
 
 function hasBeatenBoss(state, id) {
-  return !!state.flags[`defeated_${id}`] || questTally(state, `boss:${id}`) > 0 || (id === BOSS.id && !!state.flags.bossDefeated);
+  return !!state.flags[`defeated_${id}`] || questTally(state, `boss:${id}`) > 0 || (id === FINAL_BOSS_ID && !!state.flags.bossDefeated);
+}
+
+function questItemQty(state, itemId) {
+  return state.player.inventory.reduce((n, e) => n + (e && e.item === itemId ? e.qty : 0), 0);
 }
 
 // Whether the player has ever had one, for a find that may since have been
@@ -109,7 +114,7 @@ function objectiveProgress(state, quest, rec, i) {
   let n;
   switch (o.kind) {
     case "collect":
-      n = o.ever && hasEverHeld(state, o.item) ? need : getOwnedQty(state, o.item);
+      n = o.ever && hasEverHeld(state, o.item) ? need : questItemQty(state, o.item);
       break;
     case "level":
       n = state.player.level;
@@ -470,7 +475,7 @@ function questMarkFor(state, giverId) {
 // How far along the story is, for ambient lines: 0 just arrived, 1 met Maren,
 // 2 settled in, 3 the Hollow King is gone, 4 the shrine is open.
 function storyStage(state) {
-  if (hasBeatenBoss(state, BOSS.id)) return 4;
+  if (hasBeatenBoss(state, FINAL_BOSS_ID)) return 4;
   if (hasBeatenBoss(state, "hollow_king")) return 3;
   if (isQuestDone(state, "main_keep")) return 2;
   return isQuestDone(state, "main_hamlet") ? 1 : 0;
@@ -697,9 +702,9 @@ function questBoardObject() {
   return { type: QUEST_BOARD_ID, ...HAMLET_SPOTS.board, fixed: true };
 }
 
-const populateOverworld = LOCATIONS.overworld.populate;
+const populateWithoutBoard = LOCATIONS.overworld.populate;
 LOCATIONS.overworld.populate = (state, map) => {
-  const bundle = populateOverworld(state, map);
+  const bundle = populateWithoutBoard(state, map);
   bundle.placedObjects = [...(bundle.placedObjects || []), questBoardObject()];
   return bundle;
 };
@@ -775,7 +780,7 @@ function questObjectiveSpots(state, o) {
     .slice(0, 3)
     .map((m) => ({ x: m.tileX, y: m.tileY, locationId: state.location }));
   if (alive.length || !wanted) return alive;
-  if (o.boss === BOSS.id && state.location === "overworld") {
+  if (o.boss === FINAL_BOSS_ID && state.location === "overworld") {
     for (let y = 0; y < state.map.length; y++) {
       const x = state.map[y].indexOf(TILE.SHRINE);
       if (x >= 0) return [{ x, y, locationId: "overworld" }];
