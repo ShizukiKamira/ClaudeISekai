@@ -39,13 +39,17 @@ function drawQuestGlyph(ctx, glyph, cx, bottom, color, unit = 3) {
   cells(0);
 }
 
-function drawQuestMark(ctx, state, giverId, tileX, tileY) {
+// Above the name, or beside the "press Enter" prompt while that's up.
+function drawQuestMark(ctx, state, giverId, tileX, tileY, prompt) {
   const mark = QUEST_MARKS[questMarkFor(state, giverId)];
   if (!mark) return;
-  // Clears the name, and the "press Enter" prompt when that's showing.
-  const lift = isNearPlayer(state, tileX, tileY) ? 44 : 20;
-  const bob = Math.round(Math.sin(gameNow() / 260) * 2);
-  drawQuestGlyph(ctx, mark.text, tileX * TILE_SIZE + TILE_SIZE / 2, tileY * TILE_SIZE - lift + bob, mark.color);
+  let cx = tileX * TILE_SIZE + TILE_SIZE / 2;
+  if (isNearPlayer(state, tileX, tileY)) {
+    ctx.font = "bold 11px 'Segoe UI', sans-serif";
+    cx -= ctx.measureText(prompt).width / 2 + 20;
+  }
+  const bob = Math.round(Math.sin(performance.now() / 260) * 2);
+  drawQuestGlyph(ctx, mark.text, cx, tileY * TILE_SIZE - 19 + bob, mark.color);
 }
 
 function drawQuestNameplate(ctx, state, tileX, tileY, name, prompt) {
@@ -56,13 +60,15 @@ function drawQuestNameplate(ctx, state, tileX, tileY, name, prompt) {
 registerWorldLayer("above", (ctx, state) => {
   for (const npc of state.npcs) {
     // Shopkeepers are named by renderMap.
-    if (!npc.shop) drawQuestNameplate(ctx, state, npc.x, npc.y, npc.title ? `${npc.name} (${npc.title})` : npc.name, "Press Enter to talk");
-    drawQuestMark(ctx, state, npc.id, npc.x, npc.y);
+    const prompt = npc.shop ? "Press Enter to interact" : "Press Enter to talk";
+    if (!npc.shop) drawQuestNameplate(ctx, state, npc.x, npc.y, npc.title ? `${npc.name} (${npc.title})` : npc.name, prompt);
+    drawQuestMark(ctx, state, npc.id, npc.x, npc.y, prompt);
   }
   const board = state.placedObjects.find((o) => o.type === QUEST_BOARD_ID);
   if (board) {
-    drawQuestNameplate(ctx, state, board.x, board.y, "Notice Board", "Enter: read notices");
-    drawQuestMark(ctx, state, QUEST_BOARD_ID, board.x, board.y);
+    const prompt = "Press Enter to read";
+    drawQuestNameplate(ctx, state, board.x, board.y, "Notice Board", prompt);
+    drawQuestMark(ctx, state, QUEST_BOARD_ID, board.x, board.y, prompt);
   }
 });
 
@@ -403,7 +409,6 @@ function renderQuestTab(ctx, state, x, y, w, h) {
     state.uiHitboxes.questRows.push({ idx, x, y: ry, w: QUEST_LIST_W, h: QUEST_LIST_ROW_H });
   });
 
-  ctx.fillStyle = "#e8c97a";
   const barX = x + QUEST_LIST_W + 5;
   if (rows.length > room) {
     ctx.fillStyle = "rgba(232,201,122,0.15)";

@@ -687,7 +687,7 @@ function refreshBounties(state) {
 OBJECT_INTERACTIONS[QUEST_BOARD_ID] = interactQuestBoard;
 
 function questBoardObject() {
-  return { type: QUEST_BOARD_ID, ...HAMLET_SPOTS.board };
+  return { type: QUEST_BOARD_ID, ...HAMLET_SPOTS.board, fixed: true };
 }
 
 const populateOverworld = LOCATIONS.overworld.populate;
@@ -697,21 +697,21 @@ LOCATIONS.overworld.populate = (state, map) => {
   return bundle;
 };
 
-// A save from before the hamlet was settled has no board, and may have a chest
-// or furnace standing where somebody now lives; it's moved to the nearest gap.
+// The board is saved along with everything the player has placed, so a save
+// can hold none (it's older than the hamlet) or one that has since moved;
+// either way there is exactly one afterwards. Anything of the player's that
+// stands where the board or somebody now lives is moved to the nearest gap.
 function settleHamlet(state) {
   const stored = state.locationStore.overworld;
   if (state.location !== "overworld" && !stored) return;
-  const view = stored ? { ...state, ...stored, location: "overworld" } : state;
-  const objects = view.placedObjects;
+  const owner = state.location === "overworld" ? state : stored;
   const board = questBoardObject();
-  const needsBoard = !objects.some((o) => o.type === QUEST_BOARD_ID);
-  for (const obj of objects) {
-    const inTheWay = findNpcAt(view, obj.x, obj.y) || (needsBoard && obj.x === board.x && obj.y === board.y);
-    const spot = inTheWay && obj.type !== QUEST_BOARD_ID && findOpenTileNear(view, obj.x, obj.y);
-    if (spot) Object.assign(obj, spot);
+  owner.placedObjects = [...owner.placedObjects.filter((o) => o.type !== QUEST_BOARD_ID), board];
+  const view = { ...state, ...owner, location: "overworld" };
+  for (const obj of view.placedObjects) {
+    if (obj === board || !(findNpcAt(view, obj.x, obj.y) || (obj.x === board.x && obj.y === board.y))) continue;
+    Object.assign(obj, findOpenTileNear(view, obj.x, obj.y, MAP_COLS));
   }
-  if (needsBoard) objects.push(board);
 }
 
 // --- where to go next ------------------------------------------------------
