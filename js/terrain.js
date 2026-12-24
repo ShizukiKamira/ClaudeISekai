@@ -206,9 +206,17 @@ function zoneWashGrid() {
   return zoneWashCache;
 }
 
+// Rounds world coordinates to whole screen pixels. Translucent shapes laid
+// edge to edge would otherwise show a seam while the camera is between pixels.
+function screenSnapper(ctx) {
+  const { e, f } = ctx.getTransform();
+  return { x: (v) => Math.round(v + e) - e, y: (v) => Math.round(v + f) - f };
+}
+
 registerWorldLayer("ground", (ctx, state) => {
   if (state.location !== "overworld") return;
   const wash = zoneWashGrid();
+  const snap = screenSnapper(ctx);
   const x0 = Math.max(0, Math.floor(Camera.x / TILE_SIZE)), x1 = Math.min(MAP_COLS - 1, Math.floor((Camera.x + canvas.width) / TILE_SIZE));
   const y0 = Math.max(0, Math.floor(Camera.y / TILE_SIZE)), y1 = Math.min(MAP_ROWS - 1, Math.floor((Camera.y + canvas.height) / TILE_SIZE));
   for (let y = y0; y <= y1; y++) {
@@ -216,7 +224,8 @@ registerWorldLayer("ground", (ctx, state) => {
       let end = x + 1;
       while (end <= x1 && wash[y][end] === wash[y][x]) end += 1;
       ctx.fillStyle = wash[y][x];
-      ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, (end - x) * TILE_SIZE, TILE_SIZE);
+      const left = snap.x(x * TILE_SIZE), top = snap.y(y * TILE_SIZE);
+      ctx.fillRect(left, top, snap.x(end * TILE_SIZE) - left, snap.y((y + 1) * TILE_SIZE) - top);
       x = end;
     }
   }

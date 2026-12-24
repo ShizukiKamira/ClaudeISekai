@@ -134,6 +134,7 @@ function hazardCellBounds(hz, cell) {
 // Paints the cells of the pixel grid a shape covers, one row-run at a time.
 function fillHazardCells(ctx, hz, cell, scale, color) {
   const [left, top, right, bottom] = hazardCellBounds(hz, cell);
+  const snap = screenSnapper(ctx);
   ctx.fillStyle = color;
   for (let cy = top; cy < bottom; cy++) {
     let start = null;
@@ -141,7 +142,8 @@ function fillHazardCells(ctx, hz, cell, scale, color) {
       const inside = cx < right && hazardCovers(hz, (cx + 0.5) * cell, (cy + 0.5) * cell, 0, scale);
       if (inside && start === null) start = cx;
       if (!inside && start !== null) {
-        ctx.fillRect(start * cell, cy * cell, (cx - start) * cell, cell);
+        const x = snap.x(start * cell), y = snap.y(cy * cell);
+        ctx.fillRect(x, y, snap.x(cx * cell) - x, snap.y((cy + 1) * cell) - y);
         start = null;
       }
     }
@@ -205,7 +207,8 @@ const HAZARD_FX = {
 
 function drawHazard(ctx, hz) {
   const now = gameNow();
-  const cell = hazardExtent(hz) > 70 ? 8 : 4;
+  const thin = hz.shape === "line" && hz.w < 24;
+  const cell = hazardExtent(hz) > 70 && !thin ? 8 : 4;
   ctx.save();
   if (hz.shape === "ring") {
     if (hz.fired) {
