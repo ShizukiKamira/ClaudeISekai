@@ -526,7 +526,7 @@ function renderClassCard(ctx, id, x, y, w, h, selected, stats, tops, number) {
   ctx.fillStyle = "#565e56";
   ctx.fillRect(cx - 52, y + alcoveH - 8, 104, 4);
   const lift = selected ? Math.round(Math.abs(Math.sin(performance.now() / 420)) * 4) : 0;
-  drawClassPreview(ctx, id, cx, y + alcoveH - 4 - lift, 3);
+  drawClassPreview(ctx, id, cx, y + alcoveH - 4 - lift, 2);
   drawKeyCap(ctx, String(number), x + 16, y + 16);
 
   let ty = y + alcoveH + 24;

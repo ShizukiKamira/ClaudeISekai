@@ -1045,7 +1045,7 @@ function treeProp(tx, ty, env, forcedKind) {
     dx: Math.round((pixelHash(tx, ty, 403) - 0.5) * 6) * 2,
     dy: Math.round((pixelHash(tx, ty, 404) - 0.7) * 5) * 2,
     shadow: bare ? 9 : 14,
-    canopy: bare ? null : { x: -30, y: -96, w: 60, h: 68 },
+    canopy: bare ? { x: -26, y: -88, w: 52, h: 80 } : { x: -30, y: -96, w: 60, h: 68 },
     leaf: bare ? null : theme.leaves[li],
     tile: ty * env.cols + tx,
   });
