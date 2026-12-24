@@ -146,7 +146,7 @@ function collectProps(ctx, env, view, feet, movers, night) {
 
 function renderMap(ctx, state) {
   const map = state.map, p = state.player;
-  const env = terrainFor(state);
+  const env = terrainCache(state);
   // Only the tiles on screen - the rest of the map costs nothing.
   const view = {
     x0: Math.max(0, Math.floor(Camera.x / TILE_SIZE)),
@@ -714,7 +714,7 @@ function drawFieldMonster(ctx, state, monster) {
 }
 
 function drawMonsterPlate(ctx, state, monster, head) {
-  const { enemy } = monster, rank = monsterRank(monster), now = gameNow(), p = state.player;
+  const { enemy } = monster, rank = rankOf(monster), now = gameNow(), p = state.player;
   const cx = Math.round(monster.pixelX + TILE_SIZE / 2);
   let mem = plateMemory.get(monster);
   if (!mem) plateMemory.set(monster, (mem = { hp: monster.currentHp, alert: !!monster.alert, alertAt: -1e9 }));

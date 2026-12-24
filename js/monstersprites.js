@@ -847,12 +847,12 @@ function entitySeed(entity) {
 
 const RANK_COLORS = { normal: "#f2f2ec", elite: "#ffb648", boss: "#ff7a6a" };
 
-function monsterRank(monster) {
+function rankOf(monster) {
   return monster.isBoss ? "boss" : monster.enemy.rank || "normal";
 }
 
 function monsterScale(monster) {
-  return monsterRank(monster) === "elite" ? 1.25 : 1;
+  return rankOf(monster) === "elite" ? 1.25 : 1;
 }
 
 // The frame a monster shows right now, with its cache key, scale and height
@@ -892,7 +892,7 @@ function drawMonsterBody(ctx, monster) {
   }
   // Mid-leap the boss code draws the shadow where it will land.
   if (!monster.leap || !monster.leap.height) drawGroundShadow(ctx, x, y, Math.round(def.shadow * scale));
-  const o = { scale, sx, sy }, rank = monsterRank(monster), fy = Math.round(y - lift);
+  const o = { scale, sx, sy }, rank = rankOf(monster), fy = Math.round(y - lift);
   if (rank === "elite") drawAura(ctx, frame, x, fy, o, eliteColor(monster), 0.75 + Math.sin(now / 220) * 0.25);
   else if (rank === "boss" && anim === "windup") drawAura(ctx, frame, x, fy, o, "#ffd98a", 0.9);
   const flash = hurt && monster.hitFlashUntil - now > 60;

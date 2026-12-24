@@ -150,7 +150,7 @@ const FOREST_GROUNDS = new Set(["auto", "grass", "path", "sand", "mud"]);
 
 const TERRAIN_CACHES = new WeakMap(); // map array -> TerrainCache
 
-function terrainFor(state) {
+function terrainCache(state) {
   let c = TERRAIN_CACHES.get(state.map);
   if (!c) {
     c = new TerrainCache(state);
