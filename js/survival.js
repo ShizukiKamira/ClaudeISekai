@@ -8,7 +8,7 @@ function tickHungerThirst(state) {
   p.hunger = Math.max(0, p.hunger - HUNGER_DECAY_PER_TILE);
   p.thirst = Math.max(0, p.thirst - THIRST_DECAY_PER_TILE);
 
-  if ((p.hunger <= 0 || p.thirst <= 0) && state.turnCount % STARVATION_INTERVAL_TILES === 0) {
+  if ((p.hunger <= 0 || p.thirst <= 0) && state.ticks % STARVATION_INTERVAL_TILES === 0) {
     p.hp = Math.max(0, p.hp - STARVATION_DAMAGE);
     state.worldFlashMessage = p.thirst <= 0 && p.hunger <= 0
       ? "You're starving and dehydrated! -1 HP"

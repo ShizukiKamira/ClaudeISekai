@@ -262,6 +262,26 @@ function talkToNpc(state, npc) {
 // the tile-based gather chain) when it's something with no interaction of
 // its own (a bridge, say). Other modules add object types via
 // OBJECT_INTERACTIONS (core.js).
+// Prompts show for anything next to the player, so Enter has to reach it
+// whichever way they happen to face. Whatever is straight ahead still wins.
+const ENTER_TILES = new Set([TILE.TREE, TILE.ROCK, TILE.HERB, TILE.MOONLEAF, TILE.WATER, ...Object.keys(FORAGE_SOURCES).map(Number)]);
+
+function turnToNearbyInteractable(state) {
+  const p = state.player;
+  const ahead = facingTile(p);
+  if (findInteractableAt(state, ahead.x, ahead.y)) return;
+  if (ENTER_TILES.has((state.map[ahead.y] || [])[ahead.x]) && !isBorderTile(ahead.x, ahead.y)) return;
+  let best = null;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if ((!dx && !dy) || !findInteractableAt(state, p.tileX + dx, p.tileY + dy)) continue;
+      const dist = dist2D(p.pixelX, p.pixelY, (p.tileX + dx) * TILE_SIZE, (p.tileY + dy) * TILE_SIZE);
+      if (!best || dist < best.dist) best = { dx, dy, dist };
+    }
+  }
+  if (best) p.dir = Object.keys(DIR8_VECS).find((d) => Math.round(DIR8_VECS[d][0]) === best.dx && Math.round(DIR8_VECS[d][1]) === best.dy);
+}
+
 function performInteraction(state, target) {
   if (target.npc) {
     const npc = target.npc;
@@ -491,6 +511,7 @@ function updateOverworld(dt) {
   updatePlayerTileEffects(state);
   if (state.mode !== "OVERWORLD" || Dialogue.active) return;
 
+  if (Input.confirmPressed() && !Input.moveVector() && !state.player.dash) turnToNearbyInteractable(state);
   const target = facingTile(state.player);
   const placedAtTarget = state.placedObjects.find((o) => o.x === target.x && o.y === target.y);
   const facingFurnace = placedAtTarget && placedAtTarget.type === "furnace";
