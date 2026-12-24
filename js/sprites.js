@@ -554,11 +554,13 @@ function drawCharacterPortrait(ctx, x, y, size, color, isPlayer = true, opts = {
 const WEAPON_GRID = 56, WEAPON_PIVOT = 28;
 const WEAPON_TURNS = 32; // distinct angles kept per weapon
 
+const HELD_TOOLS = { axe: "axe", pickaxe: "pickaxe", fishing_rod: "rod" };
+
 // Colours for an item in the hand: its own tint, else a guess by name.
 function weaponLook(id) {
   const data = ITEMS[id] || {};
   const rarity = typeof RARITIES !== "undefined" && data.rarity && data.rarity !== "common" ? RARITIES[data.rarity] : null;
-  const kind = data.weaponKind || (/bow/.test(id) ? "bow" : /staff/.test(id) ? "staff" : /dagger|fang/.test(id) ? "dagger" : "sword");
+  const kind = HELD_TOOLS[id] || data.weaponKind || (/bow/.test(id) ? "bow" : /staff/.test(id) ? "staff" : /dagger|fang/.test(id) ? "dagger" : "sword");
   const tint = data.tint || (/bronze/.test(id) ? "#c98a4a" : /wolf/.test(id) ? "#e6dcc0" : kind === "sword" || kind === "dagger" ? "#a9b6c6" : /hunter/.test(id) ? "#6f4a34" : "#9a6a40");
   const gem = data.gem || (kind === "staff" ? staffGemColor(id) : rarity ? rarity.color : "#e2ad42");
   return { kind, tint, gem, glow: rarity ? rarity.color : null };
@@ -663,8 +665,7 @@ const WEAPON_PAINTERS = {
 };
 
 function weaponFrame(id, angle, drawn = false) {
-  const tool = WEAPON_PAINTERS[id] && !ITEMS[id] ? id : null;
-  const look = tool ? { kind: tool, tint: "#a9b6c6", gem: "#e2ad42", glow: null } : weaponLook(id);
+  const look = weaponLook(id);
   const turn = ((Math.round((angle / (Math.PI * 2)) * WEAPON_TURNS) % WEAPON_TURNS) + WEAPON_TURNS) % WEAPON_TURNS;
   return cachedFrame(`held:${id}:${turn}:${drawn}`, () => {
     const base = new PixelGrid(WEAPON_GRID, WEAPON_GRID);
@@ -685,7 +686,7 @@ const REST_GRIP = {
 // opts.weaponAngle: aim it there instead (a swing, a thrust, a drawn bow),
 // opts.weaponReach px out from the chest.
 function heldWeapon(id, dir, opts) {
-  const kind = WEAPON_PAINTERS[id] && !ITEMS[id] ? id : weaponLook(id).kind;
+  const { kind } = weaponLook(id);
   const sink = opts.crouch ? 3 : 0;
   if (opts.weaponAngle !== undefined) {
     const a = opts.weaponAngle, reach = opts.weaponReach ?? 10;

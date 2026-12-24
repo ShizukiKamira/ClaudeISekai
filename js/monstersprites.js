@@ -855,42 +855,55 @@ function monsterScale(monster) {
   return monsterRank(monster) === "elite" ? 1.25 : 1;
 }
 
+// The frame a monster shows right now, with its cache key, scale and height
+// above the ground; null for a species without art.
+function monsterFrame(monster) {
+  const id = monsterSpeciesId(monster);
+  if (!id) return null;
+  const def = MONSTER_SPRITES[id], dir = dir8To4(monster.dir || "down"), seed = entitySeed(monster);
+  const [anim, n] = monsterPose(monster, seed);
+  return {
+    id, def, anim,
+    frame: speciesFrame(id, dir, anim, n),
+    key: `${id}:${dir}:${anim}:${n}`,
+    scale: monsterScale(monster),
+    lift: def.hover ? def.hover + Math.sin((gameNow() + seed) / 340) * 4 : 0,
+  };
+}
+
 // Draws a monster's body and shadow. Returns the px height of its head above
 // its feet, for whatever is written over it.
 function drawMonsterBody(ctx, monster) {
-  const id = monsterSpeciesId(monster), dir = dir8To4(monster.dir || "down");
-  const now = gameNow();
+  const now = gameNow(), pose = monsterFrame(monster);
   const x = Math.round(monster.pixelX + TILE_SIZE / 2), y = Math.round(monster.pixelY + FEET_DY);
   const hurt = monster.hitFlashUntil && now < monster.hitFlashUntil;
-  if (!id) {
+  if (!pose) {
     const radius = monster.isBoss ? 18 : 12;
-    drawMonsterSprite(ctx, monster.pixelX, monster.pixelY, hurt ? "#f2f2ec" : monster.enemy.color, dir, radius, monster.moving, monster.isBoss);
+    drawMonsterSprite(ctx, monster.pixelX, monster.pixelY, hurt ? "#f2f2ec" : monster.enemy.color, dir8To4(monster.dir || "down"), radius, monster.moving, monster.isBoss);
     return radius * 3;
   }
-  const def = MONSTER_SPRITES[id], seed = entitySeed(monster);
-  const [anim, n] = monsterPose(monster, seed);
-  const frame = speciesFrame(id, dir, anim, n);
-  const scale = monsterScale(monster);
-  // Leaps are given by the boss code as a height above the ground.
-  const lift = (def.hover ? def.hover + Math.sin((now + seed) / 340) * 4 : 0) + (monster.z || 0);
+  const { frame, def, scale, lift, anim } = pose;
   // A blow flattens it for an instant; it springs back past its own height.
   let sx = 1, sy = 1;
   if (hurt) {
-    const t = 1 - (monster.hitFlashUntil - now) / 150;
-    const k = Math.sin(t * Math.PI) * 0.16;
+    const k = Math.sin((1 - (monster.hitFlashUntil - now) / 150) * Math.PI) * 0.16;
     sx = 1 + k;
     sy = 1 - k;
   }
-  drawGroundShadow(ctx, x, y, Math.round(def.shadow * scale), undefined, lift > 20 ? 0.18 : 0.3);
-  const o = { scale, sx, sy };
-  const rank = monsterRank(monster);
-  const fy = Math.round(y - lift);
-  if (rank === "elite") {
-    const color = monster.enemy.affixes && typeof ELITE_AFFIXES !== "undefined" && ELITE_AFFIXES[monster.enemy.affixes[0]] ? ELITE_AFFIXES[monster.enemy.affixes[0]].color : RANK_COLORS.elite;
-    drawAura(ctx, frame, x, fy, o, color, 0.75 + Math.sin(now / 220) * 0.25);
-  } else if (rank === "boss" && anim === "windup") drawAura(ctx, frame, x, fy, o, "#ffd98a", 0.9);
-  drawFrame(ctx, frame, x, fy, hurt && monster.hitFlashUntil - now > 60 ? { ...o, image: tintedFrame(frame, "#ffffff") } : o);
+  // Mid-leap the boss code draws the shadow where it will land.
+  if (!monster.leap || !monster.leap.height) drawGroundShadow(ctx, x, y, Math.round(def.shadow * scale));
+  const o = { scale, sx, sy }, rank = monsterRank(monster), fy = Math.round(y - lift);
+  if (rank === "elite") drawAura(ctx, frame, x, fy, o, eliteColor(monster), 0.75 + Math.sin(now / 220) * 0.25);
+  else if (rank === "boss" && anim === "windup") drawAura(ctx, frame, x, fy, o, "#ffd98a", 0.9);
+  const flash = hurt && monster.hitFlashUntil - now > 60;
+  drawFrame(ctx, frame, x, fy, flash ? { ...o, image: tintedFrame(frame, "#ffffff") } : o);
+  if (def.light) addLight(x, fy - def.head * scale * 0.5, def.light.radius * scale, def.light.color, def.light.power);
   return def.head * scale * sy + lift;
+}
+
+function eliteColor(monster) {
+  const affix = monster.enemy.affixes && typeof ELITE_AFFIXES !== "undefined" && ELITE_AFFIXES[monster.enemy.affixes[0]];
+  return affix ? affix.color : RANK_COLORS.elite;
 }
 
 function drawAura(ctx, frame, x, y, { scale, sx, sy }, color, alpha) {

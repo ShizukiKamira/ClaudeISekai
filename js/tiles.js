@@ -146,6 +146,8 @@ const WATER_FRAME_MS = 210;
 // last rows; this many extra rows of the border continue into that strip.
 const ROWS_BELOW_MAP = 3;
 
+const FOREST_GROUNDS = new Set(["auto", "grass", "path", "sand", "mud"]);
+
 const TERRAIN_CACHES = new WeakMap(); // map array -> TerrainCache
 
 function terrainFor(state) {
@@ -181,8 +183,10 @@ class TerrainCache {
     return Math.max(0, Math.min(this.rows - 1, y)) * this.cols + Math.max(0, Math.min(this.cols - 1, x));
   }
 
+  // Below the last row the land runs on as forest.
   tile(x, y) {
-    return this.snapshot[this.index(x, y)];
+    const t = this.snapshot[this.index(x, y)];
+    return y >= this.rows && FOREST_GROUNDS.has(tileGround(t)) ? TILE.TREE : t;
   }
 
   inside(x, y) {
@@ -399,6 +403,13 @@ function paintChunk(env, chunk, tx0, ty0, tx1, ty1) {
     }
   }
 
+  for (let ty = Math.max(0, ty0 - 1); ty <= Math.min(env.drawRows - 1, ty1 + 1); ty++) {
+    for (let tx = Math.max(0, tx0 - 1); tx <= Math.min(env.cols - 1, tx1 + 1); tx++) {
+      const prop = env.prop(tx, ty);
+      if (prop && prop.shadow) bakeShadow(g, prop.x / ART - tx0 * TILE_ART, prop.y / ART - ty0 * TILE_ART, prop.shadow);
+    }
+  }
+
   const ox = (tx0 - bx) * TILE_SIZE, oy = (ty0 - by) * TILE_SIZE;
   chunk.ctx.drawImage(g.toCanvas(), ox, oy, tw * TILE_SIZE, th * TILE_SIZE);
   for (let ty = ty0; ty <= ty1; ty++) {
@@ -418,6 +429,18 @@ function paintChunk(env, chunk, tx0, ty0, tx1, ty1) {
         chunk.water = { frames: [] };
         break;
       }
+    }
+  }
+}
+
+// Shadows of things that never move are part of the ground.
+function bakeShadow(g, cx, cy, rx) {
+  const ry = Math.max(2, rx * 0.45);
+  for (let y = Math.floor(cy - ry); y <= cy + ry; y++) {
+    for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+      const d = ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2;
+      const c = d <= 1 && g.get(x, y);
+      if (c) g.px(x, y, mixColor(c, INK, d < 0.6 ? 0.36 : 0.22));
     }
   }
 }
@@ -591,7 +614,7 @@ function drawGround(ctx, env, x0, y0, x1, y1) {
       ctx.drawImage(chunk.cv, 0, 0, w, h, wx, wy, w, h);
       if (chunk.water) {
         const cv = waterFrame(env, chunk, frame), box = chunk.water.box;
-        ctx.drawImage(cv, wx + (box.x0 - EDGE_PAD) * ART, wy + (box.y0 - EDGE_PAD) * ART);
+        ctx.drawImage(cv, wx + (box.x0 - EDGE_PAD) * ART, wy + (box.y0 - EDGE_PAD) * ART, cv.width, cv.height);
       }
     }
   }
@@ -1411,6 +1434,9 @@ function buildingPropAt(env, x, y) {
 
 // --- the built-in tiles ----------------------------------------------------
 
+// Tiles whose light reaches the view before they do.
+const GLOWING_TILES = new Set([TILE.SHRINE, TILE.MOONLEAF, TILE.GLOWCAP, TILE.BRAZIER].filter((t) => t !== undefined));
+
 const isWallTile = (t) => t === TILE.WALL || t === TILE.ROOF || t === TILE.DOOR || t === TILE.CRYPT_WALL || t === TILE.CRYPT_GATE;
 
 registerTile(TILE.GRASS, { ground: "grass", flat: flatGrass });
@@ -1522,6 +1548,30 @@ function paintDoorway(g, x, y, tx, ty, env) {
   g.rect(x + 2, y + 2, 16, 18, style.face[0]);
   for (let j = 0; j < 16; j++) for (let i = 0; i < 12; i++) g.px(x + 4 + i, y + 4 + j, i % 4 === 3 ? col("#4b2f22") : i % 4 === 0 ? col("#a87245") : col("#8a5a38"));
   g.rect(x + 13, y + 12, 2, 2, col("#f2cf6a"));
+}
+
+// One tile of plain ground or wall through a canvas context, for hand-drawn
+// tiles that want something under them, and for map swatches.
+function drawSampleTile(ctx, px, py, tx, ty, key, paint) {
+  const frame = cachedFrame(`sample:${key}:${tx & 7}:${ty & 7}`, () => {
+    const g = new PixelGrid(TILE_ART, TILE_ART);
+    paint(g, (tx & 7) * TILE_ART, (ty & 7) * TILE_ART);
+    return bakeFrame(g, 0, 0);
+  });
+  drawFrame(ctx, frame, px, py);
+}
+
+function drawGrassTile(ctx, px, py, tx, ty) {
+  drawSampleTile(ctx, px, py, tx, ty, "grass", (g, wx, wy) => {
+    for (let y = 0; y < TILE_ART; y++) for (let x = 0; x < TILE_ART; x++) g.px(x, y, grassColorAt(wx + x, wy + y, ZONE_THEMES[DEFAULT_THEME].grass));
+  });
+}
+
+function drawWallTile(ctx, px, py, tx, ty) {
+  drawSampleTile(ctx, px, py, tx, ty, "wall", (g, wx) => {
+    const f = WALL_STYLES.wood.face;
+    for (let y = 0; y < TILE_ART; y++) for (let x = 0; x < TILE_ART; x++) g.px(x, y, f[y % 4 === 0 ? 3 : y % 4 === 3 ? 0 : noise2((wx + x) / 6, y >> 2) > 0.62 ? 1 : 2]);
+  });
 }
 
 // --- zone and crypt tiles --------------------------------------------------
