@@ -23,7 +23,7 @@ function spawnFieldMonster(state, x, y, speciesId) {
     visionRadius: 3 + Math.floor(Math.random() * 2), // 3-4
     currentHp: enemy.hp,
     nextAttackAt: 0,
-    slowedUntil: 0,
+    statuses: [],
     enemy,
   });
 }
@@ -45,12 +45,16 @@ function spawnBossMonster(state, x, y) {
     visionRadius: 99,
     currentHp: enemy.hp,
     nextAttackAt: 0,
-    slowedUntil: 0,
+    statuses: [],
     isBoss: true,
     enemy,
   };
   state.monsters.push(boss);
   return boss;
+}
+
+function monsterRadius(monster) {
+  return monster.radius || MONSTER_RADIUS;
 }
 
 function isTileFreeForMonster(state, x, y) {
@@ -99,6 +103,17 @@ function chebyshevDist(ax, ay, bx, by) {
   return Math.max(Math.abs(ax - bx), Math.abs(ay - by));
 }
 
+// Wakes a monster for a fresh chase. It needs a beat to react before its
+// first swing rather than striking the instant it notices the player.
+const MONSTER_REACTION_MS = 450;
+
+function alertMonster(monster) {
+  if (monster.alert) return;
+  monster.alert = true;
+  monster.chaseTimeLeftMs = (FIELD_CHASE_MIN + Math.floor(Math.random() * (FIELD_CHASE_MAX - FIELD_CHASE_MIN + 1))) * 1000;
+  monster.nextAttackAt = Math.max(monster.nextAttackAt || 0, gameNow() + MONSTER_REACTION_MS);
+}
+
 // Alert: steers straight toward the player every frame (free-roaming, so it
 // closes the distance diagonally where a straight tile-step chase couldn't),
 // stopping just outside melee contact range rather than stacking on top of
@@ -107,6 +122,10 @@ function stepMonsterMovement(state, monster, dt) {
   if (updateKnockback(state, monster, dt, MONSTER_RADIUS)) {
     monster.moving = true;
     updateDerivedTile(monster);
+    return;
+  }
+  if (isStunned(monster)) {
+    monster.moving = false;
     return;
   }
   const p = state.player;
@@ -120,8 +139,7 @@ function stepMonsterMovement(state, monster, dt) {
     const dist = chebyshevDist(monster.tileX, monster.tileY, p.tileX, p.tileY);
     const effectiveVision = p.crouching ? Math.max(0, monster.visionRadius - 2) : monster.visionRadius;
     if (dist <= effectiveVision) {
-      monster.alert = true;
-      monster.chaseTimeLeftMs = (FIELD_CHASE_MIN + Math.floor(Math.random() * (FIELD_CHASE_MAX - FIELD_CHASE_MIN + 1))) * 1000;
+      alertMonster(monster);
     } else {
       wanderEntity(state, monster, dt, MONSTER_RADIUS);
     }
@@ -144,8 +162,27 @@ function updateMonstersMovement(state, dt) {
 function checkMonsterCollision(state) {
   const p = state.player;
   const hit = state.monsters.find((m) => m.tileX === p.tileX && m.tileY === p.tileY);
-  if (hit && !hit.alert) {
-    hit.alert = true;
-    hit.chaseTimeLeftMs = (FIELD_CHASE_MIN + Math.floor(Math.random() * (FIELD_CHASE_MAX - FIELD_CHASE_MIN + 1))) * 1000;
+  if (hit) alertMonster(hit);
+}
+
+function updateMonsterCombat(state, dt) {
+  const p = state.player;
+  const now = gameNow();
+  for (const m of [...state.monsters]) {
+    if (!m.alert || isStunned(m)) continue;
+    if (chebyshevDist(m.tileX, m.tileY, p.tileX, p.tileY) > 1) continue;
+    if (now < (m.nextAttackAt || 0)) continue;
+    m.nextAttackAt = now + MONSTER_ATTACK_INTERVAL_MS;
+    resolveMonsterAttack(state, m);
+    if (state.mode === "GAMEOVER") return;
+  }
+}
+
+function resolveMonsterAttack(state, monster) {
+  const enemy = monster.enemy;
+  if (enemy.skill && Math.random() < enemy.skill.chance) {
+    damagePlayer(state, enemy.atk * enemy.skill.atkMult + rollVariance(), { source: monster, text: `${enemy.name} uses ${enemy.skill.name}!` });
+  } else {
+    damagePlayer(state, enemy.atk + rollVariance(), { source: monster, text: `${enemy.name} attacks!` });
   }
 }

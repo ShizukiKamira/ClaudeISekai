@@ -35,6 +35,7 @@ function transferStack(fromArr, toArr, itemId, qty) {
   if (toEntry) toEntry.qty += moveQty;
   else toArr.push({ item: itemId, qty: moveQty });
   removeZeroEntries(fromArr);
+  if (fromArr === state.player.inventory && !hasItem(state, itemId)) onItemDepleted(state, itemId);
   return moveQty;
 }
 
@@ -318,3 +319,5 @@ function renderChest(ctx, state, canvasW, canvasH) {
     renderChestPrompt(ctx, state, canvasW, canvasH);
   }
 }
+
+registerMode("CHEST", { update: updateChest, render: renderChest });

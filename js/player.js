@@ -2,6 +2,14 @@
 // Player entity: stats, inventory, leveling, free (non-tile) movement
 // ---------------------------------------------------------------------------
 
+// Every field below that holds a gameNow() time.
+const PLAYER_TIMESTAMP_KEYS = [
+  "attackCooldownUntil", "lastAttackAt", "lastCastAt", "fatalParryUsedAt", "lastToolSwingAt",
+  "regenCooldownUntil", "hotbarCooldownUntil", "dashChargeRegenAt", "slowCooldownUntil",
+  "hpFloatText", "mpFloatText", "statuses",
+];
+const LONG_AGO = -1e9; // a "never happened" time that survives JSON, unlike -Infinity
+
 function createPlayer() {
   return {
     tileX: PLAYER_START.x,
@@ -17,6 +25,8 @@ function createPlayer() {
     level: 1,
     exp: 0,
     expToNext: 30,
+    baseMaxHp: 60, // before gear/talent/buff bonuses - see syncDerivedStats
+    baseMaxMp: 20,
     maxHp: 60,
     hp: 60,
     maxMp: 20,
@@ -30,20 +40,19 @@ function createPlayer() {
     inventory: [],
     crouching: false,
     attackCooldownUntil: 0,
-    lastAttackAt: -Infinity,
+    lastAttackAt: LONG_AGO,
     meleeAnimKind: "fists", // "blade" | "staff" | "fists" - set at swing time, drives the melee animation
-    lastCastAt: -Infinity,
+    lastCastAt: LONG_AGO,
     castAnimKind: "hands", // "staff" | "hands" - set at cast time, drives the fireball cast animation
-    fatalParryUsedAt: -Infinity,
-    lastToolSwingAt: -Infinity,
+    fatalParryUsedAt: LONG_AGO,
+    lastToolSwingAt: LONG_AGO,
     toolSwingType: null, // "axe" | "pickaxe", set alongside lastToolSwingAt
     hunger: HUNGER_MAX,
     thirst: THIRST_MAX,
     regenCooldownUntil: 0,
     hotbar: new Array(HOTBAR_SIZE).fill(null),
     hotbarCooldownUntil: new Array(HOTBAR_SIZE).fill(0),
-    poisonedUntil: 0,
-    lastPoisonDamageAt: 0,
+    statuses: [], // see status.js
     hpFloatText: null,
     mpFloatText: null,
     dashCharges: DASH_MAX_CHARGES,
@@ -63,13 +72,13 @@ function createPlayer() {
 
 function playerAtk(player) {
   const bonus = player.weapon ? ITEMS[player.weapon].atkBonus || 0 : 0;
-  return player.baseAtk + bonus + player.allocStr * STR_ATK_PER_POINT;
+  return Math.round(player.baseAtk + bonus + player.allocStr * STR_ATK_PER_POINT + playerBonus(player, "atk"));
 }
 
 // Multiplies magic-skill damage (Fireball, Slow) - each point of Mind adds
 // MIND_MAGIC_DMG_PER_POINT (2%) on top of the base 1x.
 function magicPower(player) {
-  return 1 + player.allocMnd * MIND_MAGIC_DMG_PER_POINT;
+  return 1 + player.allocMnd * MIND_MAGIC_DMG_PER_POINT + playerBonus(player, "magic");
 }
 
 // Spends one of the player's unspent stat points on Strength, Mind, or
@@ -84,7 +93,8 @@ function spendStatPoint(state, stat) {
     p.allocStr += 1;
   } else if (stat === "mnd") {
     p.allocMnd += 1;
-    p.maxMp += MIND_MP_PER_POINT;
+    p.baseMaxMp += MIND_MP_PER_POINT;
+    syncDerivedStats(p);
     p.mp += MIND_MP_PER_POINT;
   } else if (stat === "def") {
     p.allocDef += 1;
@@ -103,7 +113,7 @@ function getWeaponKind(player) {
 
 function playerDef(player) {
   const bonus = player.accessory ? ITEMS[player.accessory].defBonus || 0 : 0;
-  return player.baseDef + bonus + player.allocDef * DEF_PER_POINT;
+  return Math.round(player.baseDef + bonus + player.allocDef * DEF_PER_POINT + playerBonus(player, "def"));
 }
 
 function expNeededFor(level) {
@@ -112,19 +122,22 @@ function expNeededFor(level) {
 
 function grantExp(state, amount) {
   const p = state.player;
-  p.exp += amount;
+  p.exp += Math.round(amount * (1 + playerBonus(p, "expGain")));
   const messages = [];
   while (p.exp >= p.expToNext) {
     p.exp -= p.expToNext;
     p.level += 1;
     p.expToNext = expNeededFor(p.level);
-    p.maxHp += 14;
-    p.maxMp += 4;
+    p.baseMaxHp += 14;
+    p.baseMaxMp += 4;
     p.baseAtk += 3;
     p.baseDef += 1;
     p.statPoints += STAT_POINTS_PER_LEVEL;
+    syncDerivedStats(p);
     p.hp = p.maxHp;
     p.mp = p.maxMp;
+    playSound("levelup");
+    GameEvents.emit("levelUp", state, { level: p.level });
     const levelMsg = `Level up! You are now level ${p.level}. +${STAT_POINTS_PER_LEVEL} stat points to spend (Profile tab).`;
     messages.push(levelMsg);
     logEvent(state, levelMsg, "heal");
@@ -133,7 +146,8 @@ function grantExp(state, amount) {
 }
 
 function effectivePlayerSpeed(player) {
-  return player.crouching ? player.moveSpeed * CROUCH_SPEED_MULT : player.moveSpeed;
+  const base = player.moveSpeed * (1 + playerBonus(player, "moveSpeed")) * statusSpeedMult(player);
+  return player.crouching ? base * CROUCH_SPEED_MULT : base;
 }
 
 // ---------------------------------------------------------------------------
@@ -210,20 +224,28 @@ function circleHitsSolidTile(state, cx, cy, r) {
 
 function circleBlocked(state, cx, cy, r, self) {
   if (circleHitsSolidTile(state, cx, cy, r)) return true;
+  // A body that already overlaps another (something spawned or was knocked on
+  // top of it) may still move apart - only moving closer is blocked, so an
+  // overlap can never pin anyone in place.
+  const fromX = self ? self.pixelX + TILE_SIZE / 2 : cx, fromY = self ? self.pixelY + TILE_SIZE / 2 : cy;
+  const hits = (ox, oy, minDist) => {
+    const d = dist2D(cx, cy, ox, oy);
+    return d < minDist && d <= dist2D(fromX, fromY, ox, oy);
+  };
   for (const npc of state.npcs) {
-    if (dist2D(cx, cy, npc.x * TILE_SIZE + TILE_SIZE / 2, npc.y * TILE_SIZE + TILE_SIZE / 2) < r + TILE_SIZE * 0.35) return true;
+    if (hits(npc.x * TILE_SIZE + TILE_SIZE / 2, npc.y * TILE_SIZE + TILE_SIZE / 2, r + TILE_SIZE * 0.35)) return true;
   }
   for (const o of state.placedObjects) {
-    if (o.type === "bridge") continue;
-    if (dist2D(cx, cy, o.x * TILE_SIZE + TILE_SIZE / 2, o.y * TILE_SIZE + TILE_SIZE / 2) < r + TILE_SIZE * 0.4) return true;
+    if (o.type === "bridge" || o.passable) continue;
+    if (hits(o.x * TILE_SIZE + TILE_SIZE / 2, o.y * TILE_SIZE + TILE_SIZE / 2, r + TILE_SIZE * 0.4)) return true;
   }
   for (const m of state.monsters) {
     if (m === self) continue;
-    if (dist2D(cx, cy, m.pixelX + TILE_SIZE / 2, m.pixelY + TILE_SIZE / 2) < r + MONSTER_RADIUS) return true;
+    if (hits(m.pixelX + TILE_SIZE / 2, m.pixelY + TILE_SIZE / 2, r + monsterRadius(m))) return true;
   }
   if (self !== state.player) {
     const p = state.player;
-    if (dist2D(cx, cy, p.pixelX + TILE_SIZE / 2, p.pixelY + TILE_SIZE / 2) < r + PLAYER_RADIUS + COMBAT_CONTACT_GAP) return true;
+    if (hits(p.pixelX + TILE_SIZE / 2, p.pixelY + TILE_SIZE / 2, r + PLAYER_RADIUS + COMBAT_CONTACT_GAP)) return true;
   }
   return false;
 }
@@ -271,7 +293,7 @@ function applyKnockback(entity, fromX, fromY, force) {
     dx /= d;
     dy /= d;
   }
-  entity.knockback = { dx, dy, force, startedAt: performance.now() };
+  entity.knockback = { dx, dy, force, startedAt: gameNow() };
 }
 
 // Advances an entity's active knockback, if any, and returns whether it's
@@ -281,7 +303,7 @@ function applyKnockback(entity, fromX, fromY, force) {
 function updateKnockback(state, entity, dt, radius) {
   const kb = entity.knockback;
   if (!kb) return false;
-  const elapsed = performance.now() - kb.startedAt;
+  const elapsed = gameNow() - kb.startedAt;
   if (elapsed >= KNOCKBACK_DURATION_MS) {
     entity.knockback = null;
     return false;
@@ -291,14 +313,10 @@ function updateKnockback(state, entity, dt, radius) {
   return true;
 }
 
-// A monster hit by the Slow spell moves at SLOW_SPEED_MULT of its normal
-// speed until slowedUntil passes - checked here instead of baked into
-// entity.moveSpeed directly so the debuff can wear off on its own.
+// Statuses scale speed here rather than editing entity.moveSpeed, so they can
+// wear off on their own.
 function effectiveMoveSpeed(entity) {
-  if (entity.slowedUntil && performance.now() < entity.slowedUntil) {
-    return entity.moveSpeed * SLOW_SPEED_MULT;
-  }
-  return entity.moveSpeed;
+  return entity.moveSpeed * statusSpeedMult(entity);
 }
 
 // Steers any entity with pixelX/pixelY/moveSpeed/dir/moving fields straight
@@ -321,7 +339,7 @@ function moveEntityToward(state, entity, targetPixelX, targetPixelY, dt, radius,
 // Idle wandering: picks a random heading (or a pause) every so often and
 // commits to it briefly, rather than tile-hopping on a fixed grid.
 function wanderEntity(state, entity, dt, radius) {
-  const now = performance.now();
+  const now = gameNow();
   if (!entity._wanderUntil || now > entity._wanderUntil) {
     entity._wanderVec = Math.random() < 0.55 ? null : (() => {
       const angle = Math.random() * Math.PI * 2;
@@ -394,7 +412,12 @@ function tryMovePlayer(state, dt) {
     player.dir = angleToDir8(angle);
   }
 
+  const fromX = player.pixelX, fromY = player.pixelY;
   moveWithCollision(state, player, player.velX, player.velY, dt, PLAYER_RADIUS);
+  // Judged by ground actually covered, so leaning on a wall stands still
+  // instead of jogging on the spot - and the blocked axis doesn't bank speed.
+  if (player.pixelX === fromX) player.velX = 0;
+  if (player.pixelY === fromY) player.velY = 0;
   player.moving = Math.hypot(player.velX, player.velY) > MOVE_STOP_EPS;
   updateDerivedTile(player);
 
@@ -409,7 +432,6 @@ function tryMovePlayer(state, dt) {
 // still wait out HP/MP regen, and the day/night cycle keeps advancing either
 // way.
 function accumulateGameTicks(state, dtMs) {
-  if (state.mode === "GAMEOVER") return;
   state.tickAccumMs += dtMs;
   while (state.tickAccumMs >= TICK_INTERVAL_MS) {
     state.tickAccumMs -= TICK_INTERVAL_MS;
@@ -442,19 +464,21 @@ function updatePlayerTileEffects(state) {
   p._lastTileY = p.tileY;
 
   const tile = state.map[p.tileY] && state.map[p.tileY][p.tileX];
-  if (tile === TILE.SHRINE && !state.flags.bossDefeated) {
+  if (tile === TILE.SHRINE && !state.flags.bossDefeated && !state.monsters.some((m) => m.enemy.finalBoss)) {
     triggerShrineEvent(state);
     return;
   }
-  if (tile === TILE.DOOR) {
-    enterOrExitHome(state);
+  const portal = findPortalAt(state, p.tileX, p.tileY);
+  if (portal && (!portal.canEnter || portal.canEnter(state))) {
+    playSound("door");
+    travelTo(state, portal.to, portal.toX, portal.toY, portal.toDir);
   }
 }
 
 function isBlockedByEntity(state, x, y) {
   if (findNpcAt(state, x, y)) return true;
   if (state.monsters.some((m) => m.tileX === x && m.tileY === y)) return true;
-  return state.placedObjects.some((o) => o.x === x && o.y === y && o.type !== "bridge");
+  return state.placedObjects.some((o) => o.x === x && o.y === y && o.type !== "bridge" && !o.passable);
 }
 
 // A bridge placed over water makes that one tile crossable, on top of the
@@ -468,8 +492,12 @@ function isPassable(state, x, y) {
 
 function canPlaceAt(state, x, y) {
   if (!isWalkable(state.map, x, y)) return false;
-  if (isBlockedByEntity(state, x, y)) return false;
-  return !state.monsters.some((m) => m.tileX === x && m.tileY === y);
+  if (isBlockedByEntity(state, x, y) || findPortalAt(state, x, y)) return false;
+  if (state.animals.some((a) => a.tileX === x && a.tileY === y)) return false;
+  // Not just the player's own tile: an object also collides with someone
+  // standing part-way onto its tile.
+  const p = state.player;
+  return dist2D(p.pixelX, p.pixelY, x * TILE_SIZE, y * TILE_SIZE) >= PLAYER_RADIUS + TILE_SIZE * 0.4;
 }
 
 function canPlaceBridgeAt(state, x, y) {
@@ -501,9 +529,7 @@ function checkItemPickup(state) {
   for (const pickup of state.itemPickups) {
     if (!pickup.collected && pickup.x === p.tileX && pickup.y === p.tileY) {
       pickup.collected = true;
-      const itemId = pickup.item === "class_weapon_upgrade"
-        ? (p.class === "mage" ? "magic_staff_1" : "iron_sword")
-        : pickup.item;
+      const itemId = pickup.item === "class_weapon_upgrade" ? CLASSES[p.class].weaponUpgrade : pickup.item;
       addItem(state, itemId, pickup.qty);
       const itemName = itemId === "gold" ? `${pickup.qty} Gold` : ITEMS[itemId].name;
       Dialogue.show([`You found ${itemName}!`]);
@@ -523,9 +549,9 @@ function checkItemPickup(state) {
 function updateDashCharges(state) {
   const p = state.player;
   if (p.dashCharges >= DASH_MAX_CHARGES) return;
-  if (performance.now() < p.dashChargeRegenAt) return;
+  if (gameNow() < p.dashChargeRegenAt) return;
   p.dashCharges += 1;
-  if (p.dashCharges < DASH_MAX_CHARGES) p.dashChargeRegenAt = performance.now() + DASH_RECHARGE_MS;
+  if (p.dashCharges < DASH_MAX_CHARGES) p.dashChargeRegenAt = gameNow() + DASH_RECHARGE_MS;
 }
 
 // Walks a small step at a time from the entity's current position up to
@@ -560,7 +586,7 @@ function tryStartDash(state) {
   if (p.dash) return;
   if (p.dashCharges <= 0) {
     state.worldFlashMessage = "Dash is on cooldown.";
-    state.worldFlashUntil = performance.now() + 900;
+    state.worldFlashUntil = gameNow() + 900;
     return;
   }
 
@@ -570,18 +596,19 @@ function tryStartDash(state) {
   p.facingAngle = angle;
   p.dir = angleToDir8(angle);
 
-  const now = performance.now();
+  const now = gameNow();
   if (p.dashCharges === DASH_MAX_CHARGES) p.dashChargeRegenAt = now + DASH_RECHARGE_MS;
   p.dashCharges -= 1;
 
   const endpoint = computeDashEndpoint(state, p, dirVec, DASH_DISTANCE);
+  playSound("dash");
   p.dash = { fromX: p.pixelX, fromY: p.pixelY, toX: endpoint.x, toY: endpoint.y, startedAt: now };
 }
 
 function updateDash(state, dt) {
   const p = state.player;
   const d = p.dash;
-  const t = Math.min(1, (performance.now() - d.startedAt) / DASH_DURATION_MS);
+  const t = Math.min(1, (gameNow() - d.startedAt) / DASH_DURATION_MS);
   const eased = easeOutCubic(t);
   p.pixelX = d.fromX + (d.toX - d.fromX) * eased;
   p.pixelY = d.fromY + (d.toY - d.fromY) * eased;

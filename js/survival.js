@@ -16,9 +16,9 @@ function tickHungerThirst(state) {
       : p.thirst <= 0
       ? "You're dehydrated! -1 HP"
       : "You're starving! -1 HP";
-    state.worldFlashUntil = performance.now() + 1200;
+    state.worldFlashUntil = gameNow() + 1200;
     logEvent(state, state.worldFlashMessage, "damage");
-    if (p.hp <= 0) state.mode = "GAMEOVER";
+    if (p.hp <= 0) killPlayer(state, null);
   }
 }
 
@@ -77,9 +77,7 @@ function openWaterContextMenu(state, tileX, tileY, screenX, screenY) {
 }
 
 function fillFlaskWithDirtyWater(state) {
-  const entry = state.player.inventory.find((i) => i.item === "empty_flask");
-  entry.qty -= 1;
-  if (entry.qty <= 0) state.player.inventory = state.player.inventory.filter((i) => i.qty > 0);
+  removeItem(state, "empty_flask", 1);
   addItem(state, "dirty_water", 1);
   Dialogue.show(["You fill the flask with murky water from the lake."]);
   logEvent(state, "Filled the flask with dirty water.", "loot");
@@ -182,8 +180,8 @@ function damageAnimal(state, animal, dmg) {
   if (animal.currentHp <= 0) return; // already dead this tick - never double-process a kill
   resetOutOfCombat(state);
   animal.currentHp = Math.max(0, (animal.currentHp ?? RABBIT_MAX_HP) - dmg);
-  animal.hitFlashUntil = performance.now() + 150;
-  animal.floatText = { text: `-${dmg}`, until: performance.now() + 700 };
+  animal.hitFlashUntil = gameNow() + 150;
+  animal.floatText = { text: `-${dmg}`, until: gameNow() + 700 };
   const p = state.player;
   applyKnockback(animal, p.pixelX + TILE_SIZE / 2, p.pixelY + TILE_SIZE / 2, KNOCKBACK_FORCE_RABBIT);
   spawnHitParticles(state, animal.pixelX + TILE_SIZE / 2, animal.pixelY + TILE_SIZE / 2, "#c9a878");
@@ -198,8 +196,9 @@ function killRabbit(state, animal) {
   state.animals = state.animals.filter((a) => a !== animal);
   spawnCorpse(state, animal.pixelX + TILE_SIZE / 2, animal.pixelY + TILE_SIZE / 2, [{ item: "rabbit_meat", qty: 1 }], "Rabbit Corpse");
   state.worldFlashMessage = "You hunted a rabbit! Loot the corpse for meat.";
-  state.worldFlashUntil = performance.now() + 1400;
+  state.worldFlashUntil = gameNow() + 1400;
   logEvent(state, "Hunted a rabbit.", "kill");
+  GameEvents.emit("animalKilled", state, { animal });
 }
 
 // A trap catches any rabbit currently adjacent to it with a flat per-tick

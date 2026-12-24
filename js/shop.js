@@ -10,10 +10,16 @@ function getOwnedQty(state, itemId) {
   return entry ? entry.qty : 0;
 }
 
+function openShop(state, stockId, title) {
+  state.mode = "SHOP";
+  state.shop = { mode: "buy", filterIndex: 0, cursor: 0, stockId, title };
+  playSound("open");
+}
+
 function getShopListing(state) {
   const cat = ITEM_CATEGORIES[state.shop.filterIndex].id;
   if (state.shop.mode === "buy") {
-    return MERCHANT_STOCK
+    return SHOP_STOCKS[state.shop.stockId]
       .filter((id) => ITEMS[id].category === cat)
       .map((id) => ({ item: id, qty: 1, price: ITEMS[id].value || 0 }));
   }
@@ -94,15 +100,7 @@ function tradeShopItem(state, entry) {
     }
   } else {
     p.gold += entry.price;
-    const invEntry = p.inventory.find((i) => i.item === entry.item);
-    if (invEntry) {
-      invEntry.qty -= 1;
-      if (invEntry.qty <= 0) {
-        p.inventory = p.inventory.filter((i) => i.qty > 0);
-        if (p.weapon === entry.item) p.weapon = null;
-        if (p.accessory === entry.item) p.accessory = null;
-      }
-    }
+    removeItem(state, entry.item, 1);
     state.shopFlashMessage = `Sold ${ITEMS[entry.item].name}.`;
     logEvent(state, `Sold ${ITEMS[entry.item].name} for ${entry.price} gold.`, "info");
   }
@@ -227,3 +225,5 @@ function renderShop(ctx, state, canvasW, canvasH) {
   ctx.font = "12px 'Segoe UI', sans-serif";
   ctx.fillText("Click to browse/trade, or: Q buy/sell   [ ] category   Arrows browse   Enter trade   Esc/I leave", panelX + 30, panelY + panelH - 16);
 }
+
+registerMode("SHOP", { update: updateShop, render: renderShop });

@@ -1246,3 +1246,12 @@ function renderInventoryTab(ctx, state, x, y, w, h) {
   renderPlayerPanel(ctx, state, rightX, y, rightW, h);
   renderHotbarDragOverlay(ctx, state, "invHotbarSlots");
 }
+
+registerMenuTab({
+  id: "inventory",
+  label: "Inventory",
+  order: 10,
+  hint: "Right-click an item for actions   [ ] category   Enter use/equip",
+  update: updateInventoryTab,
+  render: renderInventoryTab,
+});

@@ -20,19 +20,22 @@ function hitResourceNode(state, x, y, tileType) {
   }
 
   const p = state.player;
-  p.lastToolSwingAt = performance.now();
+  p.lastToolSwingAt = gameNow();
   p.toolSwingType = toolNeeded;
 
   const key = `${x},${y}`;
   const hits = (state.resourceHits[key] || 0) + 1;
   if (hits < RESOURCE_HITS_REQUIRED) {
     state.resourceHits[key] = hits;
+    playSound("chop");
     state.worldFlashMessage = `${isTree ? "Chopping" : "Mining"}... (${hits}/${RESOURCE_HITS_REQUIRED})`;
-    state.worldFlashUntil = performance.now() + 700;
+    state.worldFlashUntil = gameNow() + 700;
     return;
   }
 
   delete state.resourceHits[key];
+  playSound("break");
+  GameEvents.emit("resourceGathered", state, { kind: isTree ? "tree" : "rock", x, y });
   state.map[y][x] = TILE.GRASS;
   if (isTree) {
     const logs = 2 + Math.floor(Math.random() * 2); // 2-3
@@ -63,20 +66,23 @@ function spawnForageBurst(state, tileX, tileY) {
   state.forageEffects.push({
     x: tileX * TILE_SIZE + TILE_SIZE / 2,
     y: tileY * TILE_SIZE + TILE_SIZE / 2,
-    startedAt: performance.now(),
+    startedAt: gameNow(),
   });
+}
+
+function sleepUntilMorning(state) {
+  const p = state.player;
+  p.hp = p.maxHp;
+  p.mp = p.maxMp;
+  clearStatuses(p);
+  state.turnCount += CYCLE_LENGTH - (state.turnCount % CYCLE_LENGTH);
+  GameEvents.emit("slept", state);
 }
 
 function handleCampfireInteract(state) {
   if (isNightTime(state.turnCount)) {
     Dialogue.show(["You settle down by the campfire's warmth.", "Sleep comes quickly..."], {
-      onComplete: () => {
-        const p = state.player;
-        p.hp = p.maxHp;
-        p.mp = p.maxMp;
-        const remainder = state.turnCount % CYCLE_LENGTH;
-        state.turnCount += CYCLE_LENGTH - remainder;
-      },
+      onComplete: () => sleepUntilMorning(state),
     });
   } else {
     Dialogue.show(["The fire crackles quietly. It's still daylight - no need to sleep yet."]);
@@ -123,6 +129,8 @@ function handleForage(state, x, y) {
   }
 
   spawnForageBurst(state, x, y);
+  playSound("forage");
+  GameEvents.emit("resourceGathered", state, { kind: "forage", x, y });
   let msg = `You forage and find: ${gained.join(", ")}.`;
   if (bonuses.length) msg += ` Lucky find: ${bonuses.join(", ")}!`;
   Dialogue.show([msg]);
@@ -132,13 +140,7 @@ function handleForage(state, x, y) {
 function handleBedInteract(state) {
   if (isNightTime(state.turnCount)) {
     Dialogue.show(["You climb into the warm bed.", "Sleep comes quickly..."], {
-      onComplete: () => {
-        const p = state.player;
-        p.hp = p.maxHp;
-        p.mp = p.maxMp;
-        const remainder = state.turnCount % CYCLE_LENGTH;
-        state.turnCount += CYCLE_LENGTH - remainder;
-      },
+      onComplete: () => sleepUntilMorning(state),
     });
   } else {
     Dialogue.show(["The bed looks inviting, but it's still daylight outside."]);

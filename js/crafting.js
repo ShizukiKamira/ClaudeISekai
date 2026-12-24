@@ -47,6 +47,8 @@ function craftRecipe(state, recipe) {
   }
   state.player.inventory = state.player.inventory.filter((i) => i.qty > 0);
   addItem(state, recipe.result, recipe.resultQty);
+  playSound("craft");
+  GameEvents.emit("itemCrafted", state, { item: recipe.result, qty: recipe.resultQty });
   state.menuFlashMessage = `Crafted ${ITEMS[recipe.result].name}.`;
   state.menuFlashUntil = performance.now() + 1400;
   logEvent(state, state.menuFlashMessage, "loot");
@@ -195,3 +197,12 @@ function renderCraftingTab(ctx, state, x, y, w, h) {
 
   renderPlayerPanel(ctx, state, rightX, y, rightW, h);
 }
+
+registerMenuTab({
+  id: "crafting",
+  label: "Crafting",
+  order: 30,
+  hint: "Click a recipe twice to craft   Arrows select   Enter craft",
+  update: updateCraftingTab,
+  render: renderCraftingTab,
+});

@@ -93,10 +93,10 @@ function renderProfileTab(ctx, state, x, y, w, h) {
   ctx.fillText("Status Effects", x, ry + 14);
   ry += 24;
 
-  const now = performance.now();
+  const now = gameNow();
   const statusLines = [];
-  if (p.poisonedUntil && now < p.poisonedUntil) {
-    statusLines.push({ text: `Poisoned - ${Math.ceil((p.poisonedUntil - now) / 1000)}s left`, color: "#8e6fce" });
+  for (const s of activeStatuses(p)) {
+    statusLines.push({ text: `${STATUS_DEFS[s.id].label} - ${Math.ceil((s.until - now) / 1000)}s left`, color: STATUS_DEFS[s.id].color });
   }
   statusLines.push(
     now < p.regenCooldownUntil
@@ -129,3 +129,12 @@ function renderProfileTab(ctx, state, x, y, w, h) {
 
   renderPlayerPanel(ctx, state, rightX, y, rightW, h);
 }
+
+registerMenuTab({
+  id: "profile",
+  label: "Profile",
+  order: 40,
+  hint: "Click + to spend a stat point",
+  update: updateProfileTab,
+  render: renderProfileTab,
+});

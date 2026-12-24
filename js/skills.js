@@ -175,7 +175,7 @@ const SKILL_ICON_DRAWERS = {
 function renderHotbarRow(ctx, state, x, y, slotSize, hitboxKey) {
   const p = state.player;
   const gap = Math.max(3, Math.round(slotSize * 0.18));
-  const now = performance.now();
+  const now = gameNow();
   const classSkills = classSkillList(p.class);
   const onSharedCooldown = now < p.attackCooldownUntil;
 
@@ -410,3 +410,12 @@ function renderSkillsTab(ctx, state, x, y, w, h) {
 
   renderPlayerPanel(ctx, state, rightX, y, rightW, h);
 }
+
+registerMenuTab({
+  id: "skills",
+  label: "Skills",
+  order: 20,
+  hint: "Right-click a skill card to manage its hotbar slot",
+  update: updateSkillsTab,
+  render: renderSkillsTab,
+});

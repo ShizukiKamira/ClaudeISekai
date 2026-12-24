@@ -54,7 +54,7 @@ function drawWaterTile(ctx, px, py, tx, ty) {
   ctx.fillStyle = "#2b5f8a";
   ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
   const u = PX_UNIT;
-  const phase = Math.floor(performance.now() / 300) % 4;
+  const phase = Math.floor(gameNow() / 300) % 4;
   ctx.fillStyle = "rgba(255,255,255,0.28)";
   for (let row = 0; row < 3; row++) {
     const ry = py + (2 + row * 3) * u;
@@ -124,7 +124,7 @@ function drawShrineTile(ctx, px, py, tx, ty) {
   ctx.fillStyle = "#3c7a3f";
   ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
   const u = PX_UNIT;
-  const glow = 0.6 + Math.sin(performance.now() / 400) * 0.2;
+  const glow = 0.6 + Math.sin(gameNow() / 400) * 0.2;
   ctx.fillStyle = "#5b4a86";
   ctx.fillRect(px + 2 * u, py + 2 * u, 6 * u, 6 * u);
   ctx.save();
@@ -154,7 +154,7 @@ function drawHerbTile(ctx, px, py, tx, ty) {
 function drawMoonleafTile(ctx, px, py, tx, ty) {
   drawGrassTile(ctx, px, py, tx, ty);
   const u = PX_UNIT;
-  const glow = 0.55 + Math.sin(performance.now() / 500 + tx * 0.7 + ty * 0.3) * 0.2;
+  const glow = 0.55 + Math.sin(gameNow() / 500 + tx * 0.7 + ty * 0.3) * 0.2;
   ctx.fillStyle = "#3a5c4a";
   ctx.fillRect(px + 4 * u, py + 5 * u, u, 3 * u);
   ctx.save();
@@ -340,8 +340,11 @@ function drawPixelFrameCorners(ctx, x, y, w, h, size, color) {
 
 function renderMap(ctx, state) {
   const map = state.map;
-  for (let y = 0; y < map.length; y++) {
-    for (let x = 0; x < map[0].length; x++) {
+  // Only the tiles on screen - the rest of the map costs nothing.
+  const minX = Math.max(0, Math.floor(Camera.x / TILE_SIZE)), maxX = Math.min(map[0].length - 1, Math.floor((Camera.x + canvas.width) / TILE_SIZE));
+  const minY = Math.max(0, Math.floor(Camera.y / TILE_SIZE)), maxY = Math.min(map.length - 1, Math.floor((Camera.y + canvas.height) / TILE_SIZE));
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
       const tile = map[y][x];
       const px = x * TILE_SIZE;
       const py = y * TILE_SIZE;
@@ -349,8 +352,10 @@ function renderMap(ctx, state) {
     }
   }
 
+  drawWorldLayer(ctx, state, "ground");
+
   // Item pickups - rendered with their real icon, gently bobbing
-  const t = performance.now() / 300;
+  const t = gameNow() / 300;
   for (const pickup of state.itemPickups) {
     if (pickup.collected) continue;
     const px = pickup.x * TILE_SIZE + TILE_SIZE / 2;
@@ -362,7 +367,7 @@ function renderMap(ctx, state) {
     ctx.arc(px, py, 12, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    const iconId = pickup.item === "class_weapon_upgrade" ? "iron_sword" : pickup.item;
+    const iconId = pickup.item === "class_weapon_upgrade" ? CLASSES[state.player.class].weaponUpgrade : pickup.item;
     drawItemIcon(ctx, iconId, px, py, TILE_SIZE * 0.7);
   }
 
@@ -424,10 +429,8 @@ function renderMap(ctx, state) {
 
   // Door label - persistent, like the crafting table's, so it reads clearly
   // from a distance rather than only when the player is standing next to it.
-  if (state.location === "home") {
-    drawDoorLabel(ctx, HOME_DOOR.x, HOME_DOOR.y, "Exit");
-  } else if (map[HOME_EXTERIOR.doorY] && map[HOME_EXTERIOR.doorY][HOME_EXTERIOR.doorX] === TILE.DOOR) {
-    drawDoorLabel(ctx, HOME_EXTERIOR.doorX, HOME_EXTERIOR.doorY, "Your Cabin");
+  for (const portal of currentLocation(state).portals || []) {
+    if (portal.label) drawDoorLabel(ctx, portal.x, portal.y, portal.label);
   }
 
   // Placement preview (ghost) while the player is choosing where to place an
@@ -473,7 +476,7 @@ function renderMap(ctx, state) {
 
   // Forage bursts - a brief sparkle where a bush/herb/sand patch just gave
   // up its loot
-  const nowFx = performance.now();
+  const nowFx = gameNow();
   state.forageEffects = state.forageEffects.filter((fx) => nowFx - fx.startedAt < FORAGE_BURST_MS);
   for (const fx of state.forageEffects) {
     const t = (nowFx - fx.startedAt) / FORAGE_BURST_MS;
@@ -507,7 +510,7 @@ function renderMap(ctx, state) {
   // Live combat visuals: melee swing, fireball cast glow, and projectiles.
   // The equipped weapon is always visible at rest, and swaps for the swing
   // animation itself while one is actively playing.
-  const now = performance.now();
+  const now = gameNow();
   const swinging = now - state.player.lastAttackAt < meleeAnimDuration(state.player.meleeAnimKind);
   if (swinging) {
     drawMeleeSwing(ctx, state.player);
@@ -521,10 +524,11 @@ function renderMap(ctx, state) {
     drawToolSwing(ctx, state.player);
   }
   for (const proj of state.projectiles) {
-    drawFireball(ctx, proj);
+    (PROJECTILE_DRAWERS[proj.kind] || drawFireball)(ctx, proj);
   }
 
   renderParticles(ctx, state);
+  drawWorldLayer(ctx, state, "above");
 
   if (state.fishing.active && state.fishing.phase !== "minigame") {
     drawFishingLine(ctx, state);
@@ -546,7 +550,7 @@ function renderMap(ctx, state) {
 // and a red "!" appears, the player's cue to click or press F.
 function drawFishingLine(ctx, state) {
   const f = state.fishing;
-  const now = performance.now();
+  const now = gameNow();
   const player = state.player;
   const rodX = player.pixelX + TILE_SIZE / 2;
   const rodY = player.pixelY + TILE_SIZE / 2 - 6;
@@ -654,7 +658,7 @@ function drawMeleeSwing(ctx, player) {
 // itself visibly riding along the sweep's leading edge, easing out into
 // its follow-through rather than moving at a flat, linear rate.
 function drawBladeSwing(ctx, player) {
-  const now = performance.now();
+  const now = gameNow();
   const tLinear = Math.min(1, (now - player.lastAttackAt) / SWING_ANIM_MS);
   const t = easeOutCubic(tLinear);
   const cx = player.pixelX + TILE_SIZE / 2;
@@ -698,7 +702,7 @@ function drawBladeSwing(ctx, player) {
 // A staff doesn't slash - it's swung/thrust like a quarterstaff, lunging
 // forward and snapping back, with a small impact spark at full extension.
 function drawStaffSwing(ctx, player) {
-  const now = performance.now();
+  const now = gameNow();
   const tLinear = Math.min(1, (now - player.lastAttackAt) / STAFF_SWING_ANIM_MS);
   const t = easeOutCubic(tLinear);
   const cx = player.pixelX + TILE_SIZE / 2;
@@ -731,7 +735,7 @@ function drawStaffSwing(ctx, player) {
 
 // Barehanded: a quick, small jab with no weapon icon - fast and unarmed.
 function drawFistSwing(ctx, player) {
-  const now = performance.now();
+  const now = gameNow();
   const tLinear = Math.min(1, (now - player.lastAttackAt) / FIST_SWING_ANIM_MS);
   const t = easeOutCubic(tLinear);
   const cx = player.pixelX + TILE_SIZE / 2;
@@ -755,7 +759,7 @@ function drawFistSwing(ctx, player) {
 // The axe/pickaxe lunges forward toward the tile being worked and eases
 // back, growing then shrinking over TOOL_SWING_ANIM_MS.
 function drawToolSwing(ctx, player) {
-  const now = performance.now();
+  const now = gameNow();
   const t = Math.min(1, (now - player.lastToolSwingAt) / TOOL_SWING_ANIM_MS);
   const cx = player.pixelX + TILE_SIZE / 2;
   const cy = player.pixelY + TILE_SIZE / 2;
@@ -817,7 +821,7 @@ function drawCastAnimation(ctx, player) {
 // The staff is raised toward the cast direction while a glowing orb charges
 // and releases at its tip.
 function drawStaffCast(ctx, player) {
-  const now = performance.now();
+  const now = gameNow();
   const tLinear = Math.min(1, (now - player.lastCastAt) / CAST_ANIM_MS);
   const cx = player.pixelX + TILE_SIZE / 2;
   const cy = player.pixelY + TILE_SIZE / 2;
@@ -836,7 +840,7 @@ function drawStaffCast(ctx, player) {
 // Barehanded (or a blade instead of a staff): two hands cup a glowing orb
 // that charges and releases in front of the caster.
 function drawHandsCast(ctx, player) {
-  const now = performance.now();
+  const now = gameNow();
   const tLinear = Math.min(1, (now - player.lastCastAt) / CAST_ANIM_MS);
   const cx = player.pixelX + TILE_SIZE / 2;
   const cy = player.pixelY + TILE_SIZE / 2;
@@ -883,7 +887,7 @@ function drawCastGlow(ctx, x, y, tLinear) {
 // so the fast (but non-instant) motion reads clearly.
 function drawDashStreak(ctx, player) {
   const d = player.dash;
-  const t = Math.min(1, (performance.now() - d.startedAt) / DASH_DURATION_MS);
+  const t = Math.min(1, (gameNow() - d.startedAt) / DASH_DURATION_MS);
   for (let i = 1; i <= 3; i++) {
     const backT = Math.max(0, t - i * 0.12);
     const ex = easeOutCubic(backT);
@@ -899,7 +903,7 @@ function drawDashStreak(ctx, player) {
 
 function drawPlayerFloatText(ctx, player) {
   const cx = player.pixelX + TILE_SIZE / 2;
-  const now = performance.now();
+  const now = gameNow();
   ctx.textAlign = "center";
   if (player.hpFloatText && now < player.hpFloatText.until) {
     const age = 1 - (player.hpFloatText.until - now) / 700;
@@ -935,6 +939,23 @@ function drawFireball(ctx, proj) {
   ctx.restore();
 }
 
+function drawSlowBolt(ctx, proj) {
+  ctx.save();
+  ctx.globalAlpha = 0.45;
+  ctx.fillStyle = "#8ec9e8";
+  ctx.beginPath();
+  ctx.arc(proj.x, proj.y, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  drawSlowIcon(ctx, proj.x, proj.y, 14);
+}
+
+// projectile kind -> fn(ctx, proj), in world space
+const PROJECTILE_DRAWERS = {
+  fireball: drawFireball,
+  slow: drawSlowBolt,
+};
+
 function drawDoorLabel(ctx, tileX, tileY, text) {
   ctx.textAlign = "center";
   ctx.fillStyle = "#e8c97a";
@@ -966,7 +987,7 @@ function drawPlacedObject(ctx, obj) {
   }
 
   if (obj.type === "campfire" || obj.type === "fireplace") {
-    const glow = 14 + Math.sin(performance.now() / 200) * 3;
+    const glow = 14 + Math.sin(gameNow() / 200) * 3;
     ctx.save();
     ctx.globalAlpha = 0.35;
     ctx.fillStyle = "#f6a94a";
@@ -1028,7 +1049,7 @@ function drawForagePrompt(ctx, tileX, tileY) {
 
 function drawFieldMonster(ctx, monster) {
   const radius = monster.isBoss ? 18 : 12;
-  const flashing = monster.hitFlashUntil && performance.now() < monster.hitFlashUntil;
+  const flashing = monster.hitFlashUntil && gameNow() < monster.hitFlashUntil;
   drawMonsterSprite(
     ctx,
     monster.pixelX,
@@ -1059,12 +1080,12 @@ function drawFieldMonster(ctx, monster) {
     ctx.fillText("!", cx, monster.pixelY - 34);
   }
 
-  if (monster.slowedUntil && performance.now() < monster.slowedUntil) {
+  if (hasStatus(monster, "slow")) {
     drawSlowIcon(ctx, monster.pixelX + TILE_SIZE - 6, monster.pixelY + 6, 16);
   }
 
-  if (monster.floatText && performance.now() < monster.floatText.until) {
-    const remaining = monster.floatText.until - performance.now();
+  if (monster.floatText && gameNow() < monster.floatText.until) {
+    const remaining = monster.floatText.until - gameNow();
     const age = 1 - remaining / 700;
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - age);
@@ -1080,7 +1101,7 @@ function drawFieldMonster(ctx, monster) {
 // A rabbit is just a small tan critter sprite - no HP bar, level, or alert
 // icon, since it never fights back and can only be caught via a trap.
 function drawRabbit(ctx, animal) {
-  const flashing = animal.hitFlashUntil && performance.now() < animal.hitFlashUntil;
+  const flashing = animal.hitFlashUntil && gameNow() < animal.hitFlashUntil;
   drawMonsterSprite(ctx, animal.pixelX, animal.pixelY, flashing ? "#f2f2ec" : "#cbb89a", dir8To4(animal.dir), 9, animal.moving, false);
   const u = PX_UNIT;
   const baseY = Math.round(animal.pixelY + TILE_SIZE - 2 * u);
@@ -1100,8 +1121,8 @@ function drawRabbit(ctx, animal) {
     drawBar(ctx, cx - barW / 2, animal.pixelY - 12, barW, 4, animal.currentHp / maxHp, "#4fae5a");
   }
 
-  if (animal.floatText && performance.now() < animal.floatText.until) {
-    const remaining = animal.floatText.until - performance.now();
+  if (animal.floatText && gameNow() < animal.floatText.until) {
+    const remaining = animal.floatText.until - gameNow();
     const age = 1 - remaining / 700;
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - age);
@@ -1123,7 +1144,7 @@ function drawCharacter(ctx, px, py, color, dir, isPlayer = false, moving = false
   const gw = 8 * u;
   const ox = Math.round(px + (TILE_SIZE - gw) / 2);
   const oy = Math.round(py + (TILE_SIZE - gw) / 2);
-  const walkPhase = moving ? Math.floor(performance.now() / 160) % 2 : 0;
+  const walkPhase = moving ? Math.floor(gameNow() / 160) % 2 : 0;
 
   // shadow
   ctx.fillStyle = "rgba(0,0,0,0.32)";
@@ -1191,7 +1212,7 @@ function drawMonsterSprite(ctx, px, py, color, dir, radius, moving, isBoss) {
   const u = Math.max(2, Math.round(PX_UNIT * scale));
   const cx = Math.round(px + TILE_SIZE / 2);
   const baseY = Math.round(py + TILE_SIZE - 2 * u);
-  const hop = moving ? Math.floor(performance.now() / 200) % 2 : 0;
+  const hop = moving ? Math.floor(gameNow() / 200) % 2 : 0;
   const bodyH = (hop === 1 ? 5 : 6) * u;
   const bodyW = (hop === 1 ? 8 : 6) * u;
   const bodyTop = baseY - bodyH;

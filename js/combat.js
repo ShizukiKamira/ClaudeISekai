@@ -45,37 +45,15 @@ function applyItemEffect(state, itemId) {
       message += " It tasted foul - you feel sick!";
     }
   }
-  entry.qty -= 1;
-  if (entry.qty <= 0) p.inventory = p.inventory.filter((i) => i.qty > 0);
+  if (!message) return null;
+  removeItem(state, itemId, 1);
   if (data.leavesFlask) addItem(state, "empty_flask", 1);
+  playSound(data.restoreHunger ? "eat" : "drink");
   return message;
 }
 
-// Poisoning: a chance from drinking Dirty Water. Deals POISON_DAMAGE_PER_TICK
-// once a second while active, but never pushes HP below POISON_HP_FLOOR (and
-// does nothing at all once HP is already at or under that floor).
 function applyPoison(state) {
-  const p = state.player;
-  p.poisonedUntil = performance.now() + POISON_DURATION_MS;
-}
-
-function updatePoisoning(state) {
-  const p = state.player;
-  if (!p.poisonedUntil) return;
-  const now = performance.now();
-  if (now >= p.poisonedUntil) {
-    p.poisonedUntil = 0;
-    return;
-  }
-  if (now - p.lastPoisonDamageAt < POISON_TICK_MS) return;
-  p.lastPoisonDamageAt = now;
-  if (p.hp > POISON_HP_FLOOR) {
-    const dmg = Math.min(POISON_DAMAGE_PER_TICK, p.hp - POISON_HP_FLOOR);
-    p.hp -= dmg;
-    state.worldFlashMessage = `Poison courses through you! -${dmg} HP`;
-    state.worldFlashUntil = now + 900;
-    if (p.hp <= 0) state.mode = "GAMEOVER";
-  }
+  applyStatus(state, state.player, "poison", { ms: POISON_DURATION_MS, power: POISON_DAMAGE_PER_TICK });
 }
 
 // Every entity (a monster's tile, or an explicit pixel target) within
@@ -119,28 +97,46 @@ function aimTowardMouse(state) {
   p.dir = angleToDir8(p.facingAngle);
 }
 
+const BASE_CRIT_CHANCE = 0.05;
+const BASE_CRIT_MULT = 1.5;
+
+function attackCooldownMs(player) {
+  return ATTACK_COOLDOWN_MS / (1 + playerBonus(player, "attackSpeed"));
+}
+
+// The one place outgoing player damage is worked out: `mult` scales ATK for
+// skills, magic also applies magicPower. Armour is mitigated here, so the
+// result goes straight to damageMonster.
+function rollPlayerHit(player, monster, { mult = 1, magic = false } = {}) {
+  const crit = Math.random() < BASE_CRIT_CHANCE + playerBonus(player, "critChance");
+  let raw = playerAtk(player) * mult * (magic ? magicPower(player) : 1) + rollVariance();
+  if (crit) raw *= BASE_CRIT_MULT + playerBonus(player, "critDamage");
+  return { dmg: mitigateDamage(Math.max(1, raw), monster.enemy.def), crit };
+}
+
 // F always swings a melee attack, regardless of class - a mage's active
 // skill (e.g. Fireball) is cast from the hotbar instead, via a number key.
 function tryPlayerAttack(state) {
   const p = state.player;
   if (!p.class) return;
-  const now = performance.now();
+  const now = gameNow();
   if (now < p.attackCooldownUntil) return;
 
   aimTowardMouse(state);
   const weaponKind = getWeaponKind(p);
   p.meleeAnimKind = weaponKind === "staff" ? "staff" : weaponKind ? "blade" : "fists";
-  p.attackCooldownUntil = now + ATTACK_COOLDOWN_MS;
+  p.attackCooldownUntil = now + attackCooldownMs(p);
   p.lastAttackAt = now;
 
   // Resolve the swing against monsters' current positions - the cone check
   // uses each monster's live pixel center, so free-roaming movement can't
   // dodge a swing already landing on it.
   const monsterCenter = (m) => [m.pixelX + TILE_SIZE / 2, m.pixelY + TILE_SIZE / 2];
+  playSound("swing");
   const hits = meleeHitTargets(p, state.monsters, monsterCenter);
   for (const m of hits) {
-    const dmg = Math.max(2, playerAtk(p) - m.enemy.def + rollVariance());
-    damageMonster(state, m, dmg);
+    const { dmg, crit } = rollPlayerHit(p, m);
+    damageMonster(state, m, dmg, { crit });
   }
 
   // Rabbits are unarmored and never fight back, but otherwise take damage
@@ -172,7 +168,7 @@ function useHotbarItem(state, slotIndex) {
   const itemId = p.hotbar[slotIndex];
   const data = ITEMS[itemId];
   if (!data || data.type !== "consumable") return;
-  const now = performance.now();
+  const now = gameNow();
   if (now < (p.hotbarCooldownUntil[slotIndex] || 0)) return;
   if (!hasItem(state, itemId)) {
     state.worldFlashMessage = `Out of ${data.name}.`;
@@ -196,7 +192,7 @@ function castHotbarSkill(state, slotIndex) {
   const skill = findClassSkillById(p.class, skillId);
   if (!skill || skill.type !== "active") return;
 
-  const now = performance.now();
+  const now = gameNow();
   if (now < p.attackCooldownUntil) return;
 
   if (skillId === "fireball") {
@@ -235,91 +231,117 @@ function castHotbarSkill(state, slotIndex) {
 }
 
 function spawnFireball(state, player) {
-  state.projectiles.push({
+  spawnProjectile(state, {
     kind: "fireball",
     x: player.pixelX + TILE_SIZE / 2,
     y: player.pixelY + TILE_SIZE / 2,
-    vx: Math.cos(player.facingAngle) * FIREBALL_SPEED,
-    vy: Math.sin(player.facingAngle) * FIREBALL_SPEED,
-    spawnedAt: performance.now(),
-    dmgBase: Math.floor(playerAtk(player) * 1.6 * magicPower(player)),
+    angle: player.facingAngle,
+    speed: FIREBALL_SPEED,
+    maxLifeMs: FIREBALL_MAX_LIFE_MS,
+    hitsAnimals: true,
+    onHitMonster: (monster) => {
+      const { dmg, crit } = rollPlayerHit(player, monster, { mult: 1.6, magic: true });
+      damageMonster(state, monster, dmg, { crit });
+    },
+    onHitAnimal: (animal) => damageAnimal(state, animal, Math.round(playerAtk(player) * 1.6 * magicPower(player))),
   });
 }
 
 function spawnSlowBolt(state, player) {
-  state.projectiles.push({
+  spawnProjectile(state, {
     kind: "slow",
     x: player.pixelX + TILE_SIZE / 2,
     y: player.pixelY + TILE_SIZE / 2,
-    vx: Math.cos(player.facingAngle) * SLOW_SPEED,
-    vy: Math.sin(player.facingAngle) * SLOW_SPEED,
-    spawnedAt: performance.now(),
+    angle: player.facingAngle,
+    speed: SLOW_SPEED,
+    maxLifeMs: SLOW_MAX_LIFE_MS,
+    onHitMonster: (monster) => applySlow(state, monster),
   });
 }
 
+// ---------------------------------------------------------------------------
+// Projectiles, fired by either side. `owner: "monster"` ones hit the player.
+// { kind, owner, x, y, angle, speed, maxLifeMs, radius, pierce,
+//   onHitMonster(monster), onHitAnimal(animal), onHitPlayer(), onExpire(proj) }
+// `kind` picks the sprite from PROJECTILE_DRAWERS (world.js).
+// ---------------------------------------------------------------------------
+
+const PROJECTILE_RADIUS = 7;
+const PROJECTILE_BLOCKERS = new Set([TILE.TREE, TILE.ROCK, TILE.WALL, TILE.ROOF, TILE.BUSH]);
+
+function spawnProjectile(state, spec) {
+  const proj = {
+    owner: "player",
+    radius: PROJECTILE_RADIUS,
+    pierce: false,
+    ...spec,
+    vx: Math.cos(spec.angle) * spec.speed,
+    vy: Math.sin(spec.angle) * spec.speed,
+    spawnedAt: gameNow(),
+    alreadyHit: [],
+  };
+  state.projectiles.push(proj);
+  return proj;
+}
+
+function projectileBlockedAt(state, x, y) {
+  const row = state.map[Math.floor(y / TILE_SIZE)];
+  const tile = row && row[Math.floor(x / TILE_SIZE)];
+  return tile === undefined || PROJECTILE_BLOCKERS.has(tile);
+}
+
+// Returns true if the projectile is spent.
+function resolveProjectileHits(state, proj) {
+  const touches = (e, r) =>
+    !proj.alreadyHit.includes(e) &&
+    Math.hypot(proj.x - (e.pixelX + TILE_SIZE / 2), proj.y - (e.pixelY + TILE_SIZE / 2)) <= proj.radius + r;
+  const strike = (target, fn) => {
+    proj.alreadyHit.push(target);
+    fn(target);
+    return !proj.pierce;
+  };
+  if (proj.owner === "monster") {
+    return touches(state.player, PLAYER_RADIUS) && strike(state.player, () => proj.onHitPlayer());
+  }
+  for (const m of [...state.monsters]) {
+    if (touches(m, monsterRadius(m)) && strike(m, proj.onHitMonster)) return true;
+  }
+  if (!proj.hitsAnimals) return false;
+  for (const a of [...state.animals]) {
+    if (touches(a, MONSTER_RADIUS) && strike(a, proj.onHitAnimal)) return true;
+  }
+  return false;
+}
+
 function updateProjectiles(state, dt) {
-  const now = performance.now();
-  state.projectiles = state.projectiles.filter((proj) => {
-    const maxLife = proj.kind === "slow" ? SLOW_MAX_LIFE_MS : FIREBALL_MAX_LIFE_MS;
-    if (now - proj.spawnedAt > maxLife) return false;
+  const now = gameNow();
+  const live = state.projectiles;
+  state.projectiles = []; // onHit handlers may spawn new ones mid-loop
+  const kept = live.filter((proj) => {
     proj.x += proj.vx * dt;
     proj.y += proj.vy * dt;
-    const tileX = Math.floor(proj.x / TILE_SIZE);
-    const tileY = Math.floor(proj.y / TILE_SIZE);
-    if (!isPassable(state, tileX, tileY)) return false;
-
-    const hit = state.monsters.find((m) => m.tileX === tileX && m.tileY === tileY);
-    if (hit) {
-      if (proj.kind === "slow") {
-        applySlow(state, hit);
-      } else {
-        const dmg = Math.max(4, proj.dmgBase - hit.enemy.def + rollVariance());
-        damageMonster(state, hit, dmg);
-      }
-      return false;
-    }
-    if (proj.kind === "slow") return true; // Slow only targets monsters, not rabbits
-
-    const hitAnimal = state.animals.find((a) => a.kind === "rabbit" && a.tileX === tileX && a.tileY === tileY);
-    if (hitAnimal) {
-      const dmg = Math.max(4, proj.dmgBase + rollVariance());
-      damageAnimal(state, hitAnimal, dmg);
-      return false;
-    }
-    return true;
+    const spent = now - proj.spawnedAt > proj.maxLifeMs || projectileBlockedAt(state, proj.x, proj.y) || resolveProjectileHits(state, proj);
+    if (spent && proj.onExpire) proj.onExpire(proj);
+    return !spent;
   });
+  state.projectiles = kept.concat(state.projectiles);
 }
 
 // Halves the hit monster's move speed for SLOW_DURATION_MS - re-applying
 // while already slowed just refreshes the duration rather than stacking.
 function applySlow(state, monster) {
   resetOutOfCombat(state);
-  monster.slowedUntil = performance.now() + SLOW_DURATION_MS;
-  monster.floatText = { text: "Slowed!", until: performance.now() + 700 };
+  applyStatus(state, monster, "slow", { ms: SLOW_DURATION_MS });
+  monster.floatText = { text: "Slowed!", until: gameNow() + 700 };
   logEvent(state, `Slowed ${monster.enemy.name}.`, "damage");
   // Getting hit (even by a non-damaging spell) wakes the monster up, same
   // as a fireball landing from range.
-  if (!monster.alert) {
-    monster.alert = true;
-    monster.chaseTimeLeftMs = (FIELD_CHASE_MIN + Math.floor(Math.random() * (FIELD_CHASE_MAX - FIELD_CHASE_MIN + 1))) * 1000;
-  }
-}
-
-function updateMonsterCombat(state, dt) {
-  const p = state.player;
-  const now = performance.now();
-  for (const m of state.monsters) {
-    if (!m.alert) continue;
-    if (chebyshevDist(m.tileX, m.tileY, p.tileX, p.tileY) > 1) continue;
-    if (now < (m.nextAttackAt || 0)) continue;
-    m.nextAttackAt = now + MONSTER_ATTACK_INTERVAL_MS;
-    resolveMonsterAttack(state, m);
-  }
+  alertMonster(monster);
 }
 
 function attemptParry(player, incomingDmg) {
   if (player.class !== "swordsman") return { parried: false };
-  const now = performance.now();
+  const now = gameNow();
   const wouldBeFatal = incomingDmg >= player.hp;
   if (wouldBeFatal && now - player.fatalParryUsedAt > FATAL_PARRY_COOLDOWN_MS) {
     if (Math.random() < 0.5) {
@@ -331,89 +353,102 @@ function attemptParry(player, incomingDmg) {
   return { parried: false };
 }
 
-function resolveMonsterAttack(state, monster) {
-  const enemy = monster.enemy;
+// Every hit on the player goes through here. `rawAtk` is before armour.
+// Returns the HP actually lost (0 if dodged or parried).
+function damagePlayer(state, rawAtk, { source = null, text = "", knockback = true, canParry = true } = {}) {
   const p = state.player;
-  let dmg;
-  let msg;
-  if (enemy.skill && Math.random() < enemy.skill.chance) {
-    dmg = Math.max(3, Math.floor(enemy.atk * enemy.skill.atkMult) - playerDef(p) + rollVariance());
-    msg = `${enemy.name} uses ${enemy.skill.name}!`;
-  } else {
-    dmg = Math.max(2, enemy.atk - playerDef(p) + rollVariance());
-    msg = `${enemy.name} attacks!`;
-  }
-
+  if (state.mode === "GAMEOVER" || p.hp <= 0) return 0;
   resetOutOfCombat(state);
 
-  const parry = attemptParry(p, dmg);
+  if (Math.random() < playerBonus(p, "dodge")) {
+    p.hpFloatText = { text: "Dodge", until: gameNow() + 700 };
+    playSound("dodge");
+    return 0;
+  }
+  const dmg = mitigateDamage(rawAtk, playerDef(p));
+  const parry = canParry ? attemptParry(p, dmg) : { parried: false };
   if (parry.parried) {
-    state.worldFlashMessage = parry.fatal ? "You parry the killing blow!" : "You parry the attack!";
-    state.worldFlashUntil = performance.now() + 1000;
+    flashWorld(state, parry.fatal ? "You parry the killing blow!" : "You parry the attack!", 1000);
     logEvent(state, state.worldFlashMessage, "heal");
-    return;
+    playSound("parry");
+    return 0;
   }
 
   p.hp = Math.max(0, p.hp - dmg);
-  state.worldFlashMessage = `${msg} -${dmg} HP`;
-  state.worldFlashUntil = performance.now() + 1000;
+  flashWorld(state, `${text ? text + " " : ""}-${dmg} HP`, 1000);
   logEvent(state, state.worldFlashMessage, "damage");
-  const mcx = monster.pixelX + TILE_SIZE / 2, mcy = monster.pixelY + TILE_SIZE / 2;
-  applyKnockback(p, mcx, mcy, KNOCKBACK_FORCE_PLAYER);
+  if (source && knockback) {
+    applyKnockback(p, source.pixelX + TILE_SIZE / 2, source.pixelY + TILE_SIZE / 2, KNOCKBACK_FORCE_PLAYER);
+  }
   spawnHitParticles(state, p.pixelX + TILE_SIZE / 2, p.pixelY + TILE_SIZE / 2, "#e84f4f");
   triggerShake(state, SHAKE_MS_PLAYER_HIT, SHAKE_MAG_PLAYER_HIT);
-  if (p.hp <= 0) {
-    state.mode = "GAMEOVER";
-  }
+  playSound("hurt");
+  if (state.fishing.active) cancelFishing(state, "The attack makes you drop your line!");
+  GameEvents.emit("playerHit", state, { dmg, source });
+  if (p.hp <= 0) killPlayer(state, source);
+  return dmg;
 }
 
-function damageMonster(state, monster, dmg) {
+function killPlayer(state, source) {
+  state.player.hp = 0;
+  state.mode = "GAMEOVER";
+  Dialogue.reset();
+  clearLocationTransients(state);
+  playSound("death");
+  GameEvents.emit("playerDied", state, { source });
+}
+
+// `dmg` is final (see rollPlayerHit). `periodic` marks a status tick, which
+// skips the knockback, hit-stop and shake of a real blow.
+function damageMonster(state, monster, dmg, { crit = false, periodic = false } = {}) {
   if (monster.currentHp <= 0) return; // already dead this tick - never double-process a kill
   resetOutOfCombat(state);
   monster.currentHp = Math.max(0, monster.currentHp - dmg);
-  monster.hitFlashUntil = performance.now() + 150;
-  monster.floatText = { text: `-${dmg}`, until: performance.now() + 700 };
-  logEvent(state, `Hit ${monster.enemy.name} for ${dmg} damage.`, "damage");
+  monster.hitFlashUntil = gameNow() + 150;
+  monster.floatText = { text: crit ? `${dmg}!` : `-${dmg}`, crit, until: gameNow() + 700 };
   const p = state.player;
+  alertMonster(monster);
+  GameEvents.emit("monsterHit", state, { monster, dmg, crit, periodic });
+  if (periodic) {
+    if (monster.currentHp <= 0) defeatMonster(state, monster);
+    return;
+  }
+  logEvent(state, `${crit ? "Critical hit on" : "Hit"} ${monster.enemy.name} for ${dmg} damage.`, "damage");
+  const leech = Math.floor(dmg * playerBonus(p, "lifesteal"));
+  if (leech > 0) p.hp = Math.min(p.maxHp, p.hp + leech);
+  playSound(crit ? "crit" : "hit");
   applyKnockback(monster, p.pixelX + TILE_SIZE / 2, p.pixelY + TILE_SIZE / 2, KNOCKBACK_FORCE_MONSTER);
   spawnHitParticles(state, monster.pixelX + TILE_SIZE / 2, monster.pixelY + TILE_SIZE / 2, monster.enemy.color);
   triggerHitStop(state, HITSTOP_MS_HIT);
   triggerShake(state, SHAKE_MS_HIT, SHAKE_MAG_HIT);
-  // Getting hit (a fireball landing from range, say) wakes the monster up
-  // even if it hadn't spotted the player yet - it comes to fight back.
-  if (!monster.alert) {
-    monster.alert = true;
-    monster.chaseTimeLeftMs = (FIELD_CHASE_MIN + Math.floor(Math.random() * (FIELD_CHASE_MAX - FIELD_CHASE_MIN + 1))) * 1000;
-  }
   if (monster.currentHp <= 0) {
     defeatMonster(state, monster);
   }
 }
 
-// Any combat action (attacking, casting, dashing, or getting hit) pushes
-// the regen cooldown back out - so HP/MP only start mending once the player
-// has gone REGEN_COOLDOWN_MS without doing (or taking) anything hostile,
-// shown as floating green/blue text above the player once it kicks in.
+// Taking a hit or landing one pushes the regen cooldown back out (a swing at
+// thin air doesn't), so HP/MP only start mending once the player has gone
+// REGEN_COOLDOWN_MS without either.
 function resetOutOfCombat(state) {
-  state.player.regenCooldownUntil = performance.now() + REGEN_COOLDOWN_MS;
+  state.player.regenCooldownUntil = gameNow() + REGEN_COOLDOWN_MS;
 }
 
 function tickOutOfCombatRegen(state) {
   const p = state.player;
-  if (performance.now() < p.regenCooldownUntil) return;
+  if (gameNow() < p.regenCooldownUntil) return;
   // A starving or dehydrated body doesn't mend itself passively.
   if (p.hunger <= 0 || p.thirst <= 0) return;
 
-  const now = performance.now();
+  const now = gameNow();
   if (p.hp < p.maxHp) {
     const before = p.hp;
-    p.hp = Math.min(p.maxHp, p.hp + HP_REGEN_PER_TILE);
+    p.hp = Math.min(p.maxHp, p.hp + HP_REGEN_PER_TILE + playerBonus(p, "hpRegen"));
     const healed = p.hp - before;
     if (healed > 0) p.hpFloatText = { text: `+${healed}`, until: now + 700 };
   }
   if (p.mp < p.maxMp) {
     const before = p.mp;
-    p.mp = Math.min(p.maxMp, p.mp + MP_REGEN_PER_TILE);
+    p.mp = Math.min(p.maxMp, p.mp + MP_REGEN_PER_TILE + playerBonus(p, "mpRegen"));
     const healed = p.mp - before;
     if (healed > 0) p.mpFloatText = { text: `+${healed}`, until: now + 700 };
   }
@@ -421,45 +456,42 @@ function tickOutOfCombatRegen(state) {
 
 function defeatMonster(state, monster) {
   const enemy = monster.enemy;
-  const levelMsgs = grantExp(state, enemy.exp);
-  state.player.gold += enemy.gold;
+  const gold = Math.round(enemy.gold * (1 + playerBonus(state.player, "goldFind")));
   state.monsters = state.monsters.filter((m) => m !== monster);
-  spawnDeathParticles(state, monster.pixelX + TILE_SIZE / 2, monster.pixelY + TILE_SIZE / 2, enemy.color);
+  const mcx = monster.pixelX + TILE_SIZE / 2, mcy = monster.pixelY + TILE_SIZE / 2;
+  spawnDeathParticles(state, mcx, mcy, enemy.color);
   triggerHitStop(state, HITSTOP_MS_KILL);
   triggerShake(state, SHAKE_MS_KILL, SHAKE_MAG_KILL);
+  playSound("kill");
 
-  let msg = `Defeated ${enemy.name}! +${enemy.exp} EXP, +${enemy.gold} gold.`;
-  const drops = [];
-  if (enemy.drop && Math.random() < enemy.drop.chance) {
-    drops.push({ item: enemy.drop.item, qty: 1 });
-  }
-  if (drops.length) {
-    spawnCorpse(state, monster.pixelX + TILE_SIZE / 2, monster.pixelY + TILE_SIZE / 2, drops, `${enemy.name} Corpse`);
-    msg += ` It dropped something - loot the corpse.`;
-  }
-  if (levelMsgs.length) msg += ` ${levelMsgs[levelMsgs.length - 1]}`;
-  logEvent(state, `Defeated ${enemy.name}! +${enemy.exp} EXP, +${enemy.gold} gold.`, "kill");
+  addItem(state, "gold", gold);
+  logEvent(state, `Defeated ${enemy.name}! +${enemy.exp} EXP, +${gold} gold.`, "kill");
+  const levelMsgs = grantExp(state, enemy.exp);
+  const drops = rollMonsterLoot(state, monster);
+  if (drops.length) spawnCorpse(state, mcx, mcy, drops, `${enemy.name} Corpse`);
+  GameEvents.emit("monsterKilled", state, { monster, enemy });
 
-  if (monster.isBoss) {
+  let msg = `Defeated ${enemy.name}! +${enemy.exp} EXP, +${gold} gold.`;
+  if (drops.length) msg += " It dropped something.";
+  if (levelMsgs.length) msg = levelMsgs[levelMsgs.length - 1];
+  flashWorld(state, msg, 1800);
+
+  if (monster.isBoss) GameEvents.emit("bossDefeated", state, { monster, enemy });
+  if (enemy.finalBoss) {
     state.flags.bossDefeated = true;
     addItem(state, "traveler_charm", 1);
-    Dialogue.show(VICTORY_TEXT.slice(0, 2), {
-      onComplete: () => {
-        state.mode = "VICTORY";
-      },
-    });
-  } else {
-    state.worldFlashMessage = msg;
-    state.worldFlashUntil = performance.now() + 1800;
+    Dialogue.show(VICTORY_TEXT.slice(0, 2), { onComplete: () => { state.mode = "VICTORY"; } });
   }
 }
 
 function drawBar(ctx, x, y, w, h, ratio, color) {
-  ratio = Math.max(0, Math.min(1, ratio));
+  ratio = Math.max(0, Math.min(1, ratio || 0));
+  ctx.save(); // callers draw text around bars and rely on their own fillStyle surviving
   ctx.fillStyle = "#222";
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = color;
   ctx.fillRect(x, y, w * ratio, h);
   ctx.strokeStyle = "#000";
   ctx.strokeRect(x, y, w, h);
+  ctx.restore();
 }

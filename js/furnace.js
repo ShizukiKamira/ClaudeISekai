@@ -128,13 +128,13 @@ function openFurnace(state, furnaceObj) {
 function pickUpFurnace(state, furnaceObj) {
   if (!hasItem(state, "pickaxe")) {
     state.worldFlashMessage = "You need a Pickaxe to break this down.";
-    state.worldFlashUntil = performance.now() + 1400;
+    state.worldFlashUntil = gameNow() + 1400;
     return;
   }
   state.placedObjects = state.placedObjects.filter((o) => o !== furnaceObj);
   addItem(state, "furnace", 1);
   state.worldFlashMessage = "Picked up the Furnace.";
-  state.worldFlashUntil = performance.now() + 1400;
+  state.worldFlashUntil = gameNow() + 1400;
   logEvent(state, state.worldFlashMessage, "info");
 }
 
@@ -157,3 +157,5 @@ function updateFurnaceHold(state, furnaceObj) {
     fh.longFired = false;
   }
 }
+
+registerMode("FURNACE", { update: updateFurnaceUI, render: renderFurnaceUI });

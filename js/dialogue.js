@@ -17,6 +17,14 @@ const Dialogue = {
     this.speaker = speaker;
   },
 
+  reset() {
+    this.lines = [];
+    this.index = 0;
+    this.active = false;
+    this.onComplete = null;
+    this.speaker = null;
+  },
+
   advance() {
     if (!this.active) return;
     this.index++;

@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 function startFishing(state, x, y) {
-  const now = performance.now();
+  const now = gameNow();
   state.fishing = {
     active: true,
     phase: "casting", // casting -> waiting -> minigame
@@ -30,7 +30,7 @@ function cancelFishing(state, message) {
   state.fishing.active = false;
   if (message) {
     state.worldFlashMessage = message;
-    state.worldFlashUntil = performance.now() + 1500;
+    state.worldFlashUntil = gameNow() + 1500;
     logEvent(state, message, "info");
   }
 }
@@ -39,6 +39,8 @@ function resolveCatch(state) {
   const fishId = state.fishing.fishId;
   addItem(state, fishId, 1);
   state.fishing.active = false;
+  playSound("catch");
+  GameEvents.emit("fishCaught", state, { item: fishId });
   Dialogue.show([`You caught a ${ITEMS[fishId].name}!`]);
   logEvent(state, `Caught a ${ITEMS[fishId].name}!`, "loot");
 }
@@ -50,14 +52,14 @@ function startFishMinigame(state) {
   f.difficulty = FISH_DIFFICULTY[f.fishId] || 0.3;
   f.fishPos = 0.5;
   f.fishTargetPos = Math.random();
-  f.fishRetargetAt = performance.now();
+  f.fishRetargetAt = gameNow();
   f.boxPos = 0.5;
   f.progress = 0.35;
 }
 
 function updateFishMinigame(state, dt) {
   const f = state.fishing;
-  const now = performance.now();
+  const now = gameNow();
 
   // The fish drifts toward a periodically-changing target position, more
   // often and more sharply for a bigger/rarer (harder) fish.
@@ -92,7 +94,7 @@ function updateFishMinigame(state, dt) {
 
 function updateFishing(state, dt) {
   const f = state.fishing;
-  const now = performance.now();
+  const now = gameNow();
 
   if (Input.cancelPressed()) {
     cancelFishing(state, "You reel in your line.");

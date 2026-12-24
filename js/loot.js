@@ -25,6 +25,18 @@ function drawForageStylePrompt(ctx, cx, topY, text) {
   return { x: bx, y: by, w: boxW, h: boxH };
 }
 
+// What a defeated monster leaves behind, from its enemy.drops table of
+// { item, chance, min?, max? }.
+function rollMonsterLoot(state, monster) {
+  const drops = [];
+  for (const d of monster.enemy.drops || []) {
+    if (Math.random() >= d.chance) continue;
+    const min = d.min || 1, max = d.max || min;
+    drops.push({ item: d.item, qty: min + Math.floor(Math.random() * (max - min + 1)) });
+  }
+  return drops;
+}
+
 let corpseSeq = 0;
 
 function spawnCorpse(state, pixelX, pixelY, items, label) {
@@ -36,12 +48,12 @@ function spawnCorpse(state, pixelX, pixelY, items, label) {
     y: pixelY,
     items,
     label,
-    spawnedAt: performance.now(),
+    spawnedAt: gameNow(),
   });
 }
 
 function updateCorpseDespawn(state) {
-  const now = performance.now();
+  const now = gameNow();
   state.corpses = state.corpses.filter((c) => now - c.spawnedAt < CORPSE_DESPAWN_MS);
 }
 
@@ -62,7 +74,7 @@ function lootCorpseAll(state, corpse) {
   const summary = corpse.items.map((e) => `${e.qty}x ${ITEMS[e.item] ? ITEMS[e.item].name : e.item}`).join(", ");
   state.corpses = state.corpses.filter((c) => c !== corpse);
   state.worldFlashMessage = `Looted ${corpse.label}.`;
-  state.worldFlashUntil = performance.now() + 1400;
+  state.worldFlashUntil = gameNow() + 1400;
   logEvent(state, `Looted ${corpse.label}: ${summary}.`, "loot");
 }
 
@@ -186,13 +198,13 @@ function confirmStorePrompt(state) {
   if (!obj) return;
   if (obj.type === "chest" && obj.contents && obj.contents.length > 0) {
     state.worldFlashMessage = "Empty the chest before storing it.";
-    state.worldFlashUntil = performance.now() + 1500;
+    state.worldFlashUntil = gameNow() + 1500;
     return;
   }
   state.placedObjects = state.placedObjects.filter((o) => o !== obj);
   addItem(state, obj.type, 1);
   state.worldFlashMessage = `Stored ${ITEMS[obj.type] ? ITEMS[obj.type].name : obj.type}.`;
-  state.worldFlashUntil = performance.now() + 1400;
+  state.worldFlashUntil = gameNow() + 1400;
   logEvent(state, state.worldFlashMessage, "info");
 }
 
@@ -252,7 +264,7 @@ function renderStorePrompt(ctx, state, canvasW, canvasH) {
 // position, plus its "Loot" popup when the player is close enough.
 function drawCorpse(ctx, state, corpse) {
   const cx = corpse.x, cy = corpse.y;
-  const age = performance.now() - corpse.spawnedAt;
+  const age = gameNow() - corpse.spawnedAt;
   const fadeIn = Math.min(1, age / 200);
   ctx.save();
   ctx.globalAlpha = fadeIn;
@@ -279,3 +291,5 @@ function drawCorpse(ctx, state, corpse) {
   }
   state.uiHitboxes.corpseHitboxes.push({ corpseId: corpse.id, x: cx - Camera.x - 16, y: cy - Camera.y - 16, w: 32, h: 32 });
 }
+
+registerMode("CORPSE_LOOT", { update: updateCorpseLoot, render: renderCorpseLoot });

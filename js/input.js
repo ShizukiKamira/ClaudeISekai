@@ -16,7 +16,7 @@ const Input = {
 
   init() {
     window.addEventListener("keydown", (e) => {
-      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Tab"].includes(e.key)) {
         e.preventDefault();
       }
       if (!this.down.has(e.code)) {
@@ -29,6 +29,26 @@ const Input = {
       this.down.delete(e.code);
       this.heldSince.delete(e.code);
     });
+  },
+
+  // Drops every held key and button. The browser never sends the keyup for a
+  // key released while the window is unfocused, which would otherwise leave
+  // the player walking on their own.
+  reset() {
+    this.down.clear();
+    this.pressed.clear();
+    this.heldSince.clear();
+    this.clickPos = null;
+    this.rightClickPos = null;
+    this.mouseDownPos = null;
+    this.mouseUpPos = null;
+    this.mouseIsDown = false;
+    this.wheelDelta = 0;
+  },
+
+  // Marks a key press as handled so nothing later in the frame reacts to it.
+  consume(code) {
+    this.pressed.delete(code);
   },
 
   isDown(code) {
