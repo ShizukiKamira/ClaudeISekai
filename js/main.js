@@ -14,7 +14,7 @@ function createInitialState() {
     dragging: null, // { from: "inv"|"hotbar", idx, itemId } while the inventory/hotbar drag is in progress
     eventLog: [], // { text, kind, at } - a running record of loot/damage/kills/etc, shown top-left
     eventLogMinimized: false,
-    eventLogRect: { x: 8, y: 128, w: 230, h: 145 }, // player-adjustable position/size
+    eventLogRect: { x: 8, y: 128, w: 218, h: 88 }, // player-adjustable position/size
     eventLogDrag: null, // { offsetX, offsetY } while the panel is being dragged by its header
     eventLogResize: null, // { startW, startH, startMouseX, startMouseY } while the panel is being resized
     contextMenu: null, // { x, y, w, rowH, pad, options: [{ label, disabled, onSelect }] } - right-click popup
@@ -87,6 +87,7 @@ const ctx = canvas.getContext("2d");
 canvas.width = VIEWPORT_COLS * TILE_SIZE;
 canvas.height = VIEWPORT_ROWS * TILE_SIZE;
 ctx.imageSmoothingEnabled = false;
+attachDisplay(canvas, ctx);
 
 canvas.addEventListener("click", (e) => {
   const rect = canvas.getBoundingClientRect();
@@ -212,7 +213,7 @@ function update(dt) {
       updateClassSelect();
       break;
     case "INTRO":
-      Dialogue.update();
+      updateIntro();
       break;
     case "OVERWORLD":
       updateOverworld(dt);
@@ -224,7 +225,7 @@ function update(dt) {
       updateGameOver();
       break;
     case "VICTORY":
-      if (Input.confirmPressed()) state.mode = "OVERWORLD";
+      updateVictory();
       break;
   }
 }
@@ -662,7 +663,7 @@ function render() {
       renderGameOver();
       break;
     case "VICTORY":
-      renderEndScreen("Victory", VICTORY_TEXT, "#1a2f1e", "#e8c97a", "Press Enter / Space to keep exploring the Wood");
+      renderVictory();
       break;
   }
 }
