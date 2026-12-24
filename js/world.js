@@ -307,7 +307,7 @@ function drawPlacementGhost(ctx, state) {
 
 // --- the player ------------------------------------------------------------
 
-const DASH_TINTS = { mage: "#a98af0", swordsman: "#f0806a", ranger: "#8fe07a" };
+const DASH_TINTS = { mage: "#cbb6ff", swordsman: "#ffb49c", ranger: "#dcffb0" };
 
 function drawPlayer(ctx, state, px, py) {
   const p = state.player, now = gameNow(), dir = dir8To4(p.dir);
@@ -320,7 +320,7 @@ function drawPlayer(ctx, state, px, py) {
     const d = p.dash, t = Math.min(1, (now - d.startedAt) / DASH_DURATION_MS);
     for (let i = 4; i >= 1; i--) {
       const e = easeOutCubic(Math.max(0, t - i * 0.13));
-      drawCharacter(ctx, d.fromX + (d.toX - d.fromX) * e, d.fromY + (d.toY - d.fromY) * e, "#f2d9a0", dir, true, true, 12, { tint: DASH_TINTS[p.class] || "#e8c97a", alpha: 0.42 - i * 0.08, shadow: false });
+      drawCharacter(ctx, d.fromX + (d.toX - d.fromX) * e, d.fromY + (d.toY - d.fromY) * e, "#f2d9a0", dir, true, true, 12, { tint: DASH_TINTS[p.class] || "#e8c97a", alpha: 0.6 - i * 0.11, shadow: false });
     }
   }
   drawCharacter(ctx, px, py, "#f2d9a0", dir, true, p.moving || !!p.dash, 12, opts);
@@ -725,9 +725,7 @@ function drawMonsterPlate(ctx, state, monster, head) {
   const far = Math.hypot(p.pixelX - monster.pixelX, p.pixelY - monster.pixelY) > PLATE_CALM_RANGE;
   if (rank === "normal" && !hurt && !monster.alert && far) return;
 
-  // The monster code crowns its elites at a fixed height; the plate clears it.
-  let y = Math.round(monster.pixelY + FEET_DY - head - 6);
-  if (rank === "elite") y = Math.min(y, Math.round(monster.pixelY) - 43);
+  let y = Math.round(monster.pixelY + FEET_DY - head - 4);
   if (hurt || monster.alert) {
     const w = rank === "boss" ? 64 : rank === "elite" ? 42 : 34;
     drawPlateBar(ctx, cx - w / 2, y - 6, w, monster.currentHp / enemy.hp, mem.hp / enemy.hp, rank);
@@ -735,6 +733,7 @@ function drawMonsterPlate(ctx, state, monster, head) {
   }
   const label = rank === "boss" ? enemy.name : `${enemy.name} Lv.${enemy.level}`;
   const width = drawLabel(ctx, label, cx, y - 1, RANK_COLORS[rank], `bold ${rank === "boss" ? 12 : 10}px 'Segoe UI', sans-serif`);
+  if (rank === "elite") drawPlateCrown(ctx, cx - Math.ceil(width / 2) - 14, y - 9);
   activeStatuses(monster).forEach((s, i) => {
     const x = cx + Math.ceil(width / 2) + 5 + i * 9;
     ctx.fillStyle = "#17121f";
@@ -746,6 +745,19 @@ function drawMonsterPlate(ctx, state, monster, head) {
     const t = (now - mem.alertAt) / ALERT_MARK_MS, hop = t < 0.15 ? Math.sin((t / 0.15) * Math.PI) * 6 : 0;
     drawLabel(ctx, "!", cx, y - 14 - Math.round(hop), "#ff6a5a", "bold 20px 'Segoe UI', sans-serif");
   }
+}
+
+// The mark of an elite, beside its name.
+function drawPlateCrown(ctx, x, y) {
+  ctx.fillStyle = "#17121f";
+  ctx.fillRect(x - 1, y - 1, 14, 10);
+  ctx.fillStyle = "#f6c945";
+  ctx.fillRect(x + 1, y + 4, 10, 3);
+  for (const dx of [1, 5, 9]) ctx.fillRect(x + dx, y + 1, 2, 4);
+  ctx.fillStyle = "#fff0b0";
+  ctx.fillRect(x + 1, y + 1, 2, 1);
+  ctx.fillRect(x + 5, y + 1, 2, 1);
+  ctx.fillRect(x + 9, y + 1, 2, 1);
 }
 
 // `ghost` is the fraction the pale chip still shows while it drains.
@@ -777,6 +789,6 @@ function drawAnimal(ctx, animal) {
   const flash = animal.hitFlashUntil && gameNow() < animal.hitFlashUntil;
   drawFrame(ctx, frame, x, y, flash ? { image: tintedFrame(frame, "#ffffff") } : undefined);
   if (animal.currentHp != null && animal.currentHp < maxHp) {
-    drawOverhead(ctx, (c) => drawPlateBar(c, x - 12, y - def.head - 10, 24, animal.currentHp / maxHp, 0, "normal"));
+    drawOverhead(ctx, (c) => drawPlateBar(c, x - 12, y - headHeight(id) - 10, 24, animal.currentHp / maxHp, 0, "normal"));
   }
 }

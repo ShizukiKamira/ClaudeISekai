@@ -535,13 +535,15 @@ function drawCharacter(ctx, px, py, color, dir, isPlayer = false, moving = false
 
 // Head and shoulders in a size x size box, for portraits.
 function drawCharacterPortrait(ctx, x, y, size, color, isPlayer = true, opts = {}) {
-  const scale = size / 40;
+  // A tall hat needs headroom.
+  const tall = resolveLook(color, isPlayer, opts).headgear === "wizard";
+  const scale = size / (tall ? 50 : 40);
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, size, size);
   ctx.clip();
   ctx.imageSmoothingEnabled = false;
-  ctx.translate(x + size / 2 - 40 * scale, y + 20 * scale);
+  ctx.translate(x + size / 2 - 40 * scale, y + (tall ? 26 : 20) * scale);
   ctx.scale(scale * 2, scale * 2);
   drawCharacter(ctx, 0, 0, color, "down", isPlayer, false, 12, { ...opts, shadow: false });
   ctx.restore();

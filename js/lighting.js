@@ -113,7 +113,9 @@ function composeLight(rgb) {
   c2.globalAlpha = 1;
   c2.fillStyle = `rgb(${rgb.map(Math.round).join()})`;
   c2.fillRect(0, 0, w, h);
-  c2.globalCompositeOperation = "lighter";
+  // Brightest wins, per channel: added up, a warm lamp over a red dusk would
+  // clip to white and turn the grass around it lime.
+  c2.globalCompositeOperation = "lighten";
   for (const l of frameLights) {
     const r = l.radius / LIGHT_SCALE, x = (l.x - Camera.x) / LIGHT_SCALE, y = (l.y - Camera.y) / LIGHT_SCALE;
     if (x + r < 0 || y + r < 0 || x - r > w || y - r > h) continue;

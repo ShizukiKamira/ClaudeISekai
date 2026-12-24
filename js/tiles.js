@@ -93,6 +93,10 @@ const WATER_RAMP = ramp("#173f6b", "#1f5686", "#2a709f", "#3f92b8", "#74bfcf");
 const BOG_RAMP = ramp("#1c3436", "#25463f", "#325a48", "#4a7354", "#82976a");
 const FOAM = col("#d8f2ee");
 
+// Clear water shading into bog water in steps, for ponds on a zone border.
+const BOG_STEPS = 6;
+const POND_RAMPS = Array.from({ length: BOG_STEPS + 1 }, (_, i) => WATER_RAMP.map((c, k) => mixColor(c, BOG_RAMP[k], i / BOG_STEPS)));
+
 // tier: a higher material sits on top of a lower one and casts a small lip of
 // shadow onto it. hard: tile-exact, never blended.
 const GROUNDS = {
@@ -187,7 +191,7 @@ class TerrainCache {
   // Below the last row the land runs on as forest.
   tile(x, y) {
     const t = this.snapshot[this.index(x, y)];
-    return y >= this.rows && FOREST_GROUNDS.has(tileGround(t)) ? TILE.TREE : t;
+    return y >= this.rows && FOREST_GROUNDS.has(tileGround(t)) && !isWallTile(t) ? TILE.TREE : t;
   }
 
   inside(x, y) {
@@ -461,21 +465,15 @@ function shadeGround(env, g, tx0, ty0, tw, th) {
       const wtx = tx0 + tx, wty = ty0 + ty;
       const themeId = env.theme(wtx, wty);
       let mixedTheme = false;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (env.theme(wtx + dx, wty + dy) !== themeId) mixedTheme = true;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (env.theme(wtx + dx, wty + dy) !== themeId) mixedTheme = true;
+      const bog = [0, 1, 2, 3].map((k) => bogginess(env, wtx + (k & 1), wty + (k >> 1)));
       const ownGrass = ZONE_THEMES[themeId].grass;
       for (let y = ty * TILE_ART; y < (ty + 1) * TILE_ART; y++) {
         for (let x = tx * TILE_ART; x < (tx + 1) * TILE_ART; x++) {
           const i = (y + EDGE_PAD) * w + x + EDGE_PAD;
           const wx = x + EDGE_PAD + ax0, wy = y + EDGE_PAD + ay0;
           const t = type[i], m = margin[i];
-          let grass = ownGrass, themed = themeId;
-          if (mixedTheme) {
-            themed = env.theme(
-              Math.floor((wx + (noise2(wx / 7, wy / 7 + 90) - 0.5) * 30) / TILE_ART),
-              Math.floor((wy + (noise2(wx / 7 + 50, wy / 7) - 0.5) * 30) / TILE_ART)
-            );
-            grass = ZONE_THEMES[themed].grass;
-          }
+          const grass = mixedTheme ? ZONE_THEMES[themeAround(env, wx, wy)].grass : ownGrass;
           let c;
           if (t === GRASS) {
             c = grassColorAt(wx, wy, grass);
@@ -484,7 +482,9 @@ function shadeGround(env, g, tx0, ty0, tw, th) {
             else if (tierOf[type[i - w]] < 2) c = grass[4];
             else if (tierOf[type[i - 1]] < 2 || tierOf[type[i + 1]] < 2) c = grass[1];
           } else if (t === WATER) {
-            const r = themed === "mire" ? BOG_RAMP : WATER_RAMP;
+            const fx = x / TILE_ART - tx, fy = y / TILE_ART - ty;
+            const boggy = bog[0] * (1 - fx) * (1 - fy) + bog[1] * fx * (1 - fy) + bog[2] * (1 - fx) * fy + bog[3] * fx * fy;
+            const r = POND_RAMPS[Math.max(0, Math.min(BOG_STEPS, Math.round(boggy * BOG_STEPS + noise2(wx / 5, wy / 4) - 0.5)))];
             // The far bank shows its face; every other shore just shelves in.
             let bank = 0;
             for (let k = 1; k <= 5; k++) {
@@ -512,6 +512,25 @@ function shadeGround(env, g, tx0, ty0, tw, th) {
       }
     }
   }
+}
+
+// Theme at an art pixel. Zone borders wander instead of following the tiles.
+function themeAround(env, wx, wy) {
+  const dx = (noise2(wx / 26, wy / 26 + 90) - 0.5) * 62 + (noise2(wx / 5, wy / 5 + 40) - 0.5) * 20;
+  const dy = (noise2(wx / 26 + 50, wy / 26) - 0.5) * 62 + (noise2(wx / 5 + 70, wy / 5) - 0.5) * 20;
+  return env.theme(Math.floor((wx + dx) / TILE_ART), Math.floor((wy + dy) / TILE_ART));
+}
+
+// What grows on a tile takes the colours of the ground it is drawn on.
+function floraTheme(env, tx, ty) {
+  return themeAround(env, (tx + 0.5) * TILE_ART, (ty + 0.7) * TILE_ART);
+}
+
+// Share of marsh around a tile corner, 0..1.
+function bogginess(env, cx, cy) {
+  let n = 0;
+  for (let dy = -3; dy < 3; dy++) for (let dx = -3; dx < 3; dx++) if (env.theme(cx + dx, cy + dy) === "mire") n++;
+  return n / 36;
 }
 
 function hardGroundColor(name, x, y) {
@@ -654,7 +673,7 @@ const TUFTS = [
 ];
 
 function flatGrass(g, x, y, tx, ty, env) {
-  const theme = ZONE_THEMES[env.theme(tx, ty)];
+  const theme = ZONE_THEMES[floraTheme(env, tx, ty)];
   const r = theme.grass;
   const lush = noise2(tx / 4.5 + 12, ty / 4.5);
   const n = Math.floor(pixelHash(tx, ty, 1) * 2.4 + lush * 1.6);
@@ -721,7 +740,7 @@ function flatMud(g, x, y, tx, ty) {
 
 // Darker, thicker growth on the ground beneath tall grass.
 function flatTallgrass(g, x, y, tx, ty, env) {
-  const r = ZONE_THEMES[env.theme(tx, ty)].grass;
+  const r = ZONE_THEMES[floraTheme(env, tx, ty)].grass;
   for (let i = 0; i < 9; i++) {
     const px = x + Math.floor(pixelHash(tx, ty, 200 + i) * 18), py = y + Math.floor(pixelHash(tx, ty, 210 + i) * 17);
     g.stamp(px, py, TUFTS[i % TUFTS.length], { h: r[1], m: r[0] });
@@ -1088,7 +1107,7 @@ function paintTallgrass(r, variant, bend) {
 const GRASS_BENDS = [-7, -4, -1.6, 0, 1.6, 4, 7];
 
 function tallgrassProp(tx, ty, env) {
-  const themeId = env.theme(tx, ty), r = ZONE_THEMES[themeId].grass;
+  const themeId = floraTheme(env, tx, ty), r = ZONE_THEMES[themeId].grass;
   const rows = [0, 1].map((row) => {
     const v = pickVariant(tx, ty, 420 + row, 5);
     const frames = GRASS_BENDS.map((bend, i) => cachedFrame(`tg:${themeId}:${v}:${i}`, () => bakeFrame(paintTallgrass(r, v, bend), 14, 17)));
@@ -1461,7 +1480,7 @@ registerTile(TILE.ROCK, {
 registerTile(TILE.BUSH, {
   ground: "auto",
   prop: (tx, ty, env) => {
-    const themeId = env.theme(tx, ty), v = pickVariant(tx, ty, 432, 4);
+    const themeId = floraTheme(env, tx, ty), v = pickVariant(tx, ty, 432, 4);
     return tileProp("bush", swayFrames(`bush:${themeId}:${v}`, () => paintBush(ZONE_THEMES[themeId].leaves[0], v), 14, 20, [-1, 0, 1]), tx, ty, { shadow: 11 });
   },
 });
@@ -1469,14 +1488,14 @@ registerTile(TILE.FLOWER, {
   ground: "auto",
   flat: flatGrass,
   prop: (tx, ty, env) => {
-    const themeId = env.theme(tx, ty), theme = ZONE_THEMES[themeId], c = pickVariant(tx, ty, 433, theme.flowers.length), v = pickVariant(tx, ty, 434, 3);
+    const themeId = floraTheme(env, tx, ty), theme = ZONE_THEMES[themeId], c = pickVariant(tx, ty, 433, theme.flowers.length), v = pickVariant(tx, ty, 434, 3);
     return tileProp("flower", swayFrames(`flower:${themeId}:${c}:${v}`, () => paintFlowerClump(theme.flowers[c], v, theme.grass), 10, 17, [-1.4, 0, 1.4]), tx, ty, { dy: -4 });
   },
 });
 registerTile(TILE.HERB, {
   ground: "auto",
   prop: (tx, ty, env) => {
-    const themeId = env.theme(tx, ty), v = pickVariant(tx, ty, 435, 2);
+    const themeId = floraTheme(env, tx, ty), v = pickVariant(tx, ty, 435, 2);
     return tileProp("herb", swayFrames(`herb:${themeId}:${v}`, () => paintHerb(v, ZONE_THEMES[themeId].grass), 10, 17, [-1.2, 0, 1.2]), tx, ty, { dy: -4 });
   },
 });
@@ -1613,15 +1632,21 @@ function paintGlowcaps(variant, glow) {
 }
 
 function paintReeds(variant, bend) {
-  const g = new PixelGrid(28, 28);
+  const g = new PixelGrid(28, 30);
   const rng = mulberry32(variant * 71 + 8);
-  for (let i = 0; i < 15; i++) {
-    const x = 4 + rng() * 20, h = 13 + rng() * 11, lean = (rng() - 0.5) * 3 + bend, tone = rng();
-    for (let j = 0; j < h; j++) g.px(x + lean * (j / h) ** 2, 27 - j, j < 5 ? BOG_RAMP[0] : tone < 0.4 ? BOG_RAMP[2] : tone < 0.8 ? BOG_RAMP[3] : BOG_RAMP[4]);
-    if (i % 3 !== 0) continue;
-    const hx = Math.round(x + lean), hy = 27 - Math.floor(h);
-    g.rect(hx - 1, hy, 2, 6, col("#6e4129"));
-    g.rect(hx - 1, hy, 1, 6, col("#93603c"));
+  const stems = Array.from({ length: 15 }, () => ({ foot: 29 - rng() * 11, x: 3 + rng() * 22, h: 11 + rng() * 11, lean: (rng() - 0.5) * 4, tone: rng(), head: rng() < 0.34 }));
+  for (const { foot, x, h, lean, tone, head } of stems.sort((p, q) => p.foot - q.foot)) {
+    const sway = lean + bend, top = Math.floor(foot - h), base = tone < 0.5 ? 1 : 2;
+    for (let j = 0; j < h; j++) {
+      const t = j / h, c = j < 2 ? MUD_RAMP[1] : t < 0.35 ? BOG_RAMP[base] : BOG_RAMP[t < 0.8 ? base + 1 : base + 2];
+      g.px(x + sway * t * t, foot - j, c);
+      if (t < 0.5 && tone > 0.3) g.px(x + 1 + sway * t * t, foot - j, BOG_RAMP[base - 1]);
+    }
+    if (!head) continue;
+    const hx = Math.round(x + sway);
+    g.rect(hx - 1, top, 2, 5, col("#6e4129"));
+    g.rect(hx - 1, top, 1, 4, col("#a06b42"));
+    g.px(hx - 1, top - 1, BOG_RAMP[4]);
   }
   return g;
 }
@@ -1820,7 +1845,7 @@ const NAMED_TILE_ART = {
     flat: flatMud,
     prop: (tx, ty) => {
       const v = pickVariant(tx, ty, 441, 4);
-      const frames = GRASS_BENDS.map((bend, i) => cachedFrame(`reeds:${v}:${i}`, () => bakeFrame(paintReeds(v, bend), 14, 27)));
+      const frames = GRASS_BENDS.map((bend, i) => cachedFrame(`reeds:${v}:${i}`, () => bakeFrame(paintReeds(v, bend), 14, 29)));
       return makeProp("grass", frames, tx * TILE_SIZE + 20, ty * TILE_SIZE + 38, { phase: tx * 0.7 + ty * 0.45 });
     },
   },

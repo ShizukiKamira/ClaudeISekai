@@ -25,7 +25,7 @@ const SHADOW_ROBE = ramp("#1a1430", "#2d2350", "#463674", "#66519c", "#8f79c4");
 
 const MONSTER_SPRITES = {
   slime: {
-    w: 30, h: 26, ax: 15, ay: 23, shadow: 9, head: 30, moveMs: 90,
+    w: 30, h: 26, ax: 15, ay: 23, shadow: 9, moveMs: 90,
     paint(g, dir, a) {
       const r = ramp("#1e5a3c", "#2f8a4c", "#54bd5e", "#8ce07a", "#d4ffb4");
       // One hop per move cycle: squash, stretch into the air, land.
@@ -38,7 +38,7 @@ const MONSTER_SPRITES = {
   },
 
   king_slime: {
-    w: 84, h: 72, ax: 42, ay: 66, shadow: 32, head: 104, moveMs: 110, idleMs: 230,
+    w: 84, h: 72, ax: 42, ay: 66, shadow: 32, moveMs: 110, idleMs: 230,
     paint(g, dir, a) {
       const r = ramp("#123f38", "#1f6b4c", "#34985a", "#63c56a", "#b4f29a");
       const hop = a.state === "move" ? Math.max(0, Math.sin(a.ph)) : 0;
@@ -69,7 +69,7 @@ const MONSTER_SPRITES = {
   },
 
   goblin: {
-    w: 36, h: 36, ax: 18, ay: 32, shadow: 8, head: 44,
+    w: 36, h: 36, ax: 18, ay: 32, shadow: 8,
     paint(g, dir, a) {
       paintGoblin(g, dir, a, { hood: false });
       const { hx, hy } = g.hand;
@@ -84,7 +84,7 @@ const MONSTER_SPRITES = {
   },
 
   goblin_archer: {
-    w: 38, h: 36, ax: 19, ay: 32, shadow: 8, head: 44,
+    w: 38, h: 36, ax: 19, ay: 32, shadow: 8,
     paint(g, dir, a) {
       paintGoblin(g, dir, a, { hood: true, cx: 19 });
       const { hx, hy } = g.hand;
@@ -109,7 +109,7 @@ const MONSTER_SPRITES = {
   },
 
   wolf: {
-    w: 48, h: 36, ax: 24, ay: 31, shadow: 13, head: 42, moveMs: 70,
+    w: 48, h: 36, ax: 24, ay: 31, shadow: 13, moveMs: 70,
     paint(g, dir, a) {
       paintBeast(g, dir, a, {
         fur: FUR_WOLF, belly: FUR_WOLF[3], cx: 24, foot: 31, bodyRx: 11, bodyRy: 5.4, legs: 8, headR: 5.4, snout: 5, ears: "tall", eye: col("#ff5a4a"),
@@ -122,7 +122,7 @@ const MONSTER_SPRITES = {
   },
 
   boar: {
-    w: 50, h: 38, ax: 25, ay: 33, shadow: 14, head: 42, moveMs: 75,
+    w: 50, h: 38, ax: 25, ay: 33, shadow: 14, moveMs: 75,
     paint(g, dir, a) {
       paintBeast(g, dir, a, {
         fur: FUR_BOAR, belly: FUR_BOAR[2], cx: 25, foot: 33, bodyRx: 12.5, bodyRy: 7.6, legs: 6, headR: 6.4, snout: 4, ears: "flop", eye: col("#ffb04a"), pig: true,
@@ -135,7 +135,7 @@ const MONSTER_SPRITES = {
   },
 
   spider: {
-    w: 48, h: 34, ax: 24, ay: 29, shadow: 13, head: 36, moveMs: 60,
+    w: 48, h: 34, ax: 24, ay: 29, shadow: 13, moveMs: 60,
     paint(g, dir, a) {
       const r = SPIDER_FUR, cx = 24;
       const crouch = a.state === "windup" ? 3 : 0, lunge = a.state === "strike" ? -2 : 0;
@@ -183,7 +183,7 @@ const MONSTER_SPRITES = {
   },
 
   wisp: {
-    w: 34, h: 42, ax: 17, ay: 38, shadow: 6, head: 58, hover: 12, idleMs: 110, moveMs: 90,
+    w: 34, h: 42, ax: 17, ay: 38, shadow: 6, hover: 12, idleMs: 110, moveMs: 90,
     light: { radius: 120, color: "#8ef0e4", power: 0.85 },
     paint(g, dir, a) {
       const r = ramp("#2f7f9a", "#55bcc4", "#9cecdf", "#e0fff6", "#ffffff");
@@ -217,7 +217,7 @@ const MONSTER_SPRITES = {
   },
 
   treant: {
-    w: 72, h: 76, ax: 36, ay: 70, shadow: 19, head: 122, moveMs: 170, idleMs: 420,
+    w: 72, h: 76, ax: 36, ay: 70, shadow: 19, moveMs: 170, idleMs: 420,
     paint(g, dir, a) {
       const r = ROT_BARK, leaf = ramp("#26352a", "#3b4f33", "#586f3e", "#80944c", "#b3b866");
       const walk = a.state === "move" ? Math.sin(a.ph) : 0;
@@ -277,7 +277,7 @@ const MONSTER_SPRITES = {
   },
 
   skeleton: {
-    w: 42, h: 42, ax: 21, ay: 38, shadow: 9, head: 56,
+    w: 42, h: 42, ax: 21, ay: 38, shadow: 9,
     paint(g, dir, a) {
       const { cx, top, hx, hy } = paintSkeleton(g, dir, a, 21);
       // Dented kettle helm.
@@ -302,7 +302,7 @@ const MONSTER_SPRITES = {
   },
 
   skeleton_mage: {
-    w: 42, h: 46, ax: 21, ay: 42, shadow: 9, head: 62,
+    w: 42, h: 46, ax: 21, ay: 42, shadow: 9,
     light: { radius: 70, color: "#b48cff", power: 0.5 },
     paint(g, dir, a) {
       const r = SHADOW_ROBE, walk = a.state === "move" ? Math.sin(a.ph) : 0;
@@ -349,7 +349,7 @@ const MONSTER_SPRITES = {
   },
 
   hollow_king: {
-    w: 72, h: 80, ax: 36, ay: 74, shadow: 18, head: 116, moveMs: 130, idleMs: 300,
+    w: 72, h: 80, ax: 36, ay: 74, shadow: 18, moveMs: 130, idleMs: 300,
     light: { radius: 150, color: "#b9a7ff", power: 0.7 },
     paint(g, dir, a) {
       const cx = 36, plate = ramp("#1d1c30", "#343352", "#55557c", "#8485a8", "#c0c4dc"), cape = ramp("#2a1030", "#4a1c48", "#722c5c", "#9c4470");
@@ -429,7 +429,7 @@ const MONSTER_SPRITES = {
   },
 
   guardian: {
-    w: 84, h: 92, ax: 42, ay: 84, shadow: 18, head: 128, hover: 6, moveMs: 130, idleMs: 200,
+    w: 84, h: 92, ax: 42, ay: 84, shadow: 18, hover: 6, moveMs: 130, idleMs: 200,
     light: { radius: 200, color: "#c9a2ff", power: 0.9 },
     paint(g, dir, a) {
       const cx = 42, float = Math.round(Math.sin(a.ph) * 1.6);
@@ -512,7 +512,7 @@ const MONSTER_SPRITES = {
   },
 
   deer: {
-    w: 52, h: 52, ax: 24, ay: 47, shadow: 13, head: 74, moveMs: 75, idleMs: 520,
+    w: 52, h: 52, ax: 24, ay: 47, shadow: 13, moveMs: 75, idleMs: 520,
     paint(g, dir, a) {
       const r = ramp("#4a3026", "#7a5236", "#a87648", "#c89a64", "#e8c792"), horn = ramp("#8a6c4c", "#c4a878", "#ecdcb4");
       const run = a.state === "move", stride = run ? Math.sin(a.ph) : 0;
@@ -574,7 +574,7 @@ const MONSTER_SPRITES = {
     },
   },
   rabbit: {
-    w: 28, h: 26, ax: 14, ay: 22, shadow: 6, head: 26, moveMs: 70,
+    w: 28, h: 26, ax: 14, ay: 22, shadow: 6, moveMs: 70,
     paint(g, dir, a) {
       const r = ramp("#5e4434", "#8f6c50", "#bd9870", "#dcbf98", "#f4e2c4");
       const hop = a.state === "move" ? Math.max(0, Math.sin(a.ph)) : 0;
@@ -944,7 +944,7 @@ function drawMonsterBody(ctx, monster) {
     drawMonsterSprite(ctx, monster.pixelX, monster.pixelY, hurt ? "#f2f2ec" : monster.enemy.color, dir8To4(monster.dir || "down"), radius, monster.moving, monster.isBoss);
     return radius * 3;
   }
-  const { frame, def, scale, lift, anim } = pose;
+  const { id, frame, def, scale, lift, anim } = pose;
   // A blow flattens it for an instant; it springs back past its own height.
   let sx = 1, sy = 1;
   if (hurt) {
@@ -959,13 +959,21 @@ function drawMonsterBody(ctx, monster) {
   else if (rank === "boss" && anim === "windup") drawAura(ctx, frame, x, fy, o, "#ffd98a", 0.9);
   const flash = hurt && monster.hitFlashUntil - now > 60;
   drawFrame(ctx, frame, x, fy, flash ? { ...o, image: tintedFrame(frame, "#ffffff") } : o);
-  if (def.light) addLight(x, fy - def.head * scale * 0.5, def.light.radius * scale, def.light.color, def.light.power);
-  return def.head * scale * sy + lift;
+  const head = headHeight(id) * scale;
+  if (def.light) addLight(x, fy - head * 0.5, def.light.radius * scale, def.light.color, def.light.power);
+  return head * sy + lift;
 }
 
 function eliteColor(monster) {
   const affix = monster.enemy.affixes && typeof ELITE_AFFIXES !== "undefined" && ELITE_AFFIXES[monster.enemy.affixes[0]];
   return affix ? affix.color : RANK_COLORS.elite;
+}
+
+// px from the feet to the top of its idle sprite.
+function headHeight(id) {
+  const f = speciesFrame(id, "down", "idle", 0);
+  if (f.head === undefined) f.head = (f.ay - f.grid.data.findIndex((c) => c) / f.w) * ART;
+  return Math.round(f.head);
 }
 
 function drawAura(ctx, frame, x, y, { scale, sx, sy }, color, alpha) {
