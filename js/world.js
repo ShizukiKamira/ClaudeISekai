@@ -157,6 +157,7 @@ function renderMap(ctx, state) {
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   beginLighting();
+  platesDrawn = [];
   env.sync(view.x0 - LIGHT_REACH, view.y0 - LIGHT_REACH, view.x1 + LIGHT_REACH, view.y1 + LIGHT_REACH);
   drawGround(ctx, env, view.x0, view.y0, view.x1, view.y1);
   prebakeGround(env, view.x0, view.y0, view.x1, view.y1);
@@ -706,6 +707,20 @@ const PLATE_CALM_RANGE = TILE_SIZE * 7; // calm monsters further off go unnamed
 const ALERT_MARK_MS = 1100;
 const PLATE_BAR_COLORS = { normal: ["#e06a50", "#b83a3a"], elite: ["#ffcf6a", "#e0922e"], boss: ["#ff7a6a", "#c4303e"] };
 const plateMemory = new WeakMap(); // monster -> { hp (eased), alert, alertAt }
+let platesDrawn = []; // [x0, y0, x1, y1] of this frame's plates
+
+// Lifts a plate of the given size clear of those already up, so a pack's
+// names stack instead of printing over each other.
+function clearPlateBottom(cx, bottom, w, h) {
+  const x0 = cx - w / 2, x1 = cx + w / 2;
+  for (let tries = 0; tries < 4; tries++) {
+    const hit = platesDrawn.find((r) => x0 < r[2] && x1 > r[0] && bottom - h < r[3] && bottom > r[1]);
+    if (!hit) break;
+    bottom = hit[1] - 1;
+  }
+  platesDrawn.push([x0, bottom - h, x1, bottom]);
+  return bottom;
+}
 
 function drawFieldMonster(ctx, state, monster) {
   const head = drawMonsterBody(ctx, monster);
@@ -725,14 +740,16 @@ function drawMonsterPlate(ctx, state, monster, head) {
   const far = Math.hypot(p.pixelX - monster.pixelX, p.pixelY - monster.pixelY) > PLATE_CALM_RANGE;
   if (rank === "normal" && !hurt && !monster.alert && far) return;
 
-  let y = Math.round(monster.pixelY + FEET_DY - head - 4);
-  if (hurt || monster.alert) {
+  const barred = hurt || monster.alert;
+  const label = rank === "boss" ? enemy.name : `${enemy.name} Lv.${enemy.level}`;
+  const font = `bold ${rank === "boss" ? 12 : 10}px 'Segoe UI', sans-serif`;
+  let y = clearPlateBottom(cx, Math.round(monster.pixelY + FEET_DY - head - 4), labelSprite(label, RANK_COLORS[rank], font).w - 6, barred ? 22 : 12);
+  if (barred) {
     const w = rank === "boss" ? 64 : rank === "elite" ? 42 : 34;
     drawPlateBar(ctx, cx - w / 2, y - 6, w, monster.currentHp / enemy.hp, mem.hp / enemy.hp, rank);
     y -= 10;
   }
-  const label = rank === "boss" ? enemy.name : `${enemy.name} Lv.${enemy.level}`;
-  const width = drawLabel(ctx, label, cx, y - 1, RANK_COLORS[rank], `bold ${rank === "boss" ? 12 : 10}px 'Segoe UI', sans-serif`);
+  const width = drawLabel(ctx, label, cx, y - 1, RANK_COLORS[rank], font);
   if (rank === "elite") drawPlateCrown(ctx, cx - Math.ceil(width / 2) - 14, y - 9);
   activeStatuses(monster).forEach((s, i) => {
     const x = cx + Math.ceil(width / 2) + 5 + i * 9;
