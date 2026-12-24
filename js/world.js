@@ -114,7 +114,7 @@ function propLights(prop, night) {
     const l = prop.light;
     addLight(prop.x, prop.y + l.dy, l.radius, l.color, l.power, l.flicker);
   }
-  if (prop.windows && night > 0.3) for (const w of prop.windows) addLight(w.x, w.y + 16, 96, "#ffc873", 0.85 * Math.min(1, night * 1.4));
+  if (prop.windows && night > 0.3) for (const w of prop.windows) addLight(w.x, w.y + 16, 96, "#ffb45c", 0.85 * Math.min(1, night * 1.4));
 }
 
 function collectProps(ctx, env, view, feet, movers, night) {
@@ -169,7 +169,8 @@ function renderMap(ctx, state) {
   const night = currentLocation(state).lit ? 0 : darknessLevel();
   const [playerX, playerY] = snapToCamera(p.pixelX, p.pixelY);
   const feet = { x: p.pixelX + TILE_SIZE / 2, y: p.pixelY + FEET_DY };
-  addLight(feet.x, feet.y - 20, 250, "#ffe3bd", 0.92);
+  // By dusk a faint glow, by night a lantern's worth.
+  addLight(feet.x, feet.y - 20, 250, "#ffdfb4", 0.25 + 0.67 * night);
 
   const inView = (e, margin) => {
     const x = e.pixelX + TILE_SIZE / 2 - Camera.x, y = e.pixelY + TILE_SIZE / 2 - Camera.y;
@@ -184,10 +185,7 @@ function renderMap(ctx, state) {
   for (const obj of state.placedObjects) collectPlacedObject(ctx, state, obj);
   for (const npc of state.npcs) stand(npc.y * TILE_SIZE + FEET_DY, () => drawNpc(ctx, state, npc));
   for (const monster of monsters) stand(monster.pixelY + FEET_DY, () => drawFieldMonster(ctx, state, monster));
-  for (const animal of animals) {
-    const draw = (typeof ANIMAL_DRAWERS !== "undefined" && ANIMAL_DRAWERS[animal.kind]) || drawRabbit;
-    stand(animal.pixelY + FEET_DY, () => draw(ctx, animal));
-  }
+  for (const animal of animals) stand(animal.pixelY + FEET_DY, () => drawAnimal(ctx, animal));
 
   // Monster/rabbit corpses - hold their item drops until looted
   state.uiHitboxes.lootButtons = [];
@@ -216,7 +214,8 @@ function renderMap(ctx, state) {
   renderParticles(ctx, state);
   drawDrift(ctx, state);
   if (Camera.y + canvas.height > env.rows * TILE_SIZE && env.drawRows > env.rows) drawForestEdge(ctx, env);
-  drawWorldLayer(ctx, state, "above");
+  // Spell effects and marks shine through the dark.
+  drawOverhead(ctx, (c) => drawWorldLayer(c, state, "above"));
 
   if (state.fishing.active && state.fishing.phase !== "minigame") drawFishingLine(ctx, state);
   // "Press F to fish" prompt while facing water with a Fishing Rod and not
@@ -765,16 +764,19 @@ function drawPlateBar(ctx, x, y, w, frac, ghost, rank) {
   ctx.fillRect(x + 2, y + 3, fill, 2);
 }
 
-// A rabbit has no level, name or alert mark, since it never fights back.
-function drawRabbit(ctx, animal) {
-  const def = MONSTER_SPRITES.rabbit, anim = animal.moving ? "move" : "idle";
-  const n = Math.floor((gameNow() + entitySeed(animal)) / (animal.moving ? def.moveMs : 420)) % MONSTER_FRAMES[anim];
+// Game has no level, name or alert mark, since it never fights back.
+function drawAnimal(ctx, animal) {
+  const kind = animal.kind || "rabbit";
+  if (!MONSTER_SPRITES[kind] && typeof ANIMAL_DRAWERS !== "undefined" && ANIMAL_DRAWERS[kind]) return ANIMAL_DRAWERS[kind](ctx, animal);
+  const id = MONSTER_SPRITES[kind] ? kind : "rabbit", def = MONSTER_SPRITES[id], anim = animal.moving ? "move" : "idle";
+  const maxHp = typeof ANIMAL_DEFS !== "undefined" && ANIMAL_DEFS[kind] ? ANIMAL_DEFS[kind].hp : RABBIT_MAX_HP;
+  const n = Math.floor((gameNow() + entitySeed(animal)) / (animal.moving ? def.moveMs : def.idleMs || 420)) % MONSTER_FRAMES[anim];
   const x = Math.round(animal.pixelX + TILE_SIZE / 2), y = Math.round(animal.pixelY + FEET_DY);
-  const frame = speciesFrame("rabbit", dir8To4(animal.dir || "down"), anim, n);
+  const frame = speciesFrame(id, dir8To4(animal.dir || "down"), anim, n);
   drawGroundShadow(ctx, x, y, def.shadow);
   const flash = animal.hitFlashUntil && gameNow() < animal.hitFlashUntil;
   drawFrame(ctx, frame, x, y, flash ? { image: tintedFrame(frame, "#ffffff") } : undefined);
-  if (animal.currentHp != null && animal.currentHp < RABBIT_MAX_HP) {
-    drawOverhead(ctx, (c) => drawPlateBar(c, x - 12, y - def.head - 10, 24, animal.currentHp / RABBIT_MAX_HP, 0, "normal"));
+  if (animal.currentHp != null && animal.currentHp < maxHp) {
+    drawOverhead(ctx, (c) => drawPlateBar(c, x - 12, y - def.head - 10, 24, animal.currentHp / maxHp, 0, "normal"));
   }
 }

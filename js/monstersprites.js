@@ -511,6 +511,68 @@ const MONSTER_SPRITES = {
     },
   },
 
+  deer: {
+    w: 52, h: 52, ax: 24, ay: 47, shadow: 13, head: 74, moveMs: 75, idleMs: 520,
+    paint(g, dir, a) {
+      const r = ramp("#4a3026", "#7a5236", "#a87648", "#c89a64", "#e8c792"), horn = ramp("#8a6c4c", "#c4a878", "#ecdcb4");
+      const run = a.state === "move", stride = run ? Math.sin(a.ph) : 0;
+      const y = 28 - (run ? Math.round(Math.abs(stride) * 2) : 0);
+      // Now and then it drops its head to graze.
+      const graze = !run && a.n >= 3 ? 1 : 0;
+      const antler = (x, top, s) => {
+        g.line(x, top, x + s * 3, top - 6, horn[1]);
+        g.line(x + s * 3, top - 6, x + s * 2, top - 11, horn[2]);
+        g.line(x + s * 2, top - 4, x + s * 6, top - 8, horn[2]);
+        g.line(x + s * 3, top - 7, x + s * 6, top - 11, horn[1]);
+      };
+      if (dir === "right") {
+        for (const [x, s, shade] of [[16, 1, 0], [29, -1, 0], [13, -1, 1], [32, 1, 1]]) {
+          const reach = Math.round(stride * s * 4);
+          g.line(x, y + 3, x + Math.round(reach / 2), y + 10, r[1 + shade], 3);
+          g.line(x + Math.round(reach / 2), y + 10, x + reach, 45 - Math.max(0, reach), r[shade ? 2 : 1], 2);
+          g.rect(x + reach - 1, 45 - Math.max(0, reach), 3, 2, r[0]);
+        }
+        g.ball(22, y, 12, 6, r, 0.2);
+        g.ball(31, y - 1, 6, 6, r, 0.25);
+        for (const [x, dy] of [[15, -3], [19, -4], [23, -3], [18, -1], [26, -4]]) g.px(x, y + dy, r[4]);
+        g.ball(10, y - 3, 2.6, 3, ramp("#cfc0a4", "#f6efe0"));
+        const hx = graze ? 42 : 39, hy = graze ? y + 6 : y - 14;
+        for (let i = 0; i <= 8; i++) g.ball(32 + (hx - 34) * (i / 8), y - 2 + (hy - y + 4) * (i / 8), 3.6 - i * 0.12, 3.6 - i * 0.12, r, 0.3);
+        antler(hx - 2, hy - 3, -0.6);
+        antler(hx, hy - 3, 1);
+        g.ball(hx, hy, 4, 3.4, r);
+        g.ball(hx + 4, hy + 1.5, 3, 2, r);
+        g.line(hx - 4, hy - 2, hx - 7, hy - 4, r[2], 2);
+        g.rect(hx + 6, hy + 1, 1, 2, INK);
+        g.rect(hx + 1, hy - 1, 1, 2, INK);
+        return;
+      }
+      const cx = 24, back = dir === "up";
+      for (const s of [-1, 1]) {
+        const lift = run ? Math.max(0, stride * s) * 3 : 0;
+        g.rect(cx + s * 5 - 1, y + 4, 3, 16 - lift, r[s < 0 ? 3 : 2]);
+        g.rect(cx + s * 5 - 1, 45 - lift, 3, 2, r[0]);
+      }
+      g.ball(cx, y, 7.6, 8, r, 0.2);
+      const hy = graze && !back ? y + 1 : y - 13;
+      if (back) {
+        g.ball(cx, y + 1, 3, 4, ramp("#cfc0a4", "#f6efe0"));
+        for (const [x, dy] of [[-4, -4], [3, -5], [-1, -6], [5, -1]]) g.px(cx + x, y + dy, r[4]);
+      } else g.ball(cx, y + 2, 3.6, 4.6, [r[3], r[4], r[4]]);
+      if (hy < y) g.rect(cx - 3, hy + 2, 6, 8, r[2]);
+      for (const s of [-1, 1]) {
+        antler(cx + s * 2, hy - 3, s);
+        g.line(cx + s * 3, hy - 1, cx + s * 8, hy - 3, r[2], 2);
+      }
+      g.ball(cx, hy, 4.4, 4, r);
+      if (!back) {
+        g.ball(cx, hy + 4, 2.6, 2.6, [r[2], r[3], r[4]]);
+        g.rect(cx - 1, hy + 5, 2, 1, INK);
+        g.rect(cx - 4, hy, 1, 2, INK);
+        g.rect(cx + 3, hy, 1, 2, INK);
+      }
+    },
+  },
   rabbit: {
     w: 28, h: 26, ax: 14, ay: 22, shadow: 6, head: 26, moveMs: 70,
     paint(g, dir, a) {

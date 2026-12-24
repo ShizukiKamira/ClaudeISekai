@@ -4,8 +4,9 @@
 // is a separate sprite that world.js sorts against the entities by its feet.
 //
 // Adding a tile: registerTile(TILE.X, { ground, flat?, prop? }), or just put a
-// plain fn(ctx, px, py, tx, ty) in TILE_DRAWERS and it is baked as is. A tile
-// with neither shows whatever ground surrounds it.
+// plain fn(ctx, px, py, tx, ty) in TILE_DRAWERS and it is baked as is. A
+// registered tile wins over a plain drawer; a tile with neither shows whatever
+// ground surrounds it.
 // ---------------------------------------------------------------------------
 
 // tile id -> fn(ctx, px, py, tx, ty): a hand-drawn 40x40 tile, baked into the
@@ -302,6 +303,10 @@ function tileArt(tile) {
   return (TILE_DEFS[tile] = { ground: "auto" });
 }
 
+function plainDrawer(tile) {
+  return TILE_DEFS[tile] ? null : TILE_DRAWERS[tile];
+}
+
 function tileGround(tile) {
   const def = tileArt(tile);
   return def ? def.ground : "auto";
@@ -414,7 +419,7 @@ function paintChunk(env, chunk, tx0, ty0, tx1, ty1) {
   chunk.ctx.drawImage(g.toCanvas(), ox, oy, tw * TILE_SIZE, th * TILE_SIZE);
   for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
-      const drawer = TILE_DRAWERS[env.tile(tx, ty)];
+      const drawer = plainDrawer(env.tile(tx, ty));
       if (!drawer || drawer.animated) continue;
       chunk.ctx.save();
       chunk.ctx.translate(-bx * TILE_SIZE, -by * TILE_SIZE);
@@ -619,7 +624,7 @@ function drawGround(ctx, env, x0, y0, x1, y1) {
     }
   }
   for (const id in TILE_DRAWERS) {
-    if (!TILE_DRAWERS[id].animated) continue;
+    if (!TILE_DRAWERS[id].animated || TILE_DEFS[id]) continue;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (env.tile(x, y) === +id) TILE_DRAWERS[id](ctx, x * TILE_SIZE, y * TILE_SIZE, x, y);
   }
 }
