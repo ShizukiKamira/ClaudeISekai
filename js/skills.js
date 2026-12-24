@@ -332,8 +332,8 @@ function renderHotbar(ctx, state) {
   const slotSize = 34;
   const gap = 6;
   const totalW = HOTBAR_SIZE * slotSize + (HOTBAR_SIZE - 1) * gap;
-  const startX = (canvas.width - totalW) / 2;
-  const y = canvas.height - slotSize - 36; // clears the "placing item" bottom bar
+  const startX = (VIEWPORT_COLS * TILE_SIZE - totalW) / 2;
+  const y = VIEWPORT_ROWS * TILE_SIZE - slotSize - 36; // clears the "placing item" bottom bar
   renderHotbarRow(ctx, state, startX, y, slotSize, "hotbar");
 }
 

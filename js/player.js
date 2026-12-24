@@ -72,6 +72,7 @@ function createPlayer() {
     allocVit: 0,
     allocDef: 0,
     talents: {}, // talent id -> rank, see talents.js
+    talentPoints: 0, // unspent, one per level from level 2
     skillCooldowns: {}, // skill id -> gameNow() time it is ready again
     globalCooldownUntil: 0,
     channelUntil: 0, // mid-Whirlwind / mid-Rapid Fire until this time

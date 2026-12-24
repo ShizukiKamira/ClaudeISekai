@@ -137,11 +137,15 @@ function branchPoints(player, branch) {
   return branch.talents.reduce((sum, t) => sum + talentRank(player, t.id), 0);
 }
 
-// Worked out from the level rather than stored, so a save from before talents
-// existed simply has all of its points waiting.
-function talentPointsLeft(player) {
-  return player.level - 1 - talentTrees(player).reduce((sum, b) => sum + branchPoints(player, b), 0);
+// player.talentPoints holds the unspent points. It is always worked out from
+// the level, so a save from before talents existed gets every point it would
+// have earned.
+function syncTalentPoints(player) {
+  player.talentPoints = player.level - 1 - talentTrees(player).reduce((sum, b) => sum + branchPoints(player, b), 0);
 }
+
+GameEvents.on("levelUp", (state) => syncTalentPoints(state.player));
+GameEvents.on("gameLoaded", (state) => syncTalentPoints(state.player));
 
 // Why a talent can't take another point, or null if it can.
 function talentBlocker(player, id) {
@@ -149,7 +153,7 @@ function talentBlocker(player, id) {
   if (talentRank(player, id) >= talent.max) return "Fully learned.";
   const needed = TALENT_TIER_POINTS[talent.tier];
   if (branchPoints(player, branch) < needed) return `Needs ${needed} points in ${branch.name}.`;
-  if (talentPointsLeft(player) <= 0) return "No talent points left - you earn one each level.";
+  if (player.talentPoints <= 0) return "No talent points left - you earn one each level.";
   return null;
 }
 
@@ -162,6 +166,7 @@ function learnTalent(state, id) {
     return false;
   }
   p.talents[id] = talentRank(p, id) + 1;
+  syncTalentPoints(p);
   syncDerivedStats(p);
   playSound("buff");
   logEvent(state, `Learned ${TALENT_INDEX[id].talent.name} (${p.talents[id]}/${TALENT_INDEX[id].talent.max}).`, "heal");
@@ -181,6 +186,7 @@ function respecTalents(state) {
   }
   p.gold -= respecCost(p);
   p.talents = {};
+  syncTalentPoints(p);
   syncDerivedStats(p);
   playSound("coin");
   flashMenu(state, "Talents reset.");
@@ -428,7 +434,7 @@ function renderTalentsTab(ctx, state, x, y, w, h) {
   state.uiHitboxes.talentRespec = [];
   if (!trees.length) return;
 
-  const left = talentPointsLeft(p);
+  const left = p.talentPoints;
   ctx.fillStyle = left > 0 ? "#f6d97a" : "#8a9a8a";
   drawFitted(ctx, left > 0 ? `${left} talent point${left === 1 ? "" : "s"} to spend` : "No talent points to spend", x, y + 15, w - 220, 14, "bold");
 
@@ -468,37 +474,4 @@ registerMenuTab({
   hint: "Arrows and Enter, or click a talent",
   update: updateTalentsTab,
   render: renderTalentsTab,
-});
-
-// ---------------------------------------------------------------------------
-// A reminder beside the hotbar while talent points are waiting
-// ---------------------------------------------------------------------------
-
-ATTACK_HOLD_BLOCKERS.push("talentBadge");
-
-registerHudWidget((ctx, state) => {
-  state.uiHitboxes.talentBadge = [];
-  const left = talentPointsLeft(state.player);
-  if (left <= 0 || Dialogue.active || !talentTrees(state.player).length) return;
-  const box = { x: 586, y: canvas.height - 70, w: 58, h: 34 };
-  ctx.fillStyle = "rgba(10,14,12,0.78)";
-  ctx.fillRect(box.x, box.y, box.w, box.h);
-  ctx.strokeStyle = Math.sin(performance.now() / 300) > 0 ? "#f6d97a" : "#8a7a4a";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(box.x, box.y, box.w, box.h);
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#f6d97a";
-  drawFitted(ctx, "Talents", box.x + box.w / 2, box.y + 14, box.w - 6, 10, "bold");
-  ctx.fillStyle = "#f2f2ec";
-  drawFitted(ctx, `N: +${left}`, box.x + box.w / 2, box.y + 28, box.w - 6, 11);
-  ctx.textAlign = "left";
-  state.uiHitboxes.talentBadge.push(box);
-});
-
-registerUpdater((state) => {
-  if (!Input.clickPos) return;
-  const hit = (state.uiHitboxes.talentBadge || []).some((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
-  if (!hit) return;
-  Input.clickPos = null;
-  openMenuTab(state, "talents");
 });
