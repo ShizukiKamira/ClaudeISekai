@@ -258,7 +258,7 @@ function acceptQuest(state, quest) {
   startQuest(state, quest);
   playSound("quest_accept");
   logEvent(state, `Quest accepted: ${quest.title}.`, "quest");
-  questToast(state, { kind: "accept", title: "New quest", text: quest.title });
+  questToast(state, { kind: "accept", questId: quest.id, title: "New quest", text: quest.title });
   GameEvents.emit("questAccepted", state, { quest });
   return true;
 }
@@ -269,6 +269,7 @@ function abandonQuest(state, id) {
   if (!found || found.quest.type === "main") return false;
   delete log.active[id];
   if (log.tracked === id) log.tracked = null;
+  dropQuestToasts(state, id);
   logEvent(state, `Quest abandoned: ${found.quest.title}.`, "info");
   refreshBounties(state);
   return true;
@@ -293,6 +294,7 @@ function completeQuest(state, id) {
   if (quest.onComplete) quest.onComplete(state);
   playSound("quest_complete");
   logEvent(state, `Quest complete: ${quest.title}.${gains.length ? ` ${gains.join(", ")}.` : ""}`, "quest");
+  dropQuestToasts(state, id);
   questToast(state, { kind: "complete", title: "Quest complete", text: quest.title });
   GameEvents.emit("questCompleted", state, { quest });
   refreshBounties(state);
@@ -368,7 +370,7 @@ function announceProgress(state, quest, i, n, toast) {
   const need = objectiveNeed(o);
   const text = need > 1 ? `${objectiveLabel(o)} ${n}/${need}` : `${objectiveLabel(o)} - done`;
   logEvent(state, `${text}.`, "quest");
-  if (toast) questToast(state, { kind: "progress", key: `${quest.id}:${i}`, text });
+  if (toast) questToast(state, { kind: "progress", questId: quest.id, key: `${quest.id}:${i}`, text });
   (state.questPulses = state.questPulses || {})[`${quest.id}:${i}`] = gameNow();
   if (n >= need) playSound("quest_progress");
 }
@@ -376,7 +378,7 @@ function announceProgress(state, quest, i, n, toast) {
 function announceReady(state, quest) {
   const text = `Return to ${questGiverName(questTurnIn(quest))}`;
   logEvent(state, `${quest.title}: ready to hand in. ${text}.`, "quest");
-  questToast(state, { kind: "ready", title: quest.title, text });
+  questToast(state, { kind: "ready", questId: quest.id, title: quest.title, text });
 }
 
 // Queued on state rather than the player: a notice is only worth showing once.
@@ -386,6 +388,11 @@ function questToast(state, toast) {
   const same = toast.key ? list.findIndex((t) => t.key === toast.key) : -1;
   if (same >= 0) list.splice(same, 1, { ...toast, shownAt: list[same].shownAt === null ? null : gameNow() });
   else list.push({ ...toast, shownAt: null });
+}
+
+// Notices still waiting to be shown for a quest that's over are out of date.
+function dropQuestToasts(state, id) {
+  state.questToasts = (state.questToasts || []).filter((t) => t.questId !== id);
 }
 
 // --- events ----------------------------------------------------------------

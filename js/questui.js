@@ -391,9 +391,7 @@ function renderQuestTab(ctx, state, x, y, w, h) {
       drawQuestGlyph(ctx, glyph, x + 15, ry + 18, row.status === "available" || ready ? "#f6c945" : "#8a9a8a", 2);
     } else {
       ctx.fillStyle = "#7cd68a";
-      ctx.fillRect(x + 10, ry + 11, 3, 3);
-      ctx.fillRect(x + 13, ry + 14, 3, 3);
-      ctx.fillRect(x + 16, ry + 8, 3, 6);
+      for (const [dx, dy] of [[8, 9], [10, 11], [12, 13], [14, 11], [16, 9], [18, 7]]) ctx.fillRect(x + dx, ry + dy, 3, 3);
     }
     const isTracked = row.status === "active" && row.quest === tracked.quest;
     ctx.fillStyle = selected ? "#f6d97a" : row.status === "done" ? "#9aa89a" : QUEST_KINDS[row.quest.type].color;
@@ -473,7 +471,7 @@ function renderQuestDetails(ctx, state, row, x, y, w, h) {
       ctx.fillText(status === "available" ? `x${need}` : `${n}/${need}`, px + pw, ty);
       ctx.textAlign = "left";
     }
-    ty += 19;
+    ty += 18;
   });
   ty += 4;
 
@@ -485,7 +483,7 @@ function renderQuestDetails(ctx, state, row, x, y, w, h) {
   if (where) {
     ctx.fillStyle = status === "active" && isQuestReady(state, quest, rec) ? "#f6c945" : "#9aa89a";
     ctx.fillText(where, px, ty);
-    ty += 24;
+    ty += 22;
   }
 
   renderQuestRewards(ctx, quest, px, ty, pw, status === "done");

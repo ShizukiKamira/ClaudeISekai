@@ -245,7 +245,7 @@ const QUESTS = [
     giver: "fox_spirit",
     level: 10,
     after: ["main_shrine"],
-    summary: "The door opens on the same second you left. You can go back and finish it, or stay and let it finish without you. What you can't do is stand in the doorway. Say what needs saying first.",
+    summary: "The door opens on the same second you left. Go back and finish it, or stay and let it finish without you. Say what needs saying first.",
     recap: "You made the choice Halloran never could. It turns out a door that nobody is holding stays open.",
     objectives: [
       { kind: "talk", npc: "elder", text: "Say it to Maren" },
