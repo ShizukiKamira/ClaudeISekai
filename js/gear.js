@@ -14,7 +14,7 @@ const RARITIES = {
   uncommon: { label: "Uncommon", color: "#5fcf6a", rank: 1, power: 1.15, affixes: 1, price: 1.8, dust: 1 },
   rare: { label: "Rare", color: "#5aa9f7", rank: 2, power: 1.3, affixes: 2, price: 3.5, dust: 3 },
   epic: { label: "Epic", color: "#bb86f7", rank: 3, power: 1.5, affixes: 3, price: 7, dust: 6 },
-  legendary: { label: "Legendary", color: "#ff9a3c", rank: 4, power: 1.7, affixes: 4, price: 14, dust: 12 },
+  legendary: { label: "Legendary", color: "#ff9a3c", rank: 4, power: 1.6, affixes: 4, price: 14, dust: 12 },
 };
 
 function rarityOf(itemId) {
@@ -60,6 +60,9 @@ const STAT_INFO = {
   moveSpeed: { label: "Move Speed", score: 35 },
   attackSpeed: { label: "Attack Speed", score: 45 },
   cooldownReduction: { label: "Cooldown", score: 45 },
+  damage: { label: "All Damage", score: 60 },
+  damageReduction: { label: "Damage Reduction", score: 60 },
+  parry: { label: "Parry Chance", score: 60 },
   goldFind: { label: "Gold Find", score: 8 },
   expGain: { label: "EXP Gain", score: 12 },
 };
@@ -83,23 +86,23 @@ const WEAPON_NAMES = {
 };
 
 const GEAR_KINDS = {
-  sword: { slot: "weapon", atk: [1.9, 2.1], names: WEAPON_NAMES.sword },
-  dagger: { slot: "weapon", atk: [1.6, 1.8], implicit: { attackSpeed: [0.1, 0], critChance: [0.03, 0.001] }, names: WEAPON_NAMES.dagger },
-  staff: { slot: "weapon", atk: [1.6, 1.8], implicit: { magic: [0.05, 0.01] }, names: WEAPON_NAMES.staff },
-  bow: { slot: "weapon", atk: [1.7, 1.95], implicit: { critDamage: [0.07, 0.008] }, names: WEAPON_NAMES.bow },
+  sword: { slot: "weapon", atk: [2.4, 0.75], names: WEAPON_NAMES.sword },
+  dagger: { slot: "weapon", atk: [2, 0.65], implicit: { attackSpeed: [0.05, 0], critChance: [0.02, 0] }, names: WEAPON_NAMES.dagger },
+  staff: { slot: "weapon", atk: [2, 0.65], implicit: { magic: [0.03, 0.002] }, names: WEAPON_NAMES.staff },
+  bow: { slot: "weapon", atk: [2.2, 0.7], implicit: { critDamage: [0.05, 0.004] }, names: WEAPON_NAMES.bow },
 
-  cloth_helmet: { slot: "helmet", style: "cloth", def: [0.3, 0.16], implicit: { maxMp: [2, 0.8] }, names: ["Hood", "Circlet", "Mage's Hood"] },
-  leather_helmet: { slot: "helmet", style: "leather", def: [0.5, 0.2], implicit: { critChance: [0.01, 0.001] }, names: ["Cap", "Hunter's Hood", "Mask"] },
-  plate_helmet: { slot: "helmet", style: "plate", def: [0.6, 0.27], names: ["Helm", "Sallet", "Greathelm"] },
-  cloth_armor: { slot: "armor", style: "cloth", def: [0.7, 0.3], implicit: { maxMp: [4, 1.8] }, names: ["Robe", "Vestment", "Raiment"] },
-  leather_armor: { slot: "armor", style: "leather", def: [0.9, 0.36], implicit: { maxHp: [2, 0.9], dodge: [0.01, 0.001] }, names: ["Jerkin", "Brigandine", "Stalker's Coat"] },
-  plate_armor: { slot: "armor", style: "plate", def: [1.1, 0.46], implicit: { maxHp: [2, 1.6] }, names: ["Hauberk", "Breastplate", "Warplate"] },
-  cloth_boots: { slot: "boots", style: "cloth", def: [0.3, 0.12], implicit: { moveSpeed: [0.03, 0], maxMp: [2, 0.6] }, names: ["Slippers", "Sandals", "Silk Steps"] },
-  leather_boots: { slot: "boots", style: "leather", def: [0.4, 0.15], implicit: { moveSpeed: [0.05, 0] }, names: ["Boots", "Striders", "Wayfarers"] },
-  plate_boots: { slot: "boots", style: "plate", def: [0.6, 0.2], implicit: { moveSpeed: [0.03, 0] }, names: ["Greaves", "Sabatons", "War Boots"] },
+  cloth_helmet: { slot: "helmet", style: "cloth", def: [0.3, 0.1], implicit: { maxMp: [2, 0.4] }, names: ["Hood", "Circlet", "Mage's Hood"] },
+  leather_helmet: { slot: "helmet", style: "leather", def: [0.5, 0.11], implicit: { critChance: [0.01, 0] }, names: ["Cap", "Hunter's Hood", "Mask"] },
+  plate_helmet: { slot: "helmet", style: "plate", def: [0.6, 0.17], names: ["Helm", "Sallet", "Greathelm"] },
+  cloth_armor: { slot: "armor", style: "cloth", def: [0.7, 0.2], implicit: { maxMp: [4, 0.8] }, names: ["Robe", "Vestment", "Raiment"] },
+  leather_armor: { slot: "armor", style: "leather", def: [0.9, 0.2], implicit: { maxHp: [2, 0.3], dodge: [0.01, 0] }, names: ["Jerkin", "Brigandine", "Stalker's Coat"] },
+  plate_armor: { slot: "armor", style: "plate", def: [1.1, 0.25], implicit: { maxHp: [2, 0.5] }, names: ["Hauberk", "Breastplate", "Warplate"] },
+  cloth_boots: { slot: "boots", style: "cloth", def: [0.3, 0.08], implicit: { moveSpeed: [0.03, 0], maxMp: [2, 0.3] }, names: ["Slippers", "Sandals", "Silk Steps"] },
+  leather_boots: { slot: "boots", style: "leather", def: [0.4, 0.1], implicit: { moveSpeed: [0.04, 0] }, names: ["Boots", "Striders", "Wayfarers"] },
+  plate_boots: { slot: "boots", style: "plate", def: [0.6, 0.12], implicit: { moveSpeed: [0.02, 0] }, names: ["Greaves", "Sabatons", "War Boots"] },
 
-  ring: { slot: "ring", atk: [0.6, 0.4], names: ["Band", "Ring", "Signet"] },
-  accessory: { slot: "accessory", implicit: { maxHp: [2, 1.6] }, names: ["Charm", "Talisman", "Amulet"] },
+  ring: { slot: "ring", atk: [0.6, 0.1], names: ["Band", "Ring", "Signet"] },
+  accessory: { slot: "accessory", implicit: { maxHp: [2, 0.5] }, names: ["Charm", "Talisman", "Amulet"] },
 };
 
 const SLOT_CATEGORY = { weapon: "weapons", helmet: "armor", armor: "armor", boots: "armor", ring: "accessories", accessory: "accessories" };
@@ -110,42 +113,46 @@ const CLASS_GEAR = {
   mage: {
     weapon: { staff: 82, dagger: 10, sword: 4, bow: 4 },
     style: { cloth: 78, leather: 17, plate: 5 },
-    affixes: { magic: 5, maxMp: 3, mpRegen: 2, cooldownReduction: 3, critChance: 2 },
+    affixes: { magic: 5, maxMp: 3, mpRegen: 2, cooldownReduction: 3, critChance: 2, parry: 0 },
   },
   swordsman: {
     weapon: { sword: 72, dagger: 20, staff: 3, bow: 5 },
     style: { plate: 78, leather: 17, cloth: 5 },
-    affixes: { atk: 3, def: 3, maxHp: 3, lifesteal: 2, critChance: 2, attackSpeed: 2, magic: 0.1, mpRegen: 0.3 },
+    affixes: { atk: 3, def: 3, maxHp: 3, lifesteal: 2, critChance: 2, attackSpeed: 2, parry: 2, magic: 0.1, mpRegen: 0.3 },
   },
   ranger: {
     weapon: { bow: 80, dagger: 14, sword: 4, staff: 2 },
     style: { leather: 78, cloth: 11, plate: 11 },
-    affixes: { critChance: 4, critDamage: 3, attackSpeed: 3, dodge: 2, moveSpeed: 2, atk: 2, magic: 0.1, mpRegen: 0.3 },
+    affixes: { critChance: 4, critDamage: 3, attackSpeed: 3, dodge: 2, moveSpeed: 2, atk: 2, magic: 0.1, mpRegen: 0.3, parry: 0 },
   },
 };
 const ANY_CLASS_GEAR = {
   weapon: { sword: 1, dagger: 1, staff: 1, bow: 1 },
   style: { cloth: 1, leather: 1, plate: 1 },
-  affixes: {},
+  affixes: { parry: 0 },
 };
 
 const GEAR_AFFIXES = {
-  atk: { prefix: "Brutal", suffix: "of Might", value: [1, 0.55], slots: ["weapon", "ring", "accessory", "helmet"] },
-  def: { prefix: "Sturdy", suffix: "of the Tortoise", value: [1, 0.35], slots: ["helmet", "armor", "boots", "accessory"] },
-  maxHp: { prefix: "Vital", suffix: "of the Bear", value: [4, 2.4], slots: ["helmet", "armor", "boots", "ring", "accessory"] },
-  maxMp: { prefix: "Runed", suffix: "of the Deep Well", value: [3, 1.6], slots: ["weapon", "helmet", "armor", "ring", "accessory"] },
-  hpRegen: { prefix: "Mending", suffix: "of Renewal", value: [1, 0.12], slots: ["armor", "ring", "accessory"] },
-  mpRegen: { prefix: "Flowing", suffix: "of the Spring", value: [1, 0.08], slots: ["helmet", "ring", "accessory"] },
-  magic: { prefix: "Arcane", suffix: "of Sorcery", value: [0.04, 0.009], slots: ["weapon", "helmet", "armor", "ring", "accessory"] },
-  critChance: { prefix: "Keen", suffix: "of the Hawk", value: [0.02, 0.0025], slots: ["weapon", "helmet", "ring", "accessory"] },
-  critDamage: { prefix: "Savage", suffix: "of Ruin", value: [0.08, 0.012], slots: ["weapon", "ring", "accessory"] },
-  dodge: { prefix: "Elusive", suffix: "of the Fox", value: [0.015, 0.002], slots: ["armor", "boots", "accessory"] },
-  lifesteal: { prefix: "Thirsting", suffix: "of the Leech", value: [0.015, 0.0015], slots: ["weapon", "ring"] },
-  moveSpeed: { prefix: "Fleet", suffix: "of the Hare", value: [0.03, 0.0025], slots: ["boots"] },
-  attackSpeed: { prefix: "Swift", suffix: "of Haste", value: [0.04, 0.004], slots: ["weapon", "ring", "boots"] },
-  cooldownReduction: { prefix: "Focused", suffix: "of Clarity", value: [0.03, 0.003], slots: ["weapon", "helmet", "accessory"] },
+  atk: { prefix: "Brutal", suffix: "of Might", value: [0.6, 0.12], slots: ["weapon", "ring", "accessory", "helmet"] },
+  def: { prefix: "Sturdy", suffix: "of the Tortoise", value: [0.6, 0.09], slots: ["helmet", "armor", "boots", "accessory"] },
+  maxHp: { prefix: "Vital", suffix: "of the Bear", value: [3, 0.45], slots: ["helmet", "armor", "boots", "ring", "accessory"] },
+  maxMp: { prefix: "Runed", suffix: "of the Deep Well", value: [3, 0.8], slots: ["weapon", "helmet", "armor", "ring", "accessory"] },
+  hpRegen: { prefix: "Mending", suffix: "of Renewal", value: [1, 0.05], slots: ["armor", "ring", "accessory"] },
+  mpRegen: { prefix: "Flowing", suffix: "of the Spring", value: [1, 0.05], slots: ["helmet", "ring", "accessory"] },
+  magic: { prefix: "Arcane", suffix: "of Sorcery", value: [0.012, 0.0011], slots: ["weapon", "helmet", "armor", "ring", "accessory"] },
+  critChance: { prefix: "Keen", suffix: "of the Hawk", value: [0.012, 0.0008], slots: ["weapon", "helmet", "ring", "accessory"] },
+  critDamage: { prefix: "Savage", suffix: "of Ruin", value: [0.04, 0.003], slots: ["weapon", "ring", "accessory"] },
+  dodge: { prefix: "Elusive", suffix: "of the Fox", value: [0.01, 0.0006], slots: ["armor", "boots", "accessory"] },
+  lifesteal: { prefix: "Thirsting", suffix: "of the Leech", value: [0.01, 0.0006], slots: ["weapon", "ring"] },
+  moveSpeed: { prefix: "Fleet", suffix: "of the Hare", value: [0.02, 0.001], slots: ["boots"] },
+  attackSpeed: { prefix: "Swift", suffix: "of Haste", value: [0.015, 0.001], slots: ["weapon", "ring", "boots"] },
+  cooldownReduction: { prefix: "Focused", suffix: "of Clarity", value: [0.02, 0.001], slots: ["weapon", "helmet", "accessory"] },
   goldFind: { prefix: "Gilded", suffix: "of Greed", value: [0.08, 0.008], slots: ["ring", "accessory", "boots"] },
   expGain: { prefix: "Learned", suffix: "of the Scholar", value: [0.04, 0.004], slots: ["helmet", "accessory"] },
+  // Read by combat.js and classskills.js; only a swordsman can parry.
+  damage: { prefix: "Fierce", suffix: "of Wrath", value: [0.012, 0.0008], slots: ["weapon", "ring"] },
+  damageReduction: { prefix: "Warded", suffix: "of the Bulwark", value: [0.01, 0.0006], slots: ["helmet", "armor"] },
+  parry: { prefix: "Vigilant", suffix: "of Parrying", value: [0.012, 0.0008], slots: ["weapon", "accessory"] },
 };
 
 const EPIC_FIRST = ["Dusk", "Bramble", "Hollow", "Moon", "Ash", "Gloom", "Star", "Storm", "Thorn", "Raven"];
@@ -186,7 +193,7 @@ const LEGENDARIES = {
   packfang: {
     kind: "dagger", name: "Packfang", tint: "#9aa8b8", affixes: ["atk", "critChance", "lifesteal", "critDamage"],
     desc: "One wolf is a warning. The blade remembers the rest.",
-    effect: "Kills quicken you: +25% attack speed for 6 seconds.",
+    effect: "Kills quicken you: +20% attack speed for 6 seconds.",
     on: {
       monsterKilled: (state) => applyStatus(state, state.player, "quickened", { ms: 6000, power: 1 }),
     },
@@ -371,7 +378,7 @@ function forgetGear(id) {
 
 const UPGRADE_MAX = 5;
 
-const UPGRADE_HP = 2; // per +n on anything but a weapon
+const UPGRADE_HP = 1; // per +n on anything but a weapon
 
 function upgradedStat(key, value, plus, rate) {
   const scaled = value * (1 + rate * plus);

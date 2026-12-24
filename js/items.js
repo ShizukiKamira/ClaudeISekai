@@ -80,7 +80,7 @@ const ITEMS = {
     weaponKind: "staff",
     slot: "weapon",
     ilvl: 2,
-    stats: { magic: 0.05 },
+    stats: { magic: 0.03 },
   },
   short_bow: {
     name: "Short Bow",
@@ -119,12 +119,12 @@ const ITEMS = {
     desc: "A quick blade carved around a Shade Wolf's fang.",
     type: "weapon",
     category: "weapons",
-    atkBonus: 7,
+    atkBonus: 5,
     value: 55,
     weaponKind: "dagger",
     slot: "weapon",
     ilvl: 3,
-    stats: { critChance: 0.04 },
+    stats: { critChance: 0.03 },
     rarity: "uncommon",
   },
   slime_gel: {
@@ -391,7 +391,7 @@ const ITEMS = {
   },
   iron_helm: {
     name: "Iron Helm", desc: "Heavy, plain and hard to argue with.",
-    type: "armor", category: "armor", slot: "helmet", style: "plate", ilvl: 4, defBonus: 3, stats: { maxHp: 6 }, value: 84,
+    type: "armor", category: "armor", slot: "helmet", style: "plate", ilvl: 4, defBonus: 3, stats: { maxHp: 4 }, value: 84,
   },
   leather_vest: {
     name: "Hide Vest", desc: "Layered hide that turns a glancing claw.",
@@ -399,11 +399,11 @@ const ITEMS = {
   },
   iron_mail: {
     name: "Iron Mail", desc: "Linked rings over a hide backing.",
-    type: "armor", category: "armor", slot: "armor", style: "plate", ilvl: 5, defBonus: 4, stats: { maxHp: 14 }, rarity: "uncommon", value: 150,
+    type: "armor", category: "armor", slot: "armor", style: "plate", ilvl: 5, defBonus: 4, stats: { maxHp: 9 }, rarity: "uncommon", value: 150,
   },
   silk_robe: {
     name: "Moonsilk Robe", desc: "Webweaver silk dyed in moonleaf. Spells slide along the weave.",
-    type: "armor", category: "armor", slot: "armor", style: "cloth", tint: "#9fb8e0", ilvl: 4, defBonus: 2, stats: { maxMp: 14, magic: 0.06 }, rarity: "uncommon", value: 130,
+    type: "armor", category: "armor", slot: "armor", style: "cloth", tint: "#9fb8e0", ilvl: 4, defBonus: 2, stats: { maxMp: 14, magic: 0.03 }, rarity: "uncommon", value: 130,
   },
   leather_boots: {
     name: "Hide Boots", desc: "Soft-soled and quiet.",
@@ -419,30 +419,30 @@ const ITEMS = {
   },
   moonleaf_ring: {
     name: "Moonleaf Ring", desc: "A leaf pressed in glass, still glowing.",
-    type: "ring", category: "accessories", slot: "ring", tint: "#c97a4a", gem: "#cfe8e0", ilvl: 4, stats: { maxMp: 10, magic: 0.05, mpRegen: 1 }, rarity: "uncommon", value: 90,
+    type: "ring", category: "accessories", slot: "ring", tint: "#c97a4a", gem: "#cfe8e0", ilvl: 4, stats: { maxMp: 10, magic: 0.02, mpRegen: 1 }, rarity: "uncommon", value: 90,
   },
   fang_necklace: {
     name: "Fang Necklace", desc: "Proof that you were the better hunter.",
-    type: "accessory", category: "accessories", slot: "accessory", gem: "#e8e2d0", ilvl: 3, atkBonus: 2, stats: { critChance: 0.03 }, rarity: "uncommon", value: 62,
+    type: "accessory", category: "accessories", slot: "accessory", gem: "#e8e2d0", ilvl: 3, atkBonus: 1, stats: { critChance: 0.02 }, rarity: "uncommon", value: 62,
   },
   bone_charm: {
     name: "Bone Charm", desc: "Carved from something that refused to stay buried.",
-    type: "accessory", category: "accessories", slot: "accessory", gem: "#d8d2c0", ilvl: 6, defBonus: 2, stats: { maxHp: 18 }, rarity: "uncommon", value: 84,
+    type: "accessory", category: "accessories", slot: "accessory", gem: "#d8d2c0", ilvl: 6, defBonus: 2, stats: { maxHp: 11 }, rarity: "uncommon", value: 84,
   },
   waking_locket: {
     name: "Waking Locket", desc: "The old locket, mended. When you hold it you can almost remember a voice.",
     type: "accessory", category: "accessories", slot: "accessory", gem: "#c94f4f", ilvl: 6, defBonus: 2,
-    stats: { maxHp: 20, maxMp: 10, expGain: 0.08 }, rarity: "rare", value: 90,
+    stats: { maxHp: 12, maxMp: 10, expGain: 0.08 }, rarity: "rare", value: 90,
   },
   heartwood_staff: {
     name: "Heartwood Staff", desc: "It takes root if you stand still too long.",
     type: "weapon", category: "weapons", slot: "weapon", weaponKind: "staff", tint: "#6f8a3c", gem: "#a8e07a", ilvl: 6,
-    atkBonus: 14, stats: { magic: 0.12, hpRegen: 1 }, rarity: "rare", value: 130,
+    atkBonus: 10, stats: { magic: 0.06, hpRegen: 1 }, rarity: "rare", value: 130,
   },
   heartwood_bow: {
     name: "Heartwood Bow", desc: "The string is a root, and the root is still growing.",
     type: "weapon", category: "weapons", slot: "weapon", weaponKind: "bow", tint: "#6f8a3c", ilvl: 6,
-    atkBonus: 16, stats: { critDamage: 0.14, hpRegen: 1 }, rarity: "rare", value: 130,
+    atkBonus: 11, stats: { critDamage: 0.1, hpRegen: 1 }, rarity: "rare", value: 130,
   },
   // --- smithing and monster materials ---
   arcane_dust: {

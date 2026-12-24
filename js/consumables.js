@@ -6,14 +6,14 @@
 // Buffs are ordinary statuses on the player whose `power` is the player's
 // level when they were applied. food: only one of these is active at a time.
 const ITEM_BUFFS = {
-  hearty: { label: "Hearty", color: "#e8935a", food: true, stats: (lv) => ({ maxHp: 10 + 4 * lv }) },
-  vigorous: { label: "Vigorous", color: "#d9605a", food: true, stats: (lv) => ({ atk: Math.round(1 + 0.7 * lv) }) },
+  hearty: { label: "Hearty", color: "#e8935a", food: true, stats: (lv) => ({ maxHp: Math.round(8 + 2.5 * lv) }) },
+  vigorous: { label: "Vigorous", color: "#d9605a", food: true, stats: (lv) => ({ atk: Math.round(1 + 0.5 * lv) }) },
   nimble: { label: "Nimble", color: "#7fd0c0", food: true, stats: () => ({ moveSpeed: 0.08, dodge: 0.03 }) },
-  stalwart: { label: "Stalwart", color: "#a8b8c8", food: true, stats: (lv) => ({ def: Math.round(2 + 0.6 * lv), hpRegen: 1 }) },
-  lucid: { label: "Lucid", color: "#8e9cf0", food: true, stats: (lv) => ({ maxMp: 6 + 2 * lv, mpRegen: 1, magic: 0.06 }) },
-  feasted: { label: "Well Fed", color: "#f6d97a", food: true, stats: (lv) => ({ maxHp: 14 + 5 * lv, atk: Math.round(1 + 0.7 * lv), expGain: 0.1 }) },
-  honed: { label: "Honed", color: "#cfd8e0", stats: (lv) => ({ atk: Math.round(1 + 0.5 * lv), critChance: 0.03 }) },
-  quickened: { label: "Quickened", color: "#ffb45a", stats: () => ({ attackSpeed: 0.25 }) },
+  stalwart: { label: "Stalwart", color: "#a8b8c8", food: true, stats: (lv) => ({ def: Math.round(2 + 0.4 * lv), hpRegen: 1 }) },
+  lucid: { label: "Lucid", color: "#8e9cf0", food: true, stats: (lv) => ({ maxMp: 6 + 2 * lv, mpRegen: 1, magic: 0.04 }) },
+  feasted: { label: "Well Fed", color: "#f6d97a", food: true, stats: (lv) => ({ maxHp: Math.round(10 + 3 * lv), atk: Math.round(1 + 0.5 * lv), expGain: 0.1 }) },
+  honed: { label: "Honed", color: "#cfd8e0", stats: (lv) => ({ atk: Math.round(1 + 0.3 * lv), critChance: 0.02 }) },
+  quickened: { label: "Quickened", color: "#ffb45a", stats: () => ({ attackSpeed: 0.2 }) },
 };
 
 for (const [id, buff] of Object.entries(ITEM_BUFFS)) {
