@@ -1,14 +1,14 @@
 // ---------------------------------------------------------------------------
 // Chest storage: a placed chest holds its own item list. The Chest screen
-// shows the player's inventory and the chest's contents side by side -
-// click to select, double-click (or drag between the two grids) to move a
-// full stack, right-click to open a half/all/custom-amount prompt.
+// shows the player's inventory and the chest's contents side by side - click
+// a stack to select it and again to move it across, drag it over to the other
+// side, or right-click for a half/all/custom-amount prompt.
 // ---------------------------------------------------------------------------
 
-const CHEST_GRID_COLS = 4;
-const CHEST_SLOT_SIZE = 56;
-const CHEST_SLOT_GAP = 8;
-const CHEST_DOUBLE_CLICK_MS = 400;
+const CHEST_SIDES = {
+  inv: { key: "chestInvSlots", x: 90, y: 116, cols: 5, rows: 6, size: 52, gap: 6 },
+  box: { key: "chestBoxSlots", x: 415, y: 116, cols: 5, rows: 6, size: 52, gap: 6 },
+};
 
 function getChestObject(state) {
   if (!state.chestTarget) return null;
@@ -49,16 +49,31 @@ function closeChest(state) {
   state.mode = "OVERWORLD";
   state.chestTarget = null;
   state.chestSelected = null;
-  state.chestLastClick = null;
   state.chestPrompt = null;
 }
 
+function otherSide(side) {
+  return side === "inv" ? "box" : "inv";
+}
+
 function findSlotAt(state, x, y) {
-  const invHit = (state.uiHitboxes.chestInvSlots || []).find((b) => pointInRect(x, y, b));
-  if (invHit) return { side: "inv", idx: invHit.idx, item: invHit.item, qty: invHit.qty };
-  const boxHit = (state.uiHitboxes.chestBoxSlots || []).find((b) => pointInRect(x, y, b));
-  if (boxHit) return { side: "box", idx: boxHit.idx, item: boxHit.item, qty: boxHit.qty };
+  for (const side of ["inv", "box"]) {
+    const hit = gridSlotAt(state, CHEST_SIDES[side], { x, y });
+    if (hit) return { side, idx: hit.idx, item: hit.item, qty: hit.qty };
+  }
   return null;
+}
+
+// Which half of the panel a point is over - the whole half takes a drop, so
+// an empty chest has somewhere to drop things.
+function chestSideAt(x, y) {
+  if (!pointInRect(x, y, ITEM_PANEL)) return null;
+  return x < canvas.width / 2 ? "inv" : "box";
+}
+
+function moveChestStack(state, side, itemId, qty = Infinity) {
+  const from = chestSideArray(state, side), to = chestSideArray(state, otherSide(side));
+  if (from && to && transferStack(from, to, itemId, qty) > 0) playSound("menu_select");
 }
 
 function openAmountPrompt(state, slot) {
@@ -122,101 +137,64 @@ function updateChest(state) {
     closeChest(state);
     return;
   }
-
   if (state.chestPrompt) {
     updateChestPrompt(state);
     return;
   }
-
   if (Input.cancelPressed() || Input.menuPressed()) {
     closeChest(state);
     return;
   }
 
-  if (Input.wheelDelta) {
-    const scrollingInv = Input.mousePos.x < canvas.width / 2;
-    const key = scrollingInv ? "chestInvScroll" : "chestBoxScroll";
-    state[key] = Math.max(0, (state[key] || 0) + (Input.wheelDelta > 0 ? 1 : -1));
-    Input.wheelDelta = 0;
-  }
-
   if (Input.rightClickPos) {
     const slot = findSlotAt(state, Input.rightClickPos.x, Input.rightClickPos.y);
-    if (slot) openAmountPrompt(state, slot);
+    if (slot && slot.qty > 1) openAmountPrompt(state, slot);
+    else if (slot) moveChestStack(state, slot.side, slot.item);
     Input.rightClickPos = null;
+    return;
   }
 
-  if (Input.mouseUpPos && Input.mouseDownPos) {
-    const downSlot = findSlotAt(state, Input.mouseDownPos.x, Input.mouseDownPos.y);
-    const upSlot = findSlotAt(state, Input.mouseUpPos.x, Input.mouseUpPos.y);
-    if (downSlot && upSlot && downSlot.side !== upSlot.side) {
-      // Dropped a slot from one grid onto the other - drag the whole stack across.
-      const fromArr = chestSideArray(state, downSlot.side);
-      const toArr = chestSideArray(state, upSlot.side);
-      if (fromArr && toArr) transferStack(fromArr, toArr, downSlot.item, downSlot.qty);
-      state.chestSelected = null;
-      state.chestLastClick = null;
-    } else if (downSlot && upSlot && downSlot.side === upSlot.side && downSlot.idx === upSlot.idx) {
-      // A plain click (mousedown/up on the same slot) - select it, or on a
-      // second click within the window, move the whole stack across.
-      const now = performance.now();
-      const last = state.chestLastClick;
-      if (last && last.side === downSlot.side && last.idx === downSlot.idx && now - last.at < CHEST_DOUBLE_CLICK_MS) {
-        const fromArr = chestSideArray(state, downSlot.side);
-        const toArr = chestSideArray(state, downSlot.side === "inv" ? "box" : "inv");
-        if (fromArr && toArr) transferStack(fromArr, toArr, downSlot.item, downSlot.qty);
-        state.chestSelected = null;
-        state.chestLastClick = null;
-      } else {
-        state.chestSelected = { side: downSlot.side, idx: downSlot.idx };
-        state.chestLastClick = { side: downSlot.side, idx: downSlot.idx, at: now };
-      }
-    }
+  const down = Input.mouseDownPos, up = Input.mouseUpPos;
+  if (down && up) {
+    const slot = findSlotAt(state, down.x, down.y);
+    if (slot && chestSideAt(up.x, up.y) === otherSide(slot.side)) moveChestStack(state, slot.side, slot.item);
+    // The browser also reports the end of a drag as a click where it landed.
+    if (Math.hypot(up.x - down.x, up.y - down.y) > DRAG_CLICK_THRESHOLD) Input.clickPos = null;
     Input.mouseDownPos = null;
   }
+
+  const button = clickedItemButton(state);
+  if (button === "storeMaterials") {
+    for (const e of [...state.player.inventory]) {
+      if (ITEMS[e.item] && ITEMS[e.item].category === "ingredients") moveChestStack(state, "inv", e.item);
+    }
+  } else if (button === "takeAll") {
+    for (const e of [...chestObj.contents]) moveChestStack(state, "box", e.item);
+  }
+
+  if (!state.chestSelected) state.chestSelected = { side: "inv", idx: 0 };
+  const sel = state.chestSelected;
+  const clicked = Input.clickPos && findSlotAt(state, Input.clickPos.x, Input.clickPos.y);
+  if (clicked && clicked.side !== sel.side) Object.assign(sel, { side: clicked.side, idx: clicked.idx });
+  if (Input.wasPressed("KeyQ")) Object.assign(sel, { side: otherSide(sel.side), idx: 0 });
+
+  const hover = chestSideAt(Input.mousePos.x, Input.mousePos.y) || sel.side;
+  scrollGridByWheel(state, CHEST_SIDES[hover], chestSideArray(state, hover).length);
+  const entries = chestSideArray(state, sel.side);
+  const { cursor, act } = updateItemGrid(state, CHEST_SIDES[sel.side], entries, sel.idx, { wheel: false });
+  sel.idx = cursor;
+  if (act >= 0) moveChestStack(state, sel.side, entries[act].item);
 }
 
-function renderChestGrid(ctx, state, x, y, w, h, side, title) {
-  const entries = side === "inv" ? state.player.inventory : getChestObject(state).contents;
-  const cols = CHEST_GRID_COLS;
-  const rows = Math.max(1, Math.floor((h - 20 + CHEST_SLOT_GAP) / (CHEST_SLOT_SIZE + CHEST_SLOT_GAP)));
-  const totalRows = Math.max(1, Math.ceil(entries.length / cols));
-  const scrollKey = side === "inv" ? "chestInvScroll" : "chestBoxScroll";
-  const scroll = Math.max(0, Math.min(state[scrollKey] || 0, Math.max(0, totalRows - rows)));
-  state[scrollKey] = scroll;
-
-  ctx.fillStyle = "#e8c97a";
-  ctx.font = "bold 14px 'Segoe UI', sans-serif";
-  ctx.fillText(title, x, y);
-
-  const gridY = y + 16;
-  const hitboxKey = side === "inv" ? "chestInvSlots" : "chestBoxSlots";
-  state.uiHitboxes[hitboxKey] = [];
-  entries.forEach((entry, i) => {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-    if (row < scroll || row >= scroll + rows) return;
-    const sx = x + col * (CHEST_SLOT_SIZE + CHEST_SLOT_GAP);
-    const sy = gridY + (row - scroll) * (CHEST_SLOT_SIZE + CHEST_SLOT_GAP);
-    const selected = state.chestSelected && state.chestSelected.side === side && state.chestSelected.idx === i;
-    drawItemSlot(ctx, sx, sy, CHEST_SLOT_SIZE, entry, selected);
-    state.uiHitboxes[hitboxKey].push({ idx: i, x: sx, y: sy, w: CHEST_SLOT_SIZE, h: CHEST_SLOT_SIZE, item: entry.item, qty: entry.qty });
+function renderChestGrid(ctx, state, side, title) {
+  const layout = CHEST_SIDES[side];
+  const entries = chestSideArray(state, side);
+  const sel = state.chestSelected;
+  ctx.fillStyle = sel && sel.side === side ? "#e8c97a" : "#9aa89a";
+  drawItemLabel(ctx, `${title} (${entries.length})`, layout.x, layout.y - 10, gridSize(layout).w, 14, true);
+  renderItemGrid(ctx, state, layout, entries, sel && sel.side === side ? sel.idx : -1, {
+    emptyText: side === "inv" ? "Your bag is empty" : "Empty - drop things here",
   });
-
-  if (entries.length === 0) {
-    ctx.fillStyle = "#9aa89a";
-    ctx.font = "12px 'Segoe UI', sans-serif";
-    ctx.fillText(side === "inv" ? "(inventory empty)" : "(chest empty)", x, gridY + 20);
-  }
-
-  ctx.fillStyle = "#e8c97a";
-  ctx.font = "bold 11px 'Segoe UI', sans-serif";
-  ctx.textAlign = "center";
-  if (scroll > 0) ctx.fillText("▲", x + (cols * (CHEST_SLOT_SIZE + CHEST_SLOT_GAP)) / 2, gridY - 6);
-  if (scroll + rows < totalRows) {
-    ctx.fillText("▼", x + (cols * (CHEST_SLOT_SIZE + CHEST_SLOT_GAP)) / 2, gridY + rows * (CHEST_SLOT_SIZE + CHEST_SLOT_GAP) + 10);
-  }
-  ctx.textAlign = "left";
 }
 
 function renderChestPrompt(ctx, state, canvasW, canvasH) {
@@ -232,9 +210,8 @@ function renderChestPrompt(ctx, state, canvasW, canvasH) {
 
   const verb = p.side === "inv" ? "Store" : "Take";
   ctx.fillStyle = "#e8c97a";
-  ctx.font = "bold 14px 'Segoe UI', sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(`${verb} ${ITEMS[p.itemId].name} (max ${p.maxQty})`, x + w / 2, y + 26);
+  drawItemLabel(ctx, `${verb} ${ITEMS[p.itemId].name} (max ${p.maxQty})`, x + w / 2, y + 26, w - 30, 14, true);
   ctx.textAlign = "left";
 
   state.uiHitboxes.chestPromptButtons = [];
@@ -257,8 +234,7 @@ function renderChestPrompt(ctx, state, canvasW, canvasH) {
 
   const fieldY = btnY + btnH + 14;
   ctx.fillStyle = "#cfd8cf";
-  ctx.font = "12px 'Segoe UI', sans-serif";
-  ctx.fillText("Custom amount (type, Enter to confirm):", x + 12, fieldY);
+  drawItemLabel(ctx, "Custom amount (type, Enter to confirm):", x + 12, fieldY, w - 24, 12);
   ctx.fillStyle = "rgba(20,28,20,0.8)";
   ctx.fillRect(x + 12, fieldY + 6, w - 24, 24);
   ctx.strokeStyle = "#e8c97a";
@@ -282,42 +258,40 @@ function renderChestPrompt(ctx, state, canvasW, canvasH) {
 }
 
 function renderChest(ctx, state, canvasW, canvasH) {
+  beginItemScreen(state);
+  drawItemPanel(ctx, state, "Chest");
   const chestObj = getChestObject(state);
-  const panelX = 60, panelY = 40, panelW = canvasW - 120, panelH = canvasH - 80;
-  ctx.fillStyle = "rgba(6,10,8,0.92)";
-  ctx.fillRect(panelX, panelY, panelW, panelH);
-  ctx.strokeStyle = "#e8c97a";
-  ctx.strokeRect(panelX, panelY, panelW, panelH);
-  drawPixelFrameCorners(ctx, panelX, panelY, panelW, panelH, 16, "#e8c97a");
-
-  ctx.fillStyle = "#e8c97a";
-  ctx.font = "bold 20px 'Segoe UI', sans-serif";
-  ctx.fillText("Chest", panelX + 30, panelY + 36);
-
   if (!chestObj) {
     ctx.fillStyle = "#e88a5a";
-    ctx.font = "13px 'Segoe UI', sans-serif";
-    ctx.fillText("This chest is no longer here.", panelX + 30, panelY + 70);
+    drawItemLabel(ctx, "This chest is no longer here.", 90, 110, 600, 13);
     return;
   }
+  renderChestGrid(ctx, state, "inv", "Your bag");
+  renderChestGrid(ctx, state, "box", "In the chest");
 
-  const gridY = panelY + 56;
-  const gridH = panelH - 56 - 40;
-  const colW = (panelW - 60 - 30) / 2;
-  renderChestGrid(ctx, state, panelX + 30, gridY, colW, gridH, "inv", "Your Inventory");
-  renderChestGrid(ctx, state, panelX + 30 + colW + 30, gridY, colW, gridH, "box", "Chest");
+  const { inv, box } = CHEST_SIDES;
+  const btnY = inv.y + gridSize(inv).h + 10;
+  const hasMaterials = state.player.inventory.some((e) => ITEMS[e.item] && ITEMS[e.item].category === "ingredients");
+  itemButton(ctx, state, "storeMaterials", "Store all materials", inv.x, btnY, 160, 24, { disabled: !hasMaterials });
+  itemButton(ctx, state, "takeAll", "Take everything", box.x, btnY, 160, 24, { disabled: !chestObj.contents.length });
+  drawItemHint(ctx, "Click twice, or drag across, to move a stack   Right-click for part of one   Esc leave");
 
-  ctx.fillStyle = "#8a9a8a";
-  ctx.font = "12px 'Segoe UI', sans-serif";
-  ctx.fillText(
-    "Click to select, click again to move the stack, drag between grids, right-click for half/custom amounts.",
-    panelX + 30,
-    panelY + panelH - 16
-  );
-
-  if (state.chestPrompt) {
-    renderChestPrompt(ctx, state, canvasW, canvasH);
+  const from = Input.mouseIsDown && Input.mouseDownPos;
+  const held = from && !state.chestPrompt && findSlotAt(state, from.x, from.y);
+  if (held && Math.hypot(Input.mousePos.x - from.x, Input.mousePos.y - from.y) > DRAG_CLICK_THRESHOLD) {
+    const target = chestSideAt(Input.mousePos.x, Input.mousePos.y);
+    if (target === otherSide(held.side)) {
+      const { x, y } = CHEST_SIDES[target];
+      const size = gridSize(CHEST_SIDES[target]);
+      ctx.strokeStyle = "#f6d97a";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x - 5, y - 5, size.w + 10, size.h + 10);
+    }
+    drawItemSlot(ctx, Input.mousePos.x - 24, Input.mousePos.y - 24, 48, { item: held.item, qty: held.qty }, false, { noTip: true });
+  } else {
+    drawItemTooltip(ctx, state);
   }
+  if (state.chestPrompt) renderChestPrompt(ctx, state, canvasW, canvasH);
 }
 
 registerMode("CHEST", { update: updateChest, render: renderChest });

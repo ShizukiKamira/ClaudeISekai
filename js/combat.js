@@ -19,39 +19,6 @@ function rollVariance() {
   return Math.floor(Math.random() * 5) - 2;
 }
 
-function applyItemEffect(state, itemId) {
-  const p = state.player;
-  const entry = p.inventory.find((i) => i.item === itemId);
-  if (!entry || entry.qty <= 0) return null;
-  const data = ITEMS[itemId];
-  let message = null;
-  if (data.heal) {
-    p.hp = Math.min(p.maxHp, p.hp + data.heal);
-    message = `You use a ${data.name} and recover ${data.heal} HP.`;
-  } else if (data.restoreMp) {
-    p.mp = Math.min(p.maxMp, p.mp + data.restoreMp);
-    message = `You use a ${data.name} and recover ${data.restoreMp} MP.`;
-  } else if (data.restoreHunger && !data.restoreThirst) {
-    p.hunger = Math.min(HUNGER_MAX, p.hunger + data.restoreHunger);
-    message = `You eat the ${data.name} and recover ${data.restoreHunger} Hunger.`;
-  } else if (data.restoreThirst) {
-    p.thirst = Math.min(THIRST_MAX, p.thirst + data.restoreThirst);
-    if (data.restoreHunger) p.hunger = Math.min(HUNGER_MAX, p.hunger + data.restoreHunger);
-    message = data.restoreHunger
-      ? `You eat the ${data.name} and recover ${data.restoreHunger} Hunger and ${data.restoreThirst} Thirst.`
-      : `You drink the ${data.name} and recover ${data.restoreThirst} Thirst.`;
-    if (data.poisonChance && Math.random() < data.poisonChance) {
-      applyPoison(state);
-      message += " It tasted foul - you feel sick!";
-    }
-  }
-  if (!message) return null;
-  removeItem(state, itemId, 1);
-  if (data.leavesFlask) addItem(state, "empty_flask", 1);
-  playSound(data.restoreHunger ? "eat" : "drink");
-  return message;
-}
-
 function applyPoison(state) {
   applyStatus(state, state.player, "poison", { ms: POISON_DURATION_MS, power: POISON_DAMAGE_PER_TICK });
 }

@@ -1,111 +1,121 @@
 // ---------------------------------------------------------------------------
-// Detailed inventory tab: category filters, item-icon grid, player panel
+// Inventory tab: category filters, scrolling item grid, item actions, hotbar
+// assignment - plus the vector icons most items are drawn with.
 // ---------------------------------------------------------------------------
 
-const INVENTORY_GRID_COLS = 5;
+function inventoryLayout(x = 90, y = 96) {
+  return { key: "invSlots", x, y: y + 32, cols: 6, rows: 4, size: 50, gap: 7 };
+}
 
 function currentCategory(state) {
   return ITEM_CATEGORIES[state.menuFilterIndex].id;
 }
 
 function getFilteredInventory(state, categoryId) {
-  return state.player.inventory.filter((entry) => ITEMS[entry.item].category === categoryId);
+  return state.player.inventory.filter((entry) => ITEMS[entry.item] && inCategory(entry.item, categoryId));
 }
 
 function updateInventoryTab(state) {
-  const p = state.player;
-  if (Input.wasPressed("BracketLeft")) {
-    state.menuFilterIndex = (state.menuFilterIndex - 1 + ITEM_CATEGORIES.length) % ITEM_CATEGORIES.length;
+  const layout = inventoryLayout();
+  const tab = pickFilterTab(state, "invCategoryTabs", state.menuFilterIndex, ITEM_CATEGORIES.length);
+  if (tab !== null) {
+    state.menuFilterIndex = tab;
     state.menuCursor = 0;
-  }
-  if (Input.wasPressed("BracketRight")) {
-    state.menuFilterIndex = (state.menuFilterIndex + 1) % ITEM_CATEGORIES.length;
-    state.menuCursor = 0;
-  }
-  if (Input.clickPos) {
-    const catHit = (state.uiHitboxes.invCategoryTabs || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
-    if (catHit) {
-      state.menuFilterIndex = catHit.index;
-      state.menuCursor = 0;
-      Input.clickPos = null;
-    }
+    resetGrid(state, layout);
   }
 
-  const items = getFilteredInventory(state, currentCategory(state));
+  let items = getFilteredInventory(state, currentCategory(state));
 
-  // Hotbar drag-and-drop: drag a consumable from the grid onto a slot to
-  // assign it there, or drag directly from one hotbar slot to another to
-  // move it; a plain click (mousedown+up on the same, already-assigned
-  // slot) removes it. Runs before the empty-category early-return so
-  // removal/hotbar-to-hotbar dragging still works while browsing an empty
-  // category. The same item is never allowed on two hotbar slots at once -
-  // assigning/moving one clears any other slot that already held it.
-  updateHotbarDrag(state, items, "invSlots", "invHotbarSlots");
+  // The browser also reports the end of a drag as a click where it landed.
+  const down = Input.mouseDownPos, up = Input.mouseUpPos;
+  if (down && up && Math.hypot(up.x - down.x, up.y - down.y) > DRAG_CLICK_THRESHOLD) Input.clickPos = null;
+  updateHotbarDrag(state, items, layout.key, "invHotbarSlots");
+  // Released outside the canvas, so no mouse-up ever arrived.
+  if (state.dragging && !Input.mouseIsDown && !Input.mouseUpPos) {
+    state.dragging = null;
+    Input.mouseDownPos = null;
+  }
 
-  // Right-clicking an item offers its available actions (equip/unequip a
-  // weapon or accessory, or assign a potion to the lowest open hotbar slot)
-  // as an explicit menu instead of relying on the double-click-to-use/equip
-  // shortcut.
+  updateEquipSlots(state);
+
   if (Input.rightClickPos) {
-    const slotHit = (state.uiHitboxes.invSlots || []).find((b) => pointInRect(Input.rightClickPos.x, Input.rightClickPos.y, b));
-    if (slotHit && items[slotHit.idx]) {
-      openInventoryItemContextMenu(state, items[slotHit.idx].item, Input.rightClickPos.x, Input.rightClickPos.y);
-      Input.rightClickPos = null;
+    const hit = gridSlotAt(state, layout, Input.rightClickPos);
+    if (hit && items[hit.idx]) {
+      state.menuCursor = hit.idx;
+      openInventoryItemContextMenu(state, items[hit.idx].item, Input.rightClickPos.x, Input.rightClickPos.y);
     }
+    Input.rightClickPos = null;
   }
 
-  if (items.length === 0) return;
-  state.menuCursor = Math.min(state.menuCursor, items.length - 1);
-
-  if (Input.wasPressed("ArrowRight")) {
-    state.menuCursor = Math.min(state.menuCursor + 1, items.length - 1);
-  }
-  if (Input.wasPressed("ArrowLeft")) {
-    state.menuCursor = Math.max(state.menuCursor - 1, 0);
-  }
-  if (Input.wasPressed("ArrowDown")) {
-    state.menuCursor = Math.min(state.menuCursor + INVENTORY_GRID_COLS, items.length - 1);
-  }
-  if (Input.wasPressed("ArrowUp")) {
-    state.menuCursor = Math.max(state.menuCursor - INVENTORY_GRID_COLS, 0);
+  const button = clickedItemButton(state);
+  if (button === "sort" || Input.wasPressed("KeyR")) {
+    sortInventory(state);
+    state.menuCursor = 0;
+    resetGrid(state, layout);
+    playSound("menu_select");
+    items = getFilteredInventory(state, currentCategory(state));
   }
 
-  if (Input.confirmPressed()) {
-    useOrEquipItem(state, items[state.menuCursor].item);
-  }
-  if (Input.clickPos) {
-    const slotHit = (state.uiHitboxes.invSlots || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
-    if (slotHit) {
-      // First click on a slot just selects it (matches keyboard browsing);
-      // a second click on the already-selected slot uses/equips it - so a
-      // stray click doesn't instantly drink a potion you meant to inspect.
-      if (state.menuCursor === slotHit.idx) {
-        useOrEquipItem(state, items[slotHit.idx].item);
-      } else {
-        state.menuCursor = slotHit.idx;
-      }
-      Input.clickPos = null;
-    }
-  }
+  const { cursor, act } = updateItemGrid(state, layout, items, state.menuCursor);
+  state.menuCursor = cursor;
+  const selected = items[cursor];
+  if (!selected) return;
+  if (act >= 0 || button === "use") useOrEquipItem(state, selected.item);
+  else if (button === "lock" || Input.wasPressed("KeyL")) toggleLock(state, selected.item);
+  else if (button === "discard" || Input.wasPressed("Delete")) discardItem(state, selected.item);
+}
+
+const CATEGORY_SORT = ["weapons", "armor", "accessories", "items", "ingredients", "misc"];
+
+function sortInventory(state) {
+  const p = state.player;
+  const keyed = p.inventory.map((entry) => {
+    const data = ITEMS[entry.item] || {};
+    return { entry, worn: isEquipped(p, entry.item) ? 0 : 1, cat: CATEGORY_SORT.indexOf(data.category), rank: rarityOf(entry.item).rank, ilvl: data.ilvl || 0, name: data.name || "" };
+  });
+  keyed.sort((a, b) => a.cat - b.cat || a.worn - b.worn || b.rank - a.rank || b.ilvl - a.ilvl || a.name.localeCompare(b.name));
+  p.inventory = keyed.map((k) => k.entry);
+}
+
+// What pressing Enter on an item, or the first toolbar button, would do.
+function itemActionLabel(player, itemId) {
+  const data = ITEMS[itemId];
+  if (equipSlotOf(itemId)) return isEquipped(player, itemId) ? "Unequip" : "Equip";
+  if (data.type === "consumable") return data.restoreHunger ? "Eat" : data.buff ? "Use" : "Drink";
+  return data.type === "placeable" ? "Place" : null;
 }
 
 function useOrEquipItem(state, itemId) {
   const p = state.player;
   const data = ITEMS[itemId];
+  const slot = equipSlotOf(itemId);
   if (data.type === "consumable") {
     const message = applyItemEffect(state, itemId);
-    if (message) {
-      state.menuFlashMessage = message;
-      state.menuFlashUntil = performance.now() + 1400;
-    }
-  } else if (data.type === "weapon") {
-    p.weapon = p.weapon === itemId ? null : itemId;
-  } else if (data.type === "accessory") {
-    p.accessory = p.accessory === itemId ? null : itemId;
+    if (message) flashMenu(state, message, 1800);
+  } else if (slot && isEquipped(p, itemId)) {
+    unequipSlot(state, slot);
+    flashMenu(state, `Took off ${data.name}.`);
+  } else if (slot) {
+    equipItem(state, itemId);
+    flashMenu(state, `Equipped ${data.name}.`);
   } else if (data.type === "placeable") {
     state.mode = "OVERWORLD";
     state.placingItem = itemId;
   }
+}
+
+// Throws a whole stack away, asking twice unless already confirmed.
+function discardItem(state, itemId, confirmed = false) {
+  const p = state.player;
+  const entry = p.inventory.find((e) => e.item === itemId);
+  if (!entry) return;
+  if (isEquipped(p, itemId)) return flashMenu(state, "Take it off first.");
+  if (isLocked(p, itemId)) return flashMenu(state, "That is locked. Unlock it first.");
+  if (ITEMS[itemId].type === "quest") return flashMenu(state, "You can't bring yourself to throw that away.");
+  if (!confirmed && !confirmTwice(state, `discard:${itemId}`)) return;
+  const label = `${entry.qty > 1 ? `${entry.qty} ` : ""}${ITEMS[itemId].name}`;
+  removeItem(state, itemId, entry.qty);
+  flashMenu(state, `Discarded ${label}.`);
 }
 
 function getLowestEmptyHotbarSlot(state) {
@@ -115,51 +125,117 @@ function getLowestEmptyHotbarSlot(state) {
   return -1;
 }
 
-// Right-click menu for an inventory slot: weapons/accessories get an
-// Equip/Unequip toggle (sharing useOrEquipItem's logic), potions get a
-// one-click "Put in Slot N" for the lowest open hotbar slot. Items with
-// nothing sensible to offer here (tools, materials, placeables) just don't
-// open a menu.
 function openInventoryItemContextMenu(state, itemId, x, y) {
   const p = state.player;
-  const data = ITEMS[itemId];
   const options = [];
-
-  if (data.type === "weapon") {
-    options.push({
-      label: p.weapon === itemId ? "Unequip" : "Equip",
-      onSelect: () => useOrEquipItem(state, itemId),
-    });
-  } else if (data.type === "accessory") {
-    options.push({
-      label: p.accessory === itemId ? "Unequip" : "Equip",
-      onSelect: () => useOrEquipItem(state, itemId),
-    });
-  } else if (data.type === "consumable") {
+  const action = itemActionLabel(p, itemId);
+  if (action) options.push({ label: action, onSelect: () => useOrEquipItem(state, itemId) });
+  if (ITEMS[itemId].type === "consumable") {
     const slotIdx = getLowestEmptyHotbarSlot(state);
-    if (slotIdx >= 0) {
-      options.push({
-        label: `Put in Slot ${slotIdx + 1}`,
-        onSelect: () => assignHotbarSlot(state, slotIdx, itemId),
-      });
-    } else {
-      options.push({ label: "Hotbar full", disabled: true });
-    }
+    options.push(
+      slotIdx >= 0
+        ? { label: `Put in Slot ${slotIdx + 1}`, onSelect: () => assignHotbarSlot(state, slotIdx, itemId) }
+        : { label: "Hotbar full", disabled: true }
+    );
   }
-
-  if (options.length === 0) return;
+  const locked = isLocked(p, itemId);
+  options.push({ label: locked ? "Unlock" : "Lock (can't be sold)", onSelect: () => toggleLock(state, itemId) });
+  options.push({
+    label: "Discard...",
+    disabled: locked || isEquipped(p, itemId),
+    onSelect: () => openContextMenu(state, x, y, [
+      { label: "Yes, throw it away", onSelect: () => discardItem(state, itemId, true) },
+      { label: "Keep it" },
+    ]),
+  });
   openContextMenu(state, x, y, options);
 }
 
-// --- icon drawing -----------------------------------------------------------
+function renderInventoryTab(ctx, state, x, y, w, h) {
+  const p = state.player;
+  const leftW = Math.round(w * 0.56);
+  const rightX = x + leftW + 18;
+  const rightW = w - leftW - 18;
+  beginItemScreen(state);
+  drawFilterTabs(ctx, state, "invCategoryTabs", ITEM_CATEGORIES.map((c) => c.label), state.menuFilterIndex, x, y, leftW, 24);
+
+  const layout = inventoryLayout(x, y);
+  const items = getFilteredInventory(state, currentCategory(state));
+  renderItemGrid(ctx, state, layout, items, state.menuCursor, {
+    emptyText: "Nothing in this category yet",
+    slotOptions: () => ({ upgradeFor: p }),
+  });
+
+  const selected = items[Math.min(state.menuCursor, items.length - 1)];
+  const id = selected && selected.item;
+  const barY = layout.y + gridSize(layout).h + 9;
+  const btnW = 80, btnGap = 5;
+  const discarding = id && awaitingConfirm(state, `discard:${id}`);
+  [
+    ["use", (id && itemActionLabel(p, id)) || "Use", { disabled: !id || !itemActionLabel(p, id) }],
+    ["lock", id && isLocked(p, id) ? "Unlock (L)" : "Lock (L)", { disabled: !id }],
+    ["sort", "Sort (R)", {}],
+    ["discard", discarding ? "Really?" : "Discard", { disabled: !id, tone: "#e8705a" }],
+  ].forEach(([action, label, opts], i) => itemButton(ctx, state, action, label, x + i * (btnW + btnGap), barY, btnW, 22, opts));
+
+  const needsY = barY + 38, halfW = 163;
+  [["Hunger", p.hunger, HUNGER_MAX, "#c9a03a"], ["Thirst", p.thirst, THIRST_MAX, "#4f8dae"]].forEach(([label, value, max, color], i) => {
+    const bx = x + i * (halfW + 9);
+    ctx.fillStyle = value <= 0 ? "#e88a5a" : "#cfd8cf";
+    drawItemLabel(ctx, `${label} ${Math.ceil(value)}/${max}`, bx, needsY, halfW, 11);
+    drawBar(ctx, bx, needsY + 4, halfW, 6, value / max, color);
+  });
+
+  const hotbarY = needsY + 34;
+  ctx.fillStyle = "#8a9a8a";
+  drawItemLabel(ctx, "Hotbar: drag food and potions here, click one to remove it", x, hotbarY - 7, leftW, 11);
+  renderHotbarRow(ctx, state, x, hotbarY, 32, "invHotbarSlots");
+  for (const box of state.uiHitboxes.invHotbarSlots) {
+    const slotItem = p.hotbar[box.idx];
+    if (slotItem && ITEMS[slotItem]) noteItemTip(slotItem, box);
+  }
+
+  const descY = y + h + 10;
+  if (id) {
+    ctx.fillStyle = rarityOf(id).color;
+    drawItemLabel(ctx, `${ITEMS[id].name}${isEquipped(p, id) ? " (equipped)" : ""}`, x, descY, w, 13, true);
+    ctx.fillStyle = "#cfd8cf";
+    setFont(ctx, 12);
+    drawItemText(ctx, ITEMS[id].effect || ITEMS[id].desc || itemSummary(id), x, descY + 16, w, 15, 2);
+  } else {
+    ctx.fillStyle = "#9aa89a";
+    drawItemLabel(ctx, "Select an item to see its details.", x, descY, w, 13);
+  }
+
+  renderPlayerPanel(ctx, state, rightX, y, rightW, h);
+  renderHotbarDragOverlay(ctx, state, "invHotbarSlots");
+}
+
+// One line of stats, for gear that has no description of its own.
+function itemSummary(itemId) {
+  return Object.entries(itemStats(itemId)).map(([key, value]) => formatStat(key, value)).join(",  ");
+}
+
+registerMenuTab({
+  id: "inventory",
+  label: "Inventory",
+  order: 10,
+  hint: "Click twice to use or equip   Right-click for more   [ ] category",
+  update: updateInventoryTab,
+  render: renderInventoryTab,
+});
+
+// --- item icons ------------------------------------------------------------
 
 function drawFlaskIcon(ctx, cx, cy, s, liquidColor) {
   const bodyR = s * 0.34;
   const neckW = s * 0.22;
-  const neckH = s * 0.22;
+  const neckH = s * 0.2;
+  const corkH = Math.max(3, Math.round(s * 0.11));
+  cy += s * 0.13; // centres the whole bottle rather than just its body
 
   ctx.fillStyle = "#8a6a45";
-  ctx.fillRect(cx - neckW / 2 - 2, cy - bodyR - neckH - 6, neckW + 4, 6);
+  ctx.fillRect(cx - neckW / 2 - 2, cy - bodyR - neckH - corkH, neckW + 4, corkH);
   ctx.fillStyle = "#d8d8d0";
   ctx.fillRect(cx - neckW / 2, cy - bodyR - neckH, neckW, neckH);
 
@@ -898,14 +974,15 @@ function drawBerryIcon(ctx, cx, cy, s) {
 }
 
 // itemId -> fn(ctx, cx, cy, size), for items whose module draws its own icon.
-const ITEM_ICONS = {
-  short_bow: drawBowIcon,
-  hunter_bow: drawBowIcon,
-};
+const ITEM_ICONS = {};
 
 function drawItemIcon(ctx, itemId, cx, cy, s) {
   if (ITEM_ICONS[itemId]) {
     ITEM_ICONS[itemId](ctx, cx, cy, s);
+    return;
+  }
+  if (equipSlotOf(itemId)) {
+    drawGearIcon(ctx, itemId, cx, cy, s);
     return;
   }
   ctx.save();
@@ -918,22 +995,6 @@ function drawItemIcon(ctx, itemId, cx, cy, s) {
       break;
     case "ether":
       drawFlaskIcon(ctx, cx, cy, s, "#4f8dae");
-      break;
-    case "iron_sword":
-    case "bronze_sword":
-      drawSwordIcon(ctx, cx, cy, s);
-      break;
-    case "wolf_dagger":
-      drawDaggerIcon(ctx, cx, cy, s);
-      break;
-    case "wooden_staff":
-      drawStaffIcon(ctx, cx, cy, s, "#7aa9c9");
-      break;
-    case "magic_staff_1":
-      drawStaffIcon(ctx, cx, cy, s, "#8e6fce");
-      break;
-    case "traveler_charm":
-      drawCharmIcon(ctx, cx, cy, s);
       break;
     case "slime_gel":
       drawDropletIcon(ctx, cx, cy, s, "#59c46b");
@@ -1064,224 +1125,3 @@ function drawItemIcon(ctx, itemId, cx, cy, s) {
   }
   ctx.restore();
 }
-
-function drawPortrait(ctx, cx, cy, radius, color) {
-  ctx.save();
-  ctx.fillStyle = "rgba(0,0,0,0.3)";
-  ctx.beginPath();
-  ctx.ellipse(cx, cy + radius + 8, radius * 0.8, radius * 0.22, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#3a2e17";
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-
-  ctx.fillStyle = "#111";
-  ctx.beginPath();
-  ctx.arc(cx, cy + radius * 0.4, radius * 0.13, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-// --- slot + panel drawing ---------------------------------------------------
-
-function drawItemSlot(ctx, x, y, size, entry, selected) {
-  ctx.fillStyle = selected ? "rgba(232,201,122,0.18)" : "rgba(20,28,20,0.75)";
-  ctx.fillRect(x, y, size, size);
-  ctx.strokeStyle = selected ? "#e8c97a" : "rgba(199,167,95,0.35)";
-  ctx.lineWidth = selected ? 2.5 : 1.5;
-  ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
-
-  if (!entry) return;
-  drawItemIcon(ctx, entry.item, x + size / 2, y + size / 2 - 2, size * 0.6);
-
-  if (entry.qty > 1) {
-    const badgeR = 10;
-    const bx = x + size - badgeR - 1;
-    const by = y + size - badgeR - 1;
-    ctx.fillStyle = "rgba(10,14,12,0.9)";
-    ctx.beginPath();
-    ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#e8c97a";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = "#f2f2ec";
-    ctx.font = "bold 11px 'Segoe UI', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(String(entry.qty), bx, by + 4);
-    ctx.textAlign = "left";
-  }
-}
-
-function renderPlayerPanel(ctx, state, x, y, w, h) {
-  const p = state.player;
-
-  const portraitH = 118;
-  ctx.fillStyle = "rgba(20,28,20,0.5)";
-  ctx.fillRect(x, y, w, portraitH);
-  ctx.strokeStyle = "rgba(232,201,122,0.4)";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(x, y, w, portraitH);
-  drawPortrait(ctx, x + w / 2, y + portraitH / 2 - 4, 32, "#f2d9a0");
-
-  const eqY = y + portraitH + 14;
-  const eqSize = 52;
-  const eqGap = (w - eqSize * 2) / 3;
-  const weaponEntry = p.weapon ? { item: p.weapon, qty: 1 } : null;
-  const accessoryEntry = p.accessory ? { item: p.accessory, qty: 1 } : null;
-  const weaponX = x + eqGap, accessoryX = x + eqGap * 2 + eqSize;
-  drawItemSlot(ctx, weaponX, eqY, eqSize, weaponEntry, false);
-  drawItemSlot(ctx, accessoryX, eqY, eqSize, accessoryEntry, false);
-  // Tracked so a dragged hotbar item can be shown glowing red here - it's
-  // never a valid drop target for a consumable.
-  state.uiHitboxes.equipSlots = [
-    { slot: "weapon", x: weaponX, y: eqY, w: eqSize, h: eqSize },
-    { slot: "accessory", x: accessoryX, y: eqY, w: eqSize, h: eqSize },
-  ];
-
-  ctx.fillStyle = "#8a9a8a";
-  ctx.font = "10px 'Segoe UI', sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("Weapon", x + eqGap + eqSize / 2, eqY + eqSize + 13);
-  ctx.fillText("Accessory", x + eqGap * 2 + eqSize + eqSize / 2, eqY + eqSize + 13);
-  ctx.textAlign = "left";
-
-  const className = p.class === "mage" ? "Mage" : p.class === "swordsman" ? "Swordsman" : "Traveler";
-  let sy = eqY + eqSize + 34;
-  ctx.fillStyle = "#e8c97a";
-  ctx.font = "bold 14px 'Segoe UI', sans-serif";
-  ctx.fillText(`Lv.${p.level} ${className}`, x, sy);
-  sy += 16;
-
-  ctx.fillStyle = "#cfd8cf";
-  ctx.font = "11px 'Segoe UI', sans-serif";
-  ctx.fillText(`EXP ${p.exp}/${p.expToNext}`, x, sy);
-  drawBar(ctx, x, sy + 5, w, 7, p.exp / p.expToNext, "#8e6fce");
-  sy += 22;
-
-  ctx.fillStyle = "#f2f2ec";
-  ctx.font = "12px 'Segoe UI', sans-serif";
-  ctx.fillText(`HP ${p.hp}/${p.maxHp}`, x, sy);
-  drawBar(ctx, x, sy + 5, w, 9, p.hp / p.maxHp, "#4fae5a");
-  sy += 24;
-
-  ctx.fillText(`MP ${p.mp}/${p.maxMp}`, x, sy);
-  drawBar(ctx, x, sy + 5, w, 9, p.mp / p.maxMp, "#4f8dae");
-  sy += 26;
-
-  const atkBonus = p.weapon ? ITEMS[p.weapon].atkBonus || 0 : 0;
-  const defBonus = p.accessory ? ITEMS[p.accessory].defBonus || 0 : 0;
-  ctx.font = "12px 'Segoe UI', sans-serif";
-  ctx.fillText(`ATK ${playerAtk(p)}${atkBonus ? ` (+${atkBonus})` : ""}`, x, sy);
-  ctx.fillText(`DEF ${playerDef(p)}${defBonus ? ` (+${defBonus})` : ""}`, x + w / 2, sy);
-  sy += 20;
-  ctx.fillText(`Gold ${p.gold}`, x, sy);
-}
-
-function renderInventoryTab(ctx, state, x, y, w, h) {
-  const p = state.player;
-
-  const leftW = Math.round(w * 0.56);
-  const rightX = x + leftW + 18;
-  const rightW = w - leftW - 18;
-
-  // category filter tabs (above the item grid, left column only)
-  const catH = 26;
-  const catGap = 6;
-  const catW = (leftW - catGap * (ITEM_CATEGORIES.length - 1)) / ITEM_CATEGORIES.length;
-  state.uiHitboxes.invCategoryTabs = [];
-  ITEM_CATEGORIES.forEach((cat, i) => {
-    const cx = x + i * (catW + catGap);
-    const active = i === state.menuFilterIndex;
-    ctx.fillStyle = active ? "#e8c97a" : "rgba(232,201,122,0.12)";
-    ctx.fillRect(cx, y, catW, catH);
-    ctx.strokeStyle = "rgba(232,201,122,0.5)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(cx, y, catW, catH);
-    ctx.fillStyle = active ? "#1a1206" : "#cfd8cf";
-    ctx.font = "12px 'Segoe UI', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(cat.label, cx + catW / 2, y + catH / 2 + 4);
-    state.uiHitboxes.invCategoryTabs.push({ index: i, x: cx, y, w: catW, h: catH });
-  });
-  ctx.textAlign = "left";
-
-  const hotbarAreaH = 96; // hunger/thirst bars + label + one row of hotbar slots, reserved below the grid
-  const gridY = y + catH + 14;
-  const gridH = h - catH - 14 - 28 - hotbarAreaH;
-
-  const items = getFilteredInventory(state, currentCategory(state));
-  const slotSize = 54;
-  const slotGap = 8;
-  const rows = Math.max(3, Math.min(5, Math.floor((gridH + slotGap) / (slotSize + slotGap))));
-
-  state.uiHitboxes.invSlots = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < INVENTORY_GRID_COLS; c++) {
-      const idx = r * INVENTORY_GRID_COLS + c;
-      const sx = x + c * (slotSize + slotGap);
-      const sy = gridY + r * (slotSize + slotGap);
-      const entry = items[idx] || null;
-      drawItemSlot(ctx, sx, sy, slotSize, entry, idx === state.menuCursor && !!entry);
-      if (entry) state.uiHitboxes.invSlots.push({ idx, x: sx, y: sy, w: slotSize, h: slotSize });
-    }
-  }
-
-  if (items.length === 0) {
-    const gridW = INVENTORY_GRID_COLS * (slotSize + slotGap) - slotGap;
-    ctx.fillStyle = "#9aa89a";
-    ctx.font = "13px 'Segoe UI', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("(nothing in this category yet)", x + gridW / 2, gridY + (rows * (slotSize + slotGap)) / 2);
-    ctx.textAlign = "left";
-  }
-
-  const statsY = gridY + rows * (slotSize + slotGap) + 14;
-  const statsW = HOTBAR_SIZE * 30 + (HOTBAR_SIZE - 1) * Math.max(3, Math.round(30 * 0.18));
-  const rowH = 15, barH = 5;
-  ctx.font = "10px 'Segoe UI', sans-serif";
-  ctx.fillStyle = p.hunger <= 0 ? "#e88a5a" : "#cfd8cf";
-  ctx.fillText(`Hunger ${Math.ceil(p.hunger)}/${HUNGER_MAX}`, x, statsY);
-  drawBar(ctx, x, statsY + 3, statsW, barH, p.hunger / HUNGER_MAX, "#c9a03a");
-  ctx.fillStyle = p.thirst <= 0 ? "#e88a5a" : "#cfd8cf";
-  ctx.fillText(`Thirst ${Math.ceil(p.thirst)}/${THIRST_MAX}`, x, statsY + rowH);
-  drawBar(ctx, x, statsY + rowH + 3, statsW, barH, p.thirst / THIRST_MAX, "#4f8dae");
-
-  const hotbarLabelY = statsY + rowH * 2 + 10;
-  ctx.fillStyle = "#8a9a8a";
-  ctx.font = "11px 'Segoe UI', sans-serif";
-  ctx.fillText("Hotbar - drag a potion here to assign 1-9 (click an assigned slot to remove):", x, hotbarLabelY);
-  renderHotbarRow(ctx, state, x, hotbarLabelY + 8, 30, "invHotbarSlots");
-
-  const descY = y + h - 6;
-  const selected = items[state.menuCursor];
-  ctx.font = "13px 'Segoe UI', sans-serif";
-  if (selected) {
-    const data = ITEMS[selected.item];
-    const tag = selected.item === p.weapon || selected.item === p.accessory ? " (equipped)" : "";
-    ctx.fillStyle = "#e8c97a";
-    ctx.fillText(`${data.name}${tag}`, x, descY - 15);
-    ctx.fillStyle = "#cfd8cf";
-    ctx.fillText(data.desc, x, descY);
-  } else {
-    ctx.fillStyle = "#9aa89a";
-    ctx.fillText("Select an item to see its details.", x, descY);
-  }
-
-  renderPlayerPanel(ctx, state, rightX, y, rightW, h);
-  renderHotbarDragOverlay(ctx, state, "invHotbarSlots");
-}
-
-registerMenuTab({
-  id: "inventory",
-  label: "Inventory",
-  order: 10,
-  hint: "Right-click an item for actions   [ ] category   Enter use/equip",
-  update: updateInventoryTab,
-  render: renderInventoryTab,
-});

@@ -673,6 +673,7 @@ function renderMenu() {
   const hint = `${active.hint}   Q tab   S save   Esc close`;
   ctx.fillText(hint, 90, canvas.height - 56);
 
+  drawItemTooltip(ctx, state);
   renderContextMenu(ctx, state);
 }
 

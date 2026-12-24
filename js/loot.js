@@ -1,9 +1,8 @@
 // ---------------------------------------------------------------------------
-// Monster corpses: a defeated monster/rabbit drops its item loot as a corpse
-// in the world rather than straight into the inventory. A "Loot" popup near
-// it loots everything at once (Space, or click the popup); clicking the
-// corpse itself opens a panel to pick individual items. Unlooted corpses
-// fade away after CORPSE_DESPAWN_MS.
+// Loot: what monsters drop, and the corpses that hold it until collected. A
+// "Loot" popup near one takes everything at once (Space, or click the popup);
+// clicking the corpse itself opens a panel to pick individual items. Unlooted
+// corpses fade away after CORPSE_DESPAWN_MS, rare ones much later.
 // ---------------------------------------------------------------------------
 
 // A small green-framed popup, like drawForagePrompt but centered on an
@@ -25,36 +24,120 @@ function drawForageStylePrompt(ctx, cx, topY, text) {
   return { x: bx, y: by, w: boxW, h: boxH };
 }
 
-// What a defeated monster leaves behind, from its enemy.drops table of
-// { item, chance, min?, max? }.
+// --- drop tables -----------------------------------------------------------
+
+// Materials a species leaves on top of its own enemy.drops.
+const SPECIES_MATERIALS = {
+  wolf: [{ item: "boar_hide", chance: 0.3 }],
+  goblin: [{ item: "copper_ore", chance: 0.25 }],
+  goblin_archer: [{ item: "flint", chance: 0.3 }],
+  skeleton: [{ item: "iron_ore", chance: 0.25 }],
+  skeleton_mage: [{ item: "arcane_dust", chance: 0.3 }],
+};
+const RANK_MATERIALS = {
+  normal: [],
+  elite: [{ item: "arcane_dust", chance: 1, min: 1, max: 2 }],
+  boss: [{ item: "arcane_dust", chance: 1, min: 3, max: 5 }],
+};
+
+// chance of one piece of gear, chance of a second, and the odds per rarity.
+const GEAR_DROPS = {
+  normal: { chance: 0.12, second: 0, rarity: { common: 58, uncommon: 31, rare: 9, epic: 1.8, legendary: 0.2 } },
+  elite: { chance: 0.65, second: 0, rarity: { uncommon: 50, rare: 37, epic: 11, legendary: 2 } },
+  boss: { chance: 1, second: 0.5, rarity: { rare: 54, epic: 34, legendary: 12 } },
+};
+
+function lootRank(monster) {
+  const { rank, finalBoss } = monster.enemy;
+  if (GEAR_DROPS[rank] && rank !== "normal") return rank;
+  return monster.isBoss || finalBoss ? "boss" : "normal";
+}
+
+// What a defeated monster leaves behind: its enemy.drops table of
+// { item, chance, min?, max? }, materials for its species and rank, and gear
+// of about its own level.
 function rollMonsterLoot(state, monster) {
+  const { enemy } = monster;
+  const rank = lootRank(monster);
+  const own = enemy.drops || [];
+  const extra = (SPECIES_MATERIALS[enemy.id] || []).filter((m) => !own.some((d) => d.item === m.item));
   const drops = [];
-  for (const d of monster.enemy.drops || []) {
-    if (Math.random() >= d.chance) continue;
+  for (const d of [...own, ...extra, ...RANK_MATERIALS[rank]]) {
+    if (!ITEMS[d.item] || Math.random() >= d.chance) continue;
     const min = d.min || 1, max = d.max || min;
-    drops.push({ item: d.item, qty: min + Math.floor(Math.random() * (max - min + 1)) });
+    const qty = min + Math.floor(Math.random() * (max - min + 1));
+    const same = drops.find((e) => e.item === d.item);
+    if (same) same.qty += qty;
+    else drops.push({ item: d.item, qty });
+  }
+
+  const table = GEAR_DROPS[rank];
+  const pieces = Math.random() < table.chance ? 1 + (Math.random() < table.second ? 1 : 0) : 0;
+  for (let i = 0; i < pieces; i++) {
+    const level = Math.max(1, (enemy.level || state.player.level) + Math.floor(Math.random() * 3) - 1);
+    const item = createGearItem({ level, rarity: rollWeighted(table.rarity), classId: state.player.class });
+    drops.push({ item, qty: 1 });
   }
   return drops;
 }
 
+// --- corpses ---------------------------------------------------------------
+
+const RARE_CORPSE_DESPAWN_MS = 600000;
+
 let corpseSeq = 0;
+
+function allCorpses(state) {
+  return [state, ...Object.values(state.locationStore)].flatMap((bundle) => bundle.corpses || []);
+}
+
+// The counter restarts with the page while saved corpses keep their ids, so
+// it always skips past every id still in the world.
+function nextCorpseId(state) {
+  const taken = allCorpses(state).map((c) => Number(String(c.id).replace("corpse", "")) || 0);
+  corpseSeq = Math.max(corpseSeq, ...taken) + 1;
+  return `corpse${corpseSeq}`;
+}
+
+// A save can predate unique ids, or hold items the game no longer has.
+GameEvents.on("gameLoaded", (state) => {
+  const known = (e) => ITEMS[e.item];
+  for (const bundle of [state, ...Object.values(state.locationStore)]) {
+    for (const c of bundle.corpses) c.items = c.items.filter(known);
+    bundle.corpses = bundle.corpses.filter((c) => c.items.length);
+    for (const o of bundle.placedObjects) if (o.contents) o.contents = o.contents.filter(known);
+  }
+  allCorpses(state).forEach((c, i) => { c.id = `corpse${i + 1}`; });
+});
 
 function spawnCorpse(state, pixelX, pixelY, items, label) {
   if (!items.length) return;
-  corpseSeq += 1;
-  state.corpses.push({
-    id: `corpse${corpseSeq}`,
+  const corpse = {
+    id: nextCorpseId(state),
     x: pixelX,
     y: pixelY,
     items,
     label,
     spawnedAt: gameNow(),
-  });
+  };
+  state.corpses.push(corpse);
+  const prize = corpsePrize(corpse);
+  if (rarityOf(prize.item).rank < 2) return;
+  playSound("loot_rare");
+  logEvent(state, `${rarityOf(prize.item).label} drop: ${ITEMS[prize.item].name}!`, "loot");
+}
+
+// The rarest thing on a corpse.
+function corpsePrize(corpse) {
+  return corpse.items.reduce((best, e) => (rarityOf(e.item).rank > rarityOf(best.item).rank ? e : best));
 }
 
 function updateCorpseDespawn(state) {
   const now = gameNow();
-  state.corpses = state.corpses.filter((c) => now - c.spawnedAt < CORPSE_DESPAWN_MS);
+  state.corpses = state.corpses.filter((c) => {
+    const rare = c.items.length > 0 && rarityOf(corpsePrize(c).item).rank >= 2;
+    return now - c.spawnedAt < (rare ? RARE_CORPSE_DESPAWN_MS : CORPSE_DESPAWN_MS);
+  });
 }
 
 function findNearestCorpse(state, px, py, range) {
@@ -69,18 +152,40 @@ function findNearestCorpse(state, px, py, range) {
   return best;
 }
 
-function lootCorpseAll(state, corpse) {
-  for (const entry of corpse.items) addItem(state, entry.item, entry.qty);
-  const summary = corpse.items.map((e) => `${e.qty}x ${ITEMS[e.item] ? ITEMS[e.item].name : e.item}`).join(", ");
-  state.corpses = state.corpses.filter((c) => c !== corpse);
-  state.worldFlashMessage = `Looted ${corpse.label}.`;
-  state.worldFlashUntil = gameNow() + 1400;
-  logEvent(state, `Looted ${corpse.label}: ${summary}.`, "loot");
+function lootLabel(entry) {
+  const name = ITEMS[entry.item].name;
+  return entry.qty > 1 ? `${entry.qty} ${name}` : name;
 }
 
+function takeLoot(state, corpse, entries) {
+  const known = entries.filter((e) => ITEMS[e.item]);
+  for (const e of known) addItem(state, e.item, e.qty);
+  corpse.items = corpse.items.filter((e) => !entries.includes(e));
+  if (!corpse.items.length) state.corpses = state.corpses.filter((c) => c !== corpse);
+  if (!known.length) return;
+  playSound("loot");
+  const text = `Looted ${known.map(lootLabel).join(", ")}.`;
+  flashWorld(state, text, 1800);
+  logEvent(state, text, "loot");
+}
+
+function lootCorpseAll(state, corpse) {
+  takeLoot(state, corpse, corpse.items);
+}
+
+const LOOT_PANEL = { x: 210, y: 140, w: 380, h: 320 };
+const LOOT_GRID = { key: "lootSlots", x: LOOT_PANEL.x + 19, y: LOOT_PANEL.y + 52, cols: 6, rows: 3, size: 50, gap: 7 };
+
 function openCorpseLoot(state, corpse) {
+  const p = state.player;
+  if (Math.hypot(p.pixelX + TILE_SIZE / 2 - corpse.x, p.pixelY + TILE_SIZE / 2 - corpse.y) > TILE_SIZE * INTERACT_CLICK_RANGE) {
+    flashWorld(state, "Too far away to loot.", 1000);
+    return;
+  }
   state.mode = "CORPSE_LOOT";
   state.lootTarget = corpse.id;
+  state.lootCursor = 0;
+  resetGrid(state, LOOT_GRID);
 }
 
 function getLootTargetCorpse(state) {
@@ -94,87 +199,46 @@ function closeCorpseLoot(state) {
 
 function updateCorpseLoot(state) {
   const corpse = getLootTargetCorpse(state);
-  if (!corpse) {
+  if (!corpse || Input.cancelPressed() || Input.menuPressed()) {
     closeCorpseLoot(state);
     return;
   }
-  if (Input.cancelPressed() || Input.menuPressed()) {
+  if (clickedItemButton(state) === "takeAll" || Input.wasPressed("Space")) {
+    lootCorpseAll(state, corpse);
     closeCorpseLoot(state);
     return;
   }
-  if (Input.clickPos) {
-    const takeAllHit = (state.uiHitboxes.lootTakeAll || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
-    if (takeAllHit) {
-      lootCorpseAll(state, corpse);
-      closeCorpseLoot(state);
-      Input.clickPos = null;
-      return;
-    }
-    const slotHit = (state.uiHitboxes.lootSlots || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
-    if (slotHit) {
-      const entry = corpse.items[slotHit.idx];
-      if (entry) {
-        addItem(state, entry.item, entry.qty);
-        logEvent(state, `Looted ${entry.qty}x ${ITEMS[entry.item] ? ITEMS[entry.item].name : entry.item}.`, "loot");
-        corpse.items = corpse.items.filter((e) => e !== entry);
-        if (corpse.items.length === 0) {
-          state.corpses = state.corpses.filter((c) => c !== corpse);
-          closeCorpseLoot(state);
-        }
-      }
-      Input.clickPos = null;
-    }
-  }
+  // Nothing here can be wasted by a stray click, so one is enough.
+  const hit = gridSlotAt(state, LOOT_GRID, Input.clickPos);
+  Input.clickPos = null;
+  const { cursor, act } = updateItemGrid(state, LOOT_GRID, corpse.items, state.lootCursor || 0);
+  state.lootCursor = cursor;
+  const entry = corpse.items[hit ? hit.idx : act];
+  if (entry) takeLoot(state, corpse, [entry]);
+  if (!corpse.items.length) closeCorpseLoot(state);
 }
 
 function renderCorpseLoot(ctx, state, canvasW, canvasH) {
   const corpse = getLootTargetCorpse(state);
-  const w = 380, h = 320;
-  const x = (canvasW - w) / 2, y = (canvasH - h) / 2;
+  const { x, y, w, h } = LOOT_PANEL;
+  beginItemScreen(state);
   ctx.fillStyle = "rgba(6,10,8,0.94)";
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = "#e8c97a";
   ctx.lineWidth = 2;
   ctx.strokeRect(x, y, w, h);
   drawPixelFrameCorners(ctx, x, y, w, h, 12, "#e8c97a");
-
   ctx.fillStyle = "#e8c97a";
-  ctx.font = "bold 16px 'Segoe UI', sans-serif";
-  ctx.fillText(corpse ? corpse.label : "Corpse", x + 20, y + 32);
+  drawItemLabel(ctx, corpse ? corpse.label : "Corpse", x + 20, y + 32, w - 40, 16, true);
+  if (!corpse) return;
 
-  if (!corpse) {
-    ctx.fillStyle = "#9aa89a";
-    ctx.font = "13px 'Segoe UI', sans-serif";
-    ctx.fillText("Already looted.", x + 20, y + 60);
-    return;
-  }
-
-  const slotSize = 56, gap = 10, cols = 5;
-  state.uiHitboxes.lootSlots = [];
-  corpse.items.forEach((entry, i) => {
-    const col = i % cols, row = Math.floor(i / cols);
-    const sx = x + 20 + col * (slotSize + gap);
-    const sy = y + 52 + row * (slotSize + gap);
-    drawItemSlot(ctx, sx, sy, slotSize, entry, false);
-    state.uiHitboxes.lootSlots.push({ idx: i, x: sx, y: sy, w: slotSize, h: slotSize });
+  renderItemGrid(ctx, state, LOOT_GRID, corpse.items, state.lootCursor || 0, {
+    slotOptions: () => ({ upgradeFor: state.player }),
   });
-
-  const btnY = y + h - 56, btnW = w - 40, btnH = 32;
-  ctx.fillStyle = "rgba(232,201,122,0.18)";
-  ctx.fillRect(x + 20, btnY, btnW, btnH);
-  ctx.strokeStyle = "#e8c97a";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(x + 20, btnY, btnW, btnH);
-  ctx.fillStyle = "#f2f2ec";
-  ctx.font = "bold 14px 'Segoe UI', sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("Take All", x + 20 + btnW / 2, btnY + btnH / 2 + 5);
-  ctx.textAlign = "left";
-  state.uiHitboxes.lootTakeAll = [{ x: x + 20, y: btnY, w: btnW, h: btnH }];
-
+  itemButton(ctx, state, "takeAll", "Take All (Space)", x + 20, y + h - 66, w - 40, 32, { px: 14 });
   ctx.fillStyle = "#8a9a8a";
-  ctx.font = "11px 'Segoe UI', sans-serif";
-  ctx.fillText("Click an item to take it, or Take All. Esc/I to leave the rest behind.", x + 20, y + h - 16);
+  drawItemLabel(ctx, "Click an item to take just that one. Esc leaves the rest.", x + 20, y + h - 14, w - 40, 11);
+  drawItemTooltip(ctx, state);
 }
 
 // ---------------------------------------------------------------------------
@@ -182,7 +246,17 @@ function renderCorpseLoot(ctx, state, canvasW, canvasH) {
 // it from the world and returns it to the inventory.
 // ---------------------------------------------------------------------------
 
+// Only things the player can carry and put down again. `fixed` marks the
+// cabin's own furniture, which stays even where a look-alike is placeable.
+function canStoreObject(obj) {
+  return !obj.fixed && !!ITEMS[obj.type] && ITEMS[obj.type].type === "placeable";
+}
+
 function openStorePrompt(state, obj) {
+  if (!canStoreObject(obj)) {
+    flashWorld(state, "That isn't something you can pack up.", 1200);
+    return;
+  }
   state.storePrompt = { x: obj.x, y: obj.y, type: obj.type };
 }
 
@@ -192,24 +266,46 @@ function getStorePromptObject(state) {
   return state.placedObjects.find((o) => o.x === sp.x && o.y === sp.y && o.type === sp.type) || null;
 }
 
+function overlapsTile(entity, x, y, radius) {
+  const cx = entity.pixelX + TILE_SIZE / 2, cy = entity.pixelY + TILE_SIZE / 2;
+  const nearX = Math.max(x * TILE_SIZE, Math.min(cx, (x + 1) * TILE_SIZE));
+  const nearY = Math.max(y * TILE_SIZE, Math.min(cy, (y + 1) * TILE_SIZE));
+  return Math.hypot(cx - nearX, cy - nearY) < radius;
+}
+
+// Why an object can't be packed up right now, or null.
+function storeRefusal(state, obj) {
+  if (obj.type === "chest" && obj.contents && obj.contents.length > 0) return "Empty the chest before storing it.";
+  if (obj.type !== "bridge") return null;
+  if (overlapsTile(state.player, obj.x, obj.y, PLAYER_RADIUS)) return "Step off the bridge before storing it.";
+  const others = [...state.monsters, ...state.animals];
+  return others.some((e) => overlapsTile(e, obj.x, obj.y, MONSTER_RADIUS)) ? "Something is standing on the bridge." : null;
+}
+
 function confirmStorePrompt(state) {
   const obj = getStorePromptObject(state);
   state.storePrompt = null;
-  if (!obj) return;
-  if (obj.type === "chest" && obj.contents && obj.contents.length > 0) {
-    state.worldFlashMessage = "Empty the chest before storing it.";
-    state.worldFlashUntil = gameNow() + 1500;
+  if (!obj || !canStoreObject(obj)) return;
+  const refusal = storeRefusal(state, obj);
+  if (refusal) {
+    flashWorld(state, refusal, 1500);
     return;
   }
   state.placedObjects = state.placedObjects.filter((o) => o !== obj);
   addItem(state, obj.type, 1);
-  state.worldFlashMessage = `Stored ${ITEMS[obj.type] ? ITEMS[obj.type].name : obj.type}.`;
-  state.worldFlashUntil = gameNow() + 1400;
-  logEvent(state, state.worldFlashMessage, "info");
+  let text = `Stored ${ITEMS[obj.type].name}.`;
+  if (obj.type === "basic_trap" && obj.loaded) {
+    addItem(state, "rabbit_meat", 1);
+    text += " There was a rabbit in it!";
+  }
+  flashWorld(state, text);
+  logEvent(state, text, "info");
 }
 
 function updateStorePrompt(state) {
-  if (Input.cancelPressed()) {
+  const { x, y } = state.storePrompt;
+  const outOfReach = chebyshevDist(x, y, state.player.tileX, state.player.tileY) > INTERACT_CLICK_RANGE;
+  if (Input.cancelPressed() || outOfReach || !getStorePromptObject(state)) {
     state.storePrompt = null;
     return;
   }
@@ -237,9 +333,9 @@ function renderStorePrompt(ctx, state, canvasW, canvasH) {
   drawPixelFrameCorners(ctx, x, y, w, h, 10, "#e8c97a");
 
   ctx.fillStyle = "#f2f2ec";
-  ctx.font = "13px 'Segoe UI', sans-serif";
+  setFont(ctx, 13);
   ctx.textAlign = "center";
-  wrapText(ctx, `Do you want to store the ${itemName}?`, x + w / 2, y + 32, w - 30, 18);
+  drawItemText(ctx, `Do you want to store the ${itemName}?`, x + w / 2, y + 32, w - 30, 18, 2);
   ctx.textAlign = "left";
 
   state.uiHitboxes.storePromptButtons = [];
@@ -260,10 +356,40 @@ function renderStorePrompt(ctx, state, canvasW, canvasH) {
   ctx.textAlign = "left";
 }
 
+// A pillar of light over a corpse holding something rare or better, so it can
+// be spotted from across the screen.
+function drawLootBeam(ctx, cx, cy, rarity) {
+  const pulse = 0.75 + Math.sin(performance.now() / 260) * 0.25;
+  const height = 74 + rarity.rank * 16;
+  ctx.save();
+  for (const [halfW, alpha] of [[14, 0.25], [9, 0.45], [4, 0.8]]) {
+    const beam = ctx.createLinearGradient(0, cy + 6, 0, cy - height);
+    beam.addColorStop(0, rarity.color);
+    beam.addColorStop(1, `${rarity.color}00`);
+    ctx.globalAlpha = alpha * pulse;
+    ctx.fillStyle = beam;
+    ctx.fillRect(Math.round(cx) - halfW, cy - height, halfW * 2, height + 6);
+  }
+  ctx.globalAlpha = 0.45 * pulse;
+  ctx.fillStyle = rarity.color;
+  ctx.fillRect(Math.round(cx) - 20, cy + 2, 40, 8);
+  ctx.fillRect(Math.round(cx) - 12, cy - 2, 24, 16);
+  // sparks drifting up the light
+  for (let i = 0; i < 4; i++) {
+    const t = (performance.now() / 1400 + i / 4) % 1;
+    ctx.globalAlpha = (1 - t) * 0.9;
+    ctx.fillRect(Math.round(cx + Math.sin(i * 2.3 + t * 5) * 8) - 1, Math.round(cy - t * height * 0.8), 3, 3);
+  }
+  ctx.restore();
+}
+
 // Small carcass sprite (crossed bones over a dark patch) drawn at a corpse's
 // position, plus its "Loot" popup when the player is close enough.
 function drawCorpse(ctx, state, corpse) {
   const cx = corpse.x, cy = corpse.y;
+  const prize = corpsePrize(corpse);
+  const rarity = rarityOf(prize.item);
+  if (rarity.rank >= 2) drawLootBeam(ctx, cx, cy, rarity);
   const age = gameNow() - corpse.spawnedAt;
   const fadeIn = Math.min(1, age / 200);
   ctx.save();
@@ -288,6 +414,16 @@ function drawCorpse(ctx, state, corpse) {
   if (Math.hypot(pcx - cx, pcy - cy) <= CORPSE_LOOT_RANGE) {
     const rect = drawForageStylePrompt(ctx, cx, cy - 22, "Loot (Space)");
     state.uiHitboxes.lootButtons.push({ corpseId: corpse.id, x: rect.x - Camera.x, y: rect.y - Camera.y, w: rect.w, h: rect.h });
+  }
+  if (rarity.rank >= 2) {
+    setFont(ctx, 12, true);
+    ctx.textAlign = "center";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(10,12,16,0.85)";
+    ctx.strokeText(ITEMS[prize.item].name, cx, cy - 48);
+    ctx.fillStyle = rarity.color;
+    ctx.fillText(ITEMS[prize.item].name, cx, cy - 48);
+    ctx.textAlign = "left";
   }
   state.uiHitboxes.corpseHitboxes.push({ corpseId: corpse.id, x: cx - Camera.x - 16, y: cy - Camera.y - 16, w: 32, h: 32 });
 }

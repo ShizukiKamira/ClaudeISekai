@@ -37,7 +37,13 @@ function createPlayer() {
     class: null,
     weapon: null,
     accessory: null,
+    helmet: null,
+    armor: null,
+    boots: null,
+    ring: null,
     inventory: [],
+    lockedItems: [], // item ids that can't be sold, salvaged or discarded
+    secondBreathReadyAt: 0,
     crouching: false,
     attackCooldownUntil: 0,
     lastAttackAt: LONG_AGO,
@@ -71,8 +77,7 @@ function createPlayer() {
 }
 
 function playerAtk(player) {
-  const bonus = player.weapon ? ITEMS[player.weapon].atkBonus || 0 : 0;
-  return Math.round(player.baseAtk + bonus + player.allocStr * STR_ATK_PER_POINT + playerBonus(player, "atk"));
+  return Math.round(player.baseAtk + player.allocStr * STR_ATK_PER_POINT + playerBonus(player, "atk"));
 }
 
 // Multiplies magic-skill damage (Fireball, Slow) - each point of Mind adds
@@ -112,8 +117,7 @@ function getWeaponKind(player) {
 }
 
 function playerDef(player) {
-  const bonus = player.accessory ? ITEMS[player.accessory].defBonus || 0 : 0;
-  return Math.round(player.baseDef + bonus + player.allocDef * DEF_PER_POINT + playerBonus(player, "def"));
+  return Math.round(player.baseDef + player.allocDef * DEF_PER_POINT + playerBonus(player, "def"));
 }
 
 function expNeededFor(level) {
