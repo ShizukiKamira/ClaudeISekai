@@ -107,7 +107,7 @@ function updateBoss(state, boss, dt) {
   }
   boss.awayMs = fromHome > boss.enemy.leash ? boss.awayMs + dt * 1000 : 0;
   if (boss.awayMs > BOSS_AWAY_MS) {
-    flashWorld(state, `${boss.enemy.name} loses interest in you.`, 1800);
+    flashWorld(state, `${boss.enemy.name} turns away.`, 1800);
     resetBoss(state, boss);
     return;
   }
@@ -263,7 +263,7 @@ function kingSlimeLeap(state, boss, windup, air, recover, onDone) {
 
 const BOSS_LOGIC = {
   king_slime: {
-    wakeText: "The mire bulges upward. The King Slime has noticed you!",
+    wakeText: "The mire heaves. King Slime wakes!",
     phases: [0.75, 0.5, 0.25],
     gapMs: (b) => (b.phase >= 2 ? 850 : 1300),
     onPhase(state, boss, phase) {
@@ -318,13 +318,13 @@ const BOSS_LOGIC = {
   },
 
   hollow_king: {
-    wakeText: "\"Who treads upon my rest?\" The Hollow King rises!",
+    wakeText: "\"Who treads upon my rest?\"",
     phases: [0.75, 0.5, 0.25],
     gapMs: (b) => (b.phase >= 2 ? 700 : 1100),
     onPhase(state, boss, phase) {
       if (phase === 2) {
         boss.moveSpeed = boss.enemy.speed * 1.25;
-        flashWorld(state, "\"Then share it.\" Soulfire gutters across the floor!", 2400);
+        flashWorld(state, "\"Then share it.\" Soulfire spreads!", 2400);
         playSound("boss_roar");
         triggerShake(state, 600, 6);
         bossCommit(boss, 700, 1700);
@@ -424,7 +424,7 @@ const BOSS_LOGIC = {
       }
       boss.moveSpeed = boss.enemy.speed * 1.3;
       boss.nextRainAt = gameNow() + 2200;
-      flashWorld(state, "The Guardian is enraged! The air itself is tearing!", 2600);
+      flashWorld(state, "The Guardian is enraged! The air tears!", 2600);
     },
     always(state, boss, now) {
       if (boss.phase < 2 || now < boss.nextRainAt) return;
