@@ -3,8 +3,8 @@
 // ---------------------------------------------------------------------------
 
 const TILE_SIZE = 40;
-const MAP_COLS = 64;
-const MAP_ROWS = 48;
+const MAP_COLS = 88;
+const MAP_ROWS = 60;
 const VIEWPORT_COLS = 20;
 const VIEWPORT_ROWS = 15;
 
@@ -26,9 +26,28 @@ const TILE = {
   RUG: 14,
   BUSH: 15,
   SAND: 16,
+  MUD: 17,
+  DEAD_TREE: 18,
+  REEDS: 19,
+  THICKET: 20,
+  GLOWCAP: 21,
+  PALE_STONE: 22,
+  RUIN: 23,
+  GRAVE: 24,
+  FENCE: 25,
+  WELL: 26,
+  HOUSE_DOOR: 27, // a townsfolk's front door: solid, unlike DOOR, which is a portal
+  CRYPT_FLOOR: 28,
+  CRYPT_WALL: 29,
+  CRYPT_GATE: 30,
+  CRYPT_STAIRS: 31,
+  BRAZIER: 32,
 };
 
-const SOLID_TILES = new Set([TILE.TREE, TILE.WATER, TILE.ROCK, TILE.WALL, TILE.ROOF, TILE.BUSH]);
+const SOLID_TILES = new Set([
+  TILE.TREE, TILE.WATER, TILE.ROCK, TILE.WALL, TILE.ROOF, TILE.BUSH, TILE.DEAD_TREE, TILE.THICKET, TILE.RUIN,
+  TILE.GRAVE, TILE.FENCE, TILE.WELL, TILE.HOUSE_DOOR, TILE.CRYPT_WALL, TILE.CRYPT_GATE, TILE.BRAZIER,
+]);
 
 // Deterministic PRNG (mulberry32) so the procedurally-scattered map is
 // identical on every load while still looking hand-varied.
@@ -54,138 +73,6 @@ const PLAYER_START = { x: 2, y: 44 };
 
 function isBorderTile(x, y) {
   return x === 0 || y === 0 || x === MAP_COLS - 1 || y === MAP_ROWS - 1;
-}
-
-function buildMap() {
-  const rng = mulberry32(MAP_SEED);
-  const grid = [];
-  for (let y = 0; y < MAP_ROWS; y++) {
-    const row = [];
-    for (let x = 0; x < MAP_COLS; x++) {
-      const border = x === 0 || y === 0 || x === MAP_COLS - 1 || y === MAP_ROWS - 1;
-      row.push(border ? TILE.TREE : TILE.GRASS);
-    }
-    grid.push(row);
-  }
-
-  const fillRect = (x0, y0, x1, y1, tile) => {
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        if (grid[y] && grid[y][x] !== undefined) grid[y][x] = tile;
-      }
-    }
-  };
-
-  const randInt = (min, max) => min + Math.floor(rng() * (max - min + 1));
-
-  // Tall grass patches (bushes) - where monsters spawn
-  for (let i = 0; i < 40; i++) {
-    const w = randInt(3, 5);
-    const h = randInt(3, 5);
-    const x0 = randInt(2, MAP_COLS - w - 3);
-    const y0 = randInt(2, MAP_ROWS - h - 3);
-    fillRect(x0, y0, x0 + w - 1, y0 + h - 1, TILE.TALLGRASS);
-  }
-
-  // Ponds
-  for (let i = 0; i < 8; i++) {
-    const w = randInt(2, 4);
-    const h = randInt(2, 4);
-    const x0 = randInt(2, MAP_COLS - w - 3);
-    const y0 = randInt(2, MAP_ROWS - h - 3);
-    fillRect(x0, y0, x0 + w - 1, y0 + h - 1, TILE.WATER);
-  }
-
-  // Boulders (minable with a pickaxe)
-  for (let i = 0; i < 32; i++) {
-    grid[randInt(2, MAP_ROWS - 3)][randInt(2, MAP_COLS - 3)] = TILE.ROCK;
-  }
-
-  // Scattered trees for texture
-  for (let i = 0; i < 70; i++) {
-    grid[randInt(2, MAP_ROWS - 3)][randInt(2, MAP_COLS - 3)] = TILE.TREE;
-  }
-
-  // Flowers for flavor
-  for (let i = 0; i < 30; i++) {
-    grid[randInt(2, MAP_ROWS - 3)][randInt(2, MAP_COLS - 3)] = TILE.FLOWER;
-  }
-
-  // Healing Herb - a common gatherable used in basic potion brewing
-  for (let i = 0; i < 26; i++) {
-    grid[randInt(2, MAP_ROWS - 3)][randInt(2, MAP_COLS - 3)] = TILE.HERB;
-  }
-
-  // Moonleaf - a rarer gatherable used in stronger alchemy
-  for (let i = 0; i < 12; i++) {
-    grid[randInt(2, MAP_ROWS - 3)][randInt(2, MAP_COLS - 3)] = TILE.MOONLEAF;
-  }
-
-  // Forageable bushes - a solid obstacle (like a tree) offering a clickable
-  // "Forage" popup for sticks, stones, herbs, and berries
-  for (let i = 0; i < 22; i++) {
-    grid[randInt(2, MAP_ROWS - 3)][randInt(2, MAP_COLS - 3)] = TILE.BUSH;
-  }
-
-  // Sand patches - forageable for the potion-bottle economy (fired into an
-  // Empty Flask at a furnace)
-  for (let i = 0; i < 20; i++) {
-    grid[randInt(2, MAP_ROWS - 3)][randInt(2, MAP_COLS - 3)] = TILE.SAND;
-  }
-
-  // Path from the player's landing spot to the shrine clearing
-  const carveSegment = (x0, y0, x1, y1) => {
-    if (x0 === x1) {
-      const [ys, ye] = y0 < y1 ? [y0, y1] : [y1, y0];
-      for (let y = ys; y <= ye; y++) grid[y][x0] = TILE.PATH;
-    } else {
-      const [xs, xe] = x0 < x1 ? [x0, x1] : [x1, x0];
-      for (let x = xs; x <= xe; x++) grid[y0][x] = TILE.PATH;
-    }
-  };
-  for (let i = 0; i < PATH_WAYPOINTS.length - 1; i++) {
-    const [x0, y0] = PATH_WAYPOINTS[i];
-    const [x1, y1] = PATH_WAYPOINTS[i + 1];
-    carveSegment(x0, y0, x1, y1);
-  }
-
-  // Shrine clearing
-  fillRect(58, 1, 62, 4, TILE.GRASS);
-  grid[2][60] = TILE.SHRINE;
-
-  // Force structurally important tiles back to walkable ground, in case
-  // the random decoration scatter landed something solid on top of them.
-  const keepClear = [
-    [PLAYER_START.x, PLAYER_START.y],
-    [3, 44], // fox spirit NPC
-    [15, 34], // merchant NPC
-    [6, 40], [18, 30], [46, 6], [10, 36], [34, 18], [58, 3], // item pickups
-    [10, 40], [22, 32], [36, 22], [50, 14], [8, 20], // stick pickups
-    [16, 26], [44, 10], [28, 36], // flint pickups
-    [HOME_EXTERIOR.doorX, HOME_EXTERIOR.doorY + 1], // approach tile in front of the cabin door
-  ];
-  for (const [x, y] of keepClear) {
-    if (grid[y] && grid[y][x] !== undefined && grid[y][x] !== TILE.PATH && grid[y][x] !== TILE.SHRINE) {
-      grid[y][x] = TILE.GRASS;
-    }
-  }
-
-  // The hamlet green, joined to the main path at Old Wren's stall.
-  fillRect(HAMLET.x0, HAMLET.y0, HAMLET.x1, HAMLET.y1, TILE.GRASS);
-  fillRect(15, 34, 25, 34, TILE.PATH);
-  fillRect(20, 33, 20, 35, TILE.PATH);
-
-  // The player's cabin - a small solid facade with a single door, carved in
-  // last so nothing scattered above can ever block or overwrite it.
-  for (let x = HOME_EXTERIOR.x0; x <= HOME_EXTERIOR.x1; x++) {
-    grid[HOME_EXTERIOR.y0][x] = TILE.ROOF;
-    grid[HOME_EXTERIOR.y0 + 1][x] = TILE.WALL;
-    grid[HOME_EXTERIOR.y0 + 2][x] = TILE.WALL;
-    grid[HOME_EXTERIOR.y0 + 3][x] = TILE.WALL;
-  }
-  grid[HOME_EXTERIOR.doorY][HOME_EXTERIOR.doorX] = TILE.DOOR;
-
-  return grid;
 }
 
 // ---------------------------------------------------------------------------
@@ -258,6 +145,12 @@ const ITEM_PICKUPS = [
   { id: "pickup_flint1", x: 16, y: 26, item: "flint", qty: 1, collected: false },
   { id: "pickup_flint2", x: 44, y: 10, item: "flint", qty: 1, collected: false },
   { id: "pickup_flint3", x: 28, y: 36, item: "flint", qty: 1, collected: false },
+  { id: "pickup_ether1", x: 24, y: 6, item: "ether", qty: 1, collected: false },
+  { id: "pickup_gold2", x: 26, y: 55, item: "gold", qty: 40, collected: false },
+  { id: "pickup_hi_potion2", x: 44, y: 52, item: "hi_potion", qty: 1, collected: false },
+  { id: "pickup_ether2", x: 75, y: 8, item: "ether", qty: 2, collected: false },
+  { id: "pickup_gold3", x: 80, y: 46, item: "gold", qty: 90, collected: false },
+  { id: "pickup_hi_potion3", x: 78, y: 24, item: "hi_potion", qty: 2, collected: false },
 ];
 
 // The settlement around Old Wren's stall. Its ground is kept clear and the
@@ -272,75 +165,115 @@ const HAMLET_SPOTS = {
   board: { x: 20, y: 36 },
 };
 
+// Stats are written relative to a reference player of the monster's own level
+// (see referencePlayer), so a species keeps its feel from level 1 to 12:
+//   hits: how many of that player's basic attacks it survives
+//   dmg:  share of that player's HP one of its normal hits takes
+//   armour: scales its DEF; exp, gold: multiples of a normal kill's reward
+// role picks the behaviour in MONSTER_ROLES (monsters.js); speed is px/s and
+// vision is in tiles.
 const ENEMIES = {
   slime: {
-    name: "Bog Slime",
-    color: "#59c46b",
-    hp: 22,
-    atk: 6,
-    def: 1,
-    exp: 8,
-    gold: 5,
-    skill: null,
+    name: "Bog Slime", color: "#59c46b", role: "melee",
+    hits: 3.2, dmg: 0.075, armour: 0.5, exp: 0.9, gold: 0.8, speed: 72, vision: 4, windup: 520, verb: "slaps at you!",
     drops: [{ item: "slime_gel", chance: 0.5 }],
   },
   goblin: {
-    name: "Thornback Goblin",
-    color: "#9c7a4a",
-    hp: 32,
-    atk: 9,
-    def: 3,
-    exp: 14,
-    gold: 12,
-    skill: null,
+    name: "Thornback Goblin", color: "#9c7a4a", role: "melee",
+    hits: 3.8, dmg: 0.09, armour: 1, exp: 1, gold: 1.3, speed: 98, vision: 5, windup: 440, verb: "slashes!",
+    drops: [{ item: "flint", chance: 0.2 }],
   },
   wolf: {
-    name: "Shade Wolf",
-    color: "#5c6773",
-    hp: 40,
-    atk: 12,
-    def: 4,
-    exp: 20,
-    gold: 18,
-    skill: { name: "Howl", chance: 0.3, atkMult: 1.6 },
+    name: "Shade Wolf", color: "#5c6773", role: "lunge",
+    hits: 3.6, dmg: 0.09, armour: 0.8, exp: 1.1, gold: 0.9, speed: 116, vision: 6, windup: 400, verb: "bites!",
     drops: [{ item: "wolf_fang", chance: 0.45 }],
+  },
+  boar: {
+    name: "Bristleback Boar", color: "#8a5a3c", role: "charge",
+    hits: 5, dmg: 0.1, armour: 1.6, exp: 1.3, gold: 0.8, speed: 84, vision: 4, windup: 460, verb: "gores you!",
+    drops: [{ item: "boar_hide", chance: 0.5 }, { item: "venison", chance: 0.3 }],
+  },
+  spider: {
+    name: "Webweaver", color: "#6a4a7a", role: "venom",
+    hits: 3.4, dmg: 0.065, armour: 0.7, exp: 1.1, gold: 0.8, speed: 104, vision: 5, windup: 420, verb: "sinks its fangs in!",
+    drops: [{ item: "spider_silk", chance: 0.5 }],
+  },
+  goblin_archer: {
+    name: "Thornback Archer", color: "#7f8a4a", role: "archer",
+    hits: 2.8, dmg: 0.08, armour: 0.6, exp: 1.1, gold: 1.4, speed: 92, vision: 7, windup: 620, verb: "looses an arrow!",
+    drops: [{ item: "stick", chance: 0.4 }],
+  },
+  wisp: {
+    name: "Will-o'-Wisp", color: "#8ee0d8", role: "caster", flying: true,
+    hits: 2.7, dmg: 0.085, armour: 0.3, exp: 1.2, gold: 0.6, speed: 74, vision: 6, windup: 640, verb: "looses a pale flame!",
+    bolt: "wisp_orb", drops: [{ item: "wisp_dust", chance: 0.5 }],
+  },
+  treant: {
+    name: "Rotwood Treant", color: "#5f4a2c", role: "slam",
+    hits: 8, dmg: 0.17, armour: 2, exp: 2, gold: 1.6, speed: 46, vision: 4, windup: 900, verb: "brings its limbs down!", radius: 17,
+    drops: [{ item: "log", chance: 0.8, min: 1, max: 2 }, { item: "rotwood_heart", chance: 0.35 }],
+  },
+  skeleton: {
+    name: "Hollow Soldier", color: "#cfc8b0", role: "melee",
+    hits: 4.2, dmg: 0.095, armour: 1.2, exp: 1.1, gold: 1.1, speed: 88, vision: 5, windup: 480, verb: "swings a rusted blade!",
+    drops: [{ item: "bone_shard", chance: 0.4 }],
+  },
+  skeleton_mage: {
+    name: "Hollow Acolyte", color: "#a88fd0", role: "caster",
+    hits: 3, dmg: 0.095, armour: 0.5, exp: 1.2, gold: 1.3, speed: 70, vision: 6, windup: 680, verb: "hurls a shadow bolt!",
+    bolt: "shadow_bolt", drops: [{ item: "bone_shard", chance: 0.3 }, { item: "ether", chance: 0.08 }],
   },
 };
 
-const RANDOM_ENCOUNTER_TABLE = ["slime", "slime", "goblin", "goblin", "wolf"];
+// Same scale as ENEMIES. `dmg` is one unit of boss damage; each attack in
+// bosses.js multiplies it. A boss wakes when the player comes within `wake` px
+// of its spot and resets once they are more than `leash` px from it.
+const BOSSES = {
+  king_slime: {
+    name: "King Slime", color: "#3fae6a", level: 6, radius: 30, speed: 62, role: "boss",
+    hits: 140, dmg: 0.095, armour: 1.2, exp: 9, gold: 16, wake: 230, leash: 520,
+    drops: [{ item: "slime_gel", chance: 1, min: 4, max: 7 }, { item: "hi_potion", chance: 1 }],
+  },
+  hollow_king: {
+    name: "The Hollow King", color: "#b9a7e0", level: 9, radius: 21, speed: 84, role: "boss",
+    hits: 160, dmg: 0.17, armour: 1.4, exp: 10, gold: 20, wake: 250, leash: 620,
+    drops: [{ item: "bone_shard", chance: 1, min: 3, max: 6 }, { item: "hi_potion", chance: 1, min: 1, max: 2 }],
+  },
+  guardian: {
+    name: "Guardian of the Between", color: "#8e6fce", level: 11, radius: 21, speed: 88, role: "boss", finalBoss: true,
+    hits: 180, dmg: 0.14, armour: 1.4, exp: 12, gold: 26, wake: 900, leash: 760,
+    drops: [{ item: "moonleaf", chance: 1, min: 2, max: 4 }],
+  },
+};
 
-const ENEMY_MIN_LEVEL = 1;
-const ENEMY_MAX_LEVEL = 3;
+const RANK_SCALING = {
+  normal: { hp: 1, atk: 1, exp: 1, gold: 1 },
+  elite: { hp: 3, atk: 1.4, exp: 3, gold: 4 },
+  boss: { hp: 1, atk: 1, exp: 1, gold: 1 },
+};
 
-function instantiateEnemy(id) {
-  const template = ENEMIES[id];
-  const level = ENEMY_MIN_LEVEL + Math.floor(Math.random() * (ENEMY_MAX_LEVEL - ENEMY_MIN_LEVEL + 1));
-  const tier = level - 1; // 0-based scaling steps
+function referencePlayer(level) {
+  return { atk: 12 + 8 * (level - 1), def: 4 + 3 * (level - 1), hp: 60 + 19 * (level - 1) };
+}
+
+function instantiateEnemy(id, level = 1, rank = "normal") {
+  const template = ENEMIES[id] || BOSSES[id];
+  const ref = referencePlayer(level);
+  const scale = RANK_SCALING[rank];
+  const def = Math.round(template.armour * (1 + (level - 1) * 1.6));
   return {
     ...template,
     id,
     level,
-    hp: Math.round(template.hp * (1 + tier * 0.4)),
-    atk: Math.round(template.atk * (1 + tier * 0.25)),
-    def: template.def + tier,
-    exp: Math.round(template.exp * (1 + tier * 0.5)),
-    gold: Math.round(template.gold * (1 + tier * 0.5)),
+    rank,
+    def,
+    hp: Math.round(template.hits * mitigateDamage(ref.atk, def) * scale.hp),
+    // The raw attack whose mitigated result against the reference DEF is `dmg`.
+    atk: Math.round(((template.dmg * ref.hp * (40 + ref.def)) / 40) * scale.atk),
+    exp: Math.round(((25 + 20 * level) / 8) * template.exp * scale.exp),
+    gold: Math.round((4 + 3 * level) * template.gold * scale.gold),
   };
 }
-
-const BOSS = {
-  id: "guardian",
-  finalBoss: true,
-  name: "Guardian of the Between",
-  color: "#8e6fce",
-  hp: 120,
-  atk: 14,
-  def: 6,
-  exp: 100,
-  gold: 100,
-  skill: { name: "Rift Slash", chance: 0.35, atkMult: 1.8 },
-  isBoss: true,
-};
 
 // ---------------------------------------------------------------------------
 // Game clock: everything that used to advance "once per tile walked" (day/
@@ -376,22 +309,10 @@ function isNightTime(turnCount) {
 }
 
 // ---------------------------------------------------------------------------
-// Field monsters - roaming enemies that spawn from tall grass
-// ---------------------------------------------------------------------------
-
-const FIELD_CHASE_MIN = 7;
-const FIELD_CHASE_MAX = 10;
-const DAY_MAX_FIELD_MONSTERS = 3;
-const NIGHT_MAX_FIELD_MONSTERS = 10;
-const FIELD_SPAWN_CHANCE = 0.1;
-const INITIAL_FIELD_MONSTERS = 3;
-
-// ---------------------------------------------------------------------------
 // Live combat tuning - real-time swings/casts/monster attacks, not menus
 // ---------------------------------------------------------------------------
 
 const PLAYER_MOVE_SPEED = 150; // px/s, was 220 - slower for reaction time
-const MONSTER_MOVE_SPEED = 95; // px/s - slower than the player, but free-roaming/diagonal now
 const ATTACK_COOLDOWN_MS = 500;
 
 // ---------------------------------------------------------------------------
@@ -460,7 +381,7 @@ const FIST_SWING_ANIM_MS = 160; // how long a barehanded jab animates for
 const CAST_ANIM_MS = 380; // how long the fireball cast glow (staff/hands) animates for
 const TOOL_SWING_ANIM_MS = 250; // how long the axe/pickaxe lunge animates for
 const RESOURCE_HITS_REQUIRED = 3; // hits needed to fell a tree or break a boulder
-const MONSTER_ATTACK_INTERVAL_MS = 1300;
+const MONSTER_ATTACK_INTERVAL_MS = 900; // from one attack landing to the next wind-up starting
 const FIREBALL_SPEED = 260; // px/s
 const FIREBALL_MAX_LIFE_MS = 1500;
 const FIREBALL_MP_COST = 8;
@@ -533,7 +454,6 @@ const STARVATION_INTERVAL_TILES = 4; // hunger/thirst at 0 costs 1 HP every N ti
 // Basic Trap rather than fought - capped per-map like field monsters.
 // ---------------------------------------------------------------------------
 
-const RABBIT_LIMIT = 2;
 const RABBIT_SPAWN_CHANCE = 0.08;
 const RABBIT_MOVE_SPEED = 110; // px/s
 const TRAP_CATCH_CHANCE = 0.2; // per monster-turn tick, while a rabbit is adjacent to an unloaded trap

@@ -63,14 +63,6 @@ function monstersInRadius(state, x, y, r) {
   });
 }
 
-function hasLineOfSight(state, x1, y1, x2, y2) {
-  const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 10);
-  for (let i = 1; i < steps; i++) {
-    if (projectileBlockedAt(state, x1 + ((x2 - x1) * i) / steps, y1 + ((y2 - y1) * i) / steps)) return false;
-  }
-  return true;
-}
-
 // Where the cursor points in the world, pulled in to `range` of the player.
 function aimPoint(state, range) {
   const [cx, cy] = entityCenter(state.player);

@@ -471,7 +471,7 @@ function renderMap(ctx, state) {
 
   // Rabbits - harmless, no HP bar or level, just a small critter sprite
   for (const animal of state.animals) {
-    drawRabbit(ctx, animal);
+    (ANIMAL_DRAWERS[animal.kind] || drawRabbit)(ctx, animal);
   }
 
   // Forage bursts - a brief sparkle where a bush/herb/sand patch just gave
