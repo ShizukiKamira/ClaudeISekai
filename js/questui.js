@@ -49,7 +49,7 @@ function drawQuestMark(ctx, state, giverId, tileX, tileY, prompt) {
     cx -= ctx.measureText(prompt).width / 2 + 20;
   }
   const bob = Math.round(Math.sin(performance.now() / 260) * 2);
-  drawQuestGlyph(ctx, mark.text, cx, tileY * TILE_SIZE - 19 + bob, mark.color);
+  drawQuestGlyph(ctx, mark.text, cx, tileY * TILE_SIZE - labelLift(tileX, tileY) - 15 + bob, mark.color);
 }
 
 function drawQuestNameplate(ctx, state, tileX, tileY, name, prompt) {

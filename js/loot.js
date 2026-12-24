@@ -416,14 +416,7 @@ function drawCorpse(ctx, state, corpse) {
     state.uiHitboxes.lootButtons.push({ corpseId: corpse.id, x: rect.x - Camera.x, y: rect.y - Camera.y, w: rect.w, h: rect.h });
   }
   if (rarity.rank >= 2) {
-    setFont(ctx, 12, true);
-    ctx.textAlign = "center";
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(10,12,16,0.85)";
-    ctx.strokeText(ITEMS[prize.item].name, cx, cy - 48);
-    ctx.fillStyle = rarity.color;
-    ctx.fillText(ITEMS[prize.item].name, cx, cy - 48);
-    ctx.textAlign = "left";
+    drawOverhead(ctx, (c) => drawLabel(c, ITEMS[prize.item].name, cx, cy - 48, rarity.color, "bold 12px 'Segoe UI', sans-serif"));
   }
   state.uiHitboxes.corpseHitboxes.push({ corpseId: corpse.id, x: cx - Camera.x - 16, y: cy - Camera.y - 16, w: 32, h: 32 });
 }

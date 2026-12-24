@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
-// How the zones look and heal: drawers for their tiles, a colour wash that
-// gives each its own light, and the slow regrowth of whatever was gathered.
+// How the zones look and heal: drawers for their tiles, and the slow regrowth
+// of whatever was gathered.
 // ---------------------------------------------------------------------------
 
 function speckleTile(ctx, px, py, tx, ty, base, specks, count) {
@@ -176,60 +176,12 @@ Object.assign(TILE_DRAWERS, {
 
 for (const t of [TILE.DEAD_TREE, TILE.THICKET, TILE.RUIN, TILE.HOUSE_DOOR, TILE.CRYPT_WALL, TILE.CRYPT_GATE]) PROJECTILE_BLOCKERS.add(t);
 
-// --- zone light ------------------------------------------------------------
-
-const ZONE_WASH = { // r, g, b, alpha
-  glade: [255, 236, 150, 0.05],
-  mire: [70, 66, 24, 0.34],
-  thornwild: [8, 34, 40, 0.34],
-  shrine_reach: [196, 208, 240, 0.22],
-};
-
-let zoneWashCache = null;
-
-// One colour per tile, averaged with its neighbours' so borders fade.
-function zoneWashGrid() {
-  if (zoneWashCache) return zoneWashCache;
-  const zones = overworldZoneGrid();
-  zoneWashCache = zones.map((row, y) => row.map((_, x) => {
-    let r = 0, g = 0, b = 0, a = 0, n = 0;
-    for (let dy = -2; dy <= 2; dy++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        const z = zones[y + dy] && zones[y + dy][x + dx];
-        if (!z) continue;
-        const [zr, zg, zb, za] = ZONE_WASH[z];
-        r += zr * za; g += zg * za; b += zb * za; a += za; n += 1;
-      }
-    }
-    return `rgba(${Math.round(r / a)},${Math.round(g / a)},${Math.round(b / a)},${(a / n).toFixed(3)})`;
-  }));
-  return zoneWashCache;
-}
-
 // Rounds world coordinates to whole screen pixels. Translucent shapes laid
 // edge to edge would otherwise show a seam while the camera is between pixels.
 function screenSnapper(ctx) {
   const { e, f } = ctx.getTransform();
   return { x: (v) => Math.round(v + e) - e, y: (v) => Math.round(v + f) - f };
 }
-
-registerWorldLayer("ground", (ctx, state) => {
-  if (state.location !== "overworld") return;
-  const wash = zoneWashGrid();
-  const snap = screenSnapper(ctx);
-  const x0 = Math.max(0, Math.floor(Camera.x / TILE_SIZE)), x1 = Math.min(MAP_COLS - 1, Math.floor((Camera.x + canvas.width) / TILE_SIZE));
-  const y0 = Math.max(0, Math.floor(Camera.y / TILE_SIZE)), y1 = Math.min(MAP_ROWS - 1, Math.floor((Camera.y + canvas.height) / TILE_SIZE));
-  for (let y = y0; y <= y1; y++) {
-    for (let x = x0; x <= x1;) {
-      let end = x + 1;
-      while (end <= x1 && wash[y][end] === wash[y][x]) end += 1;
-      ctx.fillStyle = wash[y][x];
-      const left = snap.x(x * TILE_SIZE), top = snap.y(y * TILE_SIZE);
-      ctx.fillRect(left, top, snap.x(end * TILE_SIZE) - left, snap.y((y + 1) * TILE_SIZE) - top);
-      x = end;
-    }
-  }
-});
 
 // Mud drags at the feet.
 registerStatSource((player) => (player.inMud ? { moveSpeed: -0.22 } : null));

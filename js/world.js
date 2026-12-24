@@ -1,327 +1,10 @@
 // ---------------------------------------------------------------------------
-// Overworld rendering: tiles, decorations, NPCs, item sparkles, player sprite
+// World rendering: puts the ground, everything standing on it, and whatever
+// floats above together in the right order. The art itself is in tiles.js,
+// sprites.js and monstersprites.js; light is laid over it in lighting.js.
 // ---------------------------------------------------------------------------
 
-// Deterministic per-tile pseudo-random value (stable across frames, unlike
-// Math.random) so speckle/texture patterns don't flicker as the camera pans.
-function pixelHash(x, y, seed = 0) {
-  let h = (x * 374761393 + y * 668265263 + seed * 2246822519) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h = (h ^ (h >>> 16)) >>> 0;
-  return h / 4294967296;
-}
-
-function shadeColor(hex, amt) {
-  const num = parseInt(hex.slice(1), 16);
-  const r = Math.max(0, Math.min(255, (num >> 16) + amt));
-  const g = Math.max(0, Math.min(255, ((num >> 8) & 0xff) + amt));
-  const b = Math.max(0, Math.min(255, (num & 0xff) + amt));
-  return `rgb(${r},${g},${b})`;
-}
-
 const PX_UNIT = TILE_SIZE / 10;
-
-function drawGrassTile(ctx, px, py, tx, ty) {
-  ctx.fillStyle = "#3f7a3f";
-  ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-  const u = PX_UNIT;
-  for (let i = 0; i < 7; i++) {
-    const gx = px + Math.floor(pixelHash(tx, ty, i * 2) * 9) * u;
-    const gy = py + Math.floor(pixelHash(tx, ty, i * 2 + 1) * 9) * u;
-    ctx.fillStyle = i % 2 === 0 ? "#356b35" : "#4d8f4d";
-    ctx.fillRect(gx, gy, u, u);
-  }
-}
-
-function drawTallgrassTile(ctx, px, py, tx, ty) {
-  drawGrassTile(ctx, px, py, tx, ty);
-  const u = PX_UNIT;
-  ctx.fillStyle = "#255c2a";
-  for (let i = 0; i < 5; i++) {
-    const bx = px + Math.floor(pixelHash(tx, ty, i * 3 + 50) * 8) * u;
-    const bh = (2 + Math.floor(pixelHash(tx, ty, i * 3 + 51) * 3)) * u;
-    ctx.fillRect(bx, py + TILE_SIZE - bh, u, bh);
-  }
-  ctx.fillStyle = "#4d9a4d";
-  for (let i = 0; i < 4; i++) {
-    const bx = px + Math.floor(pixelHash(tx, ty, i * 5 + 80) * 8) * u;
-    const bh = (1 + Math.floor(pixelHash(tx, ty, i * 5 + 81) * 3)) * u;
-    ctx.fillRect(bx, py + TILE_SIZE - bh, u, bh);
-  }
-}
-
-function drawWaterTile(ctx, px, py, tx, ty) {
-  ctx.fillStyle = "#2b5f8a";
-  ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-  const u = PX_UNIT;
-  const phase = Math.floor(gameNow() / 300) % 4;
-  ctx.fillStyle = "rgba(255,255,255,0.28)";
-  for (let row = 0; row < 3; row++) {
-    const ry = py + (2 + row * 3) * u;
-    for (let col = 0; col < 10; col++) {
-      if ((col + phase + row) % 4 === 0) ctx.fillRect(px + col * u, ry, u, u);
-    }
-  }
-  ctx.fillStyle = "rgba(8,26,44,0.35)";
-  ctx.fillRect(px, py, TILE_SIZE, u);
-}
-
-function drawRockTile(ctx, px, py, tx, ty) {
-  drawGrassTile(ctx, px, py, tx, ty);
-  const u = PX_UNIT;
-  ctx.fillStyle = "#5f5f58";
-  ctx.fillRect(px + 2 * u, py + 3 * u, 6 * u, 5 * u);
-  ctx.fillStyle = "#8a8a80";
-  ctx.fillRect(px + 3 * u, py + 3 * u, 4 * u, 2 * u);
-  ctx.fillStyle = "#3a3a34";
-  ctx.fillRect(px + 2 * u, py + 7 * u, 6 * u, u);
-  ctx.fillStyle = "#a8a89e";
-  ctx.fillRect(px + 3 * u, py + 4 * u, u, u);
-}
-
-function drawTreeTile(ctx, px, py, tx, ty) {
-  drawGrassTile(ctx, px, py, tx, ty);
-  const u = PX_UNIT;
-  ctx.fillStyle = "#5c4326";
-  ctx.fillRect(px + 4 * u, py + 7 * u, 2 * u, 3 * u);
-  ctx.fillStyle = "#1f3d20";
-  ctx.fillRect(px + 2 * u, py + 2 * u, 6 * u, 6 * u);
-  ctx.fillRect(px + u, py + 3 * u, 8 * u, 4 * u);
-  ctx.fillStyle = "#2f5c30";
-  ctx.fillRect(px + 3 * u, py + 3 * u, 4 * u, 4 * u);
-  ctx.fillStyle = "#4a8a4a";
-  ctx.fillRect(px + 3 * u, py + 2 * u, 2 * u, 2 * u);
-}
-
-function drawFlowerTile(ctx, px, py, tx, ty) {
-  drawGrassTile(ctx, px, py, tx, ty);
-  const u = PX_UNIT;
-  const petal = pixelHash(tx, ty, 99) < 0.5 ? "#e8c9e0" : "#f2e08a";
-  ctx.fillStyle = "#3f8a3f";
-  ctx.fillRect(px + 4 * u, py + 5 * u, u, 3 * u);
-  ctx.fillStyle = petal;
-  ctx.fillRect(px + 2 * u, py + 3 * u, u, u);
-  ctx.fillRect(px + 6 * u, py + 3 * u, u, u);
-  ctx.fillRect(px + 4 * u, py + 2 * u, u, u);
-  ctx.fillRect(px + 4 * u, py + 4 * u, u, u);
-  ctx.fillStyle = "#c9a03a";
-  ctx.fillRect(px + 4 * u, py + 3 * u, u, u);
-}
-
-function drawPathTile(ctx, px, py, tx, ty) {
-  ctx.fillStyle = "#a68a5c";
-  ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-  const u = PX_UNIT;
-  for (let i = 0; i < 5; i++) {
-    const gx = px + Math.floor(pixelHash(tx, ty, i * 2) * 9) * u;
-    const gy = py + Math.floor(pixelHash(tx, ty, i * 2 + 1) * 9) * u;
-    ctx.fillStyle = i % 2 === 0 ? "#8a7048" : "#c7a875";
-    ctx.fillRect(gx, gy, u, u);
-  }
-}
-
-function drawShrineTile(ctx, px, py, tx, ty) {
-  ctx.fillStyle = "#3c7a3f";
-  ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-  const u = PX_UNIT;
-  const glow = 0.6 + Math.sin(gameNow() / 400) * 0.2;
-  ctx.fillStyle = "#5b4a86";
-  ctx.fillRect(px + 2 * u, py + 2 * u, 6 * u, 6 * u);
-  ctx.save();
-  ctx.globalAlpha = glow;
-  ctx.fillStyle = "#e8c97a";
-  ctx.fillRect(px + 3 * u, py + 3 * u, 4 * u, 4 * u);
-  ctx.restore();
-  ctx.fillStyle = "#f6d97a";
-  ctx.fillRect(px + 4 * u, py + 4 * u, 2 * u, 2 * u);
-}
-
-function drawHerbTile(ctx, px, py, tx, ty) {
-  drawGrassTile(ctx, px, py, tx, ty);
-  const u = PX_UNIT;
-  ctx.fillStyle = "#2f6b32";
-  ctx.fillRect(px + 3 * u, py + 4 * u, u, 3 * u);
-  ctx.fillRect(px + 5 * u, py + 3 * u, u, 4 * u);
-  ctx.fillStyle = "#4d9a4d";
-  ctx.fillRect(px + 2 * u, py + 3 * u, u, 2 * u);
-  ctx.fillRect(px + 4 * u, py + 2 * u, u, 2 * u);
-  ctx.fillRect(px + 6 * u, py + 3 * u, u, 2 * u);
-  ctx.fillStyle = "#c9534f";
-  ctx.fillRect(px + 3 * u, py + 4 * u, u, u);
-  ctx.fillRect(px + 5 * u, py + 5 * u, u, u);
-}
-
-function drawMoonleafTile(ctx, px, py, tx, ty) {
-  drawGrassTile(ctx, px, py, tx, ty);
-  const u = PX_UNIT;
-  const glow = 0.55 + Math.sin(gameNow() / 500 + tx * 0.7 + ty * 0.3) * 0.2;
-  ctx.fillStyle = "#3a5c4a";
-  ctx.fillRect(px + 4 * u, py + 5 * u, u, 3 * u);
-  ctx.save();
-  ctx.globalAlpha = glow;
-  ctx.fillStyle = "#cfe8e0";
-  ctx.fillRect(px + 2 * u, py + 3 * u, 2 * u, 2 * u);
-  ctx.fillRect(px + 5 * u, py + 2 * u, 2 * u, 2 * u);
-  ctx.fillRect(px + 3 * u, py + 5 * u, 2 * u, 2 * u);
-  ctx.restore();
-  ctx.fillStyle = "#eaf6f2";
-  ctx.fillRect(px + 4 * u, py + 4 * u, u, u);
-}
-
-function drawRoofTile(ctx, px, py, tx, ty) {
-  ctx.fillStyle = "#7a3a2a";
-  ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-  const u = PX_UNIT;
-  for (let row = 0; row < 5; row++) {
-    ctx.fillStyle = row % 2 === 0 ? "#8a4632" : "#6b2f22";
-    ctx.fillRect(px, py + row * 2 * u, TILE_SIZE, u);
-  }
-  ctx.fillStyle = "rgba(0,0,0,0.25)";
-  ctx.fillRect(px, py, TILE_SIZE, u);
-}
-
-function drawWallTile(ctx, px, py, tx, ty) {
-  ctx.fillStyle = "#6b4a2f";
-  ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-  const u = PX_UNIT;
-  for (let row = 0; row < 5; row++) {
-    ctx.fillStyle = row % 2 === 0 ? "#7a5636" : "#5c4326";
-    ctx.fillRect(px, py + row * 2 * u, TILE_SIZE, 2 * u);
-    ctx.fillStyle = "rgba(0,0,0,0.2)";
-    ctx.fillRect(px, py + row * 2 * u + 2 * u - 1, TILE_SIZE, 1);
-  }
-  // Roughly every third wall tile gets a small shuttered window for detail.
-  if (pixelHash(tx, ty, 200) < 0.3) {
-    ctx.fillStyle = "#2a3a3f";
-    ctx.fillRect(px + 3 * u, py + 3 * u, 4 * u, 3 * u);
-    ctx.fillStyle = "#4a6a72";
-    ctx.fillRect(px + 3 * u, py + 3 * u, 4 * u, u);
-    ctx.strokeStyle = "#3a2a1a";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(px + 3 * u + 0.5, py + 3 * u + 0.5, 4 * u - 1, 3 * u - 1);
-  }
-  ctx.strokeStyle = "rgba(0,0,0,0.3)";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(px + 0.5, py + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
-}
-
-function drawDoorTile(ctx, px, py, tx, ty) {
-  ctx.fillStyle = "#3a2a1a";
-  ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-  const u = PX_UNIT;
-  ctx.fillStyle = "#8a6a45";
-  ctx.fillRect(px + u, py + u, 8 * u, 9 * u);
-  ctx.fillStyle = "#6b4a2f";
-  ctx.fillRect(px + 2 * u, py + 2 * u, 3 * u, 3 * u);
-  ctx.fillRect(px + 5 * u, py + 2 * u, 3 * u, 3 * u);
-  ctx.fillRect(px + 2 * u, py + 6 * u, 3 * u, 3 * u);
-  ctx.fillRect(px + 5 * u, py + 6 * u, 3 * u, 3 * u);
-  ctx.fillStyle = "#e8c97a";
-  ctx.fillRect(px + 7 * u, py + 5 * u, u, u);
-  ctx.strokeStyle = "#2a1a0f";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(px + u + 0.5, py + u + 0.5, 8 * u - 1, 9 * u - 1);
-}
-
-function drawFloorTile(ctx, px, py, tx, ty) {
-  ctx.fillStyle = "#7a5c3e";
-  ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-  const u = PX_UNIT;
-  const plank = (tx + ty) % 2 === 0;
-  ctx.fillStyle = plank ? "#835f3f" : "#6f5236";
-  ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-  ctx.strokeStyle = "rgba(0,0,0,0.2)";
-  ctx.lineWidth = 1;
-  for (let i = 1; i < 4; i++) {
-    ctx.beginPath();
-    ctx.moveTo(px, py + i * (TILE_SIZE / 4));
-    ctx.lineTo(px + TILE_SIZE, py + i * (TILE_SIZE / 4));
-    ctx.stroke();
-  }
-  ctx.strokeStyle = "rgba(0,0,0,0.12)";
-  ctx.beginPath();
-  ctx.moveTo(px + TILE_SIZE / 2, py);
-  ctx.lineTo(px + TILE_SIZE / 2, py + TILE_SIZE);
-  ctx.stroke();
-  for (let i = 0; i < 3; i++) {
-    const kx = px + Math.floor(pixelHash(tx, ty, i * 4) * 8) * u;
-    const ky = py + Math.floor(pixelHash(tx, ty, i * 4 + 1) * 8) * u;
-    ctx.fillStyle = "rgba(0,0,0,0.15)";
-    ctx.fillRect(kx, ky, u, u);
-  }
-}
-
-function drawBushTile(ctx, px, py, tx, ty) {
-  drawGrassTile(ctx, px, py, tx, ty);
-  const u = PX_UNIT;
-  ctx.fillStyle = "#255c2a";
-  ctx.beginPath();
-  ctx.ellipse(px + 5 * u, py + 6 * u, 4.4 * u, 3.2 * u, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#3f8a3f";
-  ctx.beginPath();
-  ctx.ellipse(px + 3.4 * u, py + 5 * u, 2.6 * u, 2 * u, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(px + 6.6 * u, py + 5 * u, 2.6 * u, 2 * u, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#4d9a4d";
-  ctx.beginPath();
-  ctx.ellipse(px + 5 * u, py + 4 * u, 2.8 * u, 2 * u, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#8e3f6e";
-  for (const [dx, dy] of [[-0.7, 0.1], [0.7, -0.2], [0, 0.5], [1.4, 0.4], [-1.4, 0.4]]) {
-    ctx.beginPath();
-    ctx.arc(px + (5 + dx) * u, py + (5 + dy) * u, 0.5 * u, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function drawSandTile(ctx, px, py, tx, ty) {
-  ctx.fillStyle = "#d8c58a";
-  ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-  const u = PX_UNIT;
-  for (let i = 0; i < 8; i++) {
-    const gx = px + Math.floor(pixelHash(tx, ty, i * 2) * 9) * u;
-    const gy = py + Math.floor(pixelHash(tx, ty, i * 2 + 1) * 9) * u;
-    ctx.fillStyle = i % 2 === 0 ? "#c9b06a" : "#e8d9a8";
-    ctx.fillRect(gx, gy, u, u);
-  }
-}
-
-function drawRugTile(ctx, px, py, tx, ty) {
-  drawFloorTile(ctx, px, py, tx, ty);
-  const u = PX_UNIT;
-  ctx.fillStyle = "#8e3f3f";
-  ctx.fillRect(px + u, py + u, 8 * u, 8 * u);
-  ctx.fillStyle = "#a8524f";
-  ctx.fillRect(px + 2 * u, py + 2 * u, 6 * u, 6 * u);
-  ctx.fillStyle = "#c97a4a";
-  ctx.strokeStyle = "#e8c97a";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(px + 2.5 * u, py + 2.5 * u, 5 * u, 5 * u);
-  ctx.fillRect(px + 4 * u, py + 4 * u, 2 * u, 2 * u);
-}
-
-const TILE_DRAWERS = {
-  [TILE.GRASS]: drawGrassTile,
-  [TILE.TREE]: drawTreeTile,
-  [TILE.TALLGRASS]: drawTallgrassTile,
-  [TILE.WATER]: drawWaterTile,
-  [TILE.PATH]: drawPathTile,
-  [TILE.SHRINE]: drawShrineTile,
-  [TILE.ROCK]: drawRockTile,
-  [TILE.FLOWER]: drawFlowerTile,
-  [TILE.HERB]: drawHerbTile,
-  [TILE.MOONLEAF]: drawMoonleafTile,
-  [TILE.ROOF]: drawRoofTile,
-  [TILE.WALL]: drawWallTile,
-  [TILE.DOOR]: drawDoorTile,
-  [TILE.FLOOR]: drawFloorTile,
-  [TILE.RUG]: drawRugTile,
-  [TILE.BUSH]: drawBushTile,
-  [TILE.SAND]: drawSandTile,
-};
 
 // Pixel-fantasy corner brackets, dropped onto any UI panel rect to give it a
 // carved-frame look without touching that panel's own layout code.
@@ -338,212 +21,520 @@ function drawPixelFrameCorners(ctx, x, y, w, h, size, color) {
   ctx.fillRect(x + w - t, y + h - s, t, s);
 }
 
-function renderMap(ctx, state) {
-  const map = state.map;
-  // Only the tiles on screen - the rest of the map costs nothing.
-  const minX = Math.max(0, Math.floor(Camera.x / TILE_SIZE)), maxX = Math.min(map[0].length - 1, Math.floor((Camera.x + canvas.width) / TILE_SIZE));
-  const minY = Math.max(0, Math.floor(Camera.y / TILE_SIZE)), maxY = Math.min(map.length - 1, Math.floor((Camera.y + canvas.height) / TILE_SIZE));
-  for (let y = minY; y <= maxY; y++) {
-    for (let x = minX; x <= maxX; x++) {
-      const tile = map[y][x];
-      const px = x * TILE_SIZE;
-      const py = y * TILE_SIZE;
-      (TILE_DRAWERS[tile] || drawGrassTile)(ctx, px, py, x, y);
+// --- standing things -------------------------------------------------------
+
+const TREE_REACH_ROWS = 3; // rows below the view whose trees reach up into it
+const LIGHT_REACH = 5; // tiles outside the view whose light still falls inside
+
+// Everything with feet, collected each frame as { base, draw } and drawn from
+// the back of the scene to the front.
+let standing = [];
+
+function stand(base, draw) {
+  standing.push({ base, draw });
+}
+
+function drawStanding() {
+  standing.sort((a, b) => a.base - b.base);
+  for (const s of standing) s.draw();
+  standing = [];
+}
+
+// Index of a three-step sway cycle, as if gusts crossed the map.
+function windStep(phase) {
+  const t = gameNow() / 1000;
+  const w = Math.sin(t * 1.25 - phase) + Math.sin(t * 2.9 - phase * 1.7) * 0.45;
+  return w < -0.6 ? 0 : w > 0.6 ? 2 : 1;
+}
+
+// Blades lean away from whoever is wading through them.
+function grassBend(prop, movers) {
+  let push = 0;
+  for (const m of movers) {
+    const dx = prop.x - m.x, dy = prop.y - m.y;
+    if (Math.abs(dx) > 34 || Math.abs(dy) > 22) continue;
+    const near = 1 - Math.hypot(dx / 34, dy / 22);
+    if (near > Math.abs(push)) push = near * (dx < 0 ? -1 : 1);
+  }
+  if (Math.abs(push) < 0.12) return 2 + windStep(prop.phase);
+  return push < 0 ? (push < -0.45 ? 0 : 1) : push > 0.45 ? 6 : 5;
+}
+
+// Eases a canopy or roof toward see-through while the player is behind it.
+function coverOpacity(env, key, covering) {
+  const now = env.fades.get(key) ?? 1, target = covering ? 0.42 : 1;
+  if (now === target) return now;
+  const next = Math.abs(target - now) < 0.04 ? target : now + (target - now) * 0.16;
+  if (next === 1) env.fades.delete(key);
+  else env.fades.set(key, next);
+  return next;
+}
+
+function hidesPlayer(prop, feet) {
+  if (prop.base <= feet.y) return false;
+  const c = prop.canopy;
+  return feet.x + 10 > prop.x + c.x && feet.x - 10 < prop.x + c.x + c.w && feet.y > prop.y + c.y && feet.y - 44 < prop.y + c.y + c.h;
+}
+
+function drawProp(ctx, env, prop, feet, movers, night) {
+  const { frames, kind } = prop;
+  let x = prop.x;
+  if (kind === "grass") {
+    drawFrame(ctx, frames[grassBend(prop, movers)], x, prop.y);
+  } else if (kind === "tree" || kind === "rock") {
+    if (resourceShakes.size) x += resourceShake(prop.tile % env.cols, Math.floor(prop.tile / env.cols));
+    if (prop.canopy) ctx.globalAlpha = coverOpacity(env, prop.tile, hidesPlayer(prop, feet));
+    drawFrame(ctx, frames[frames.length > 1 ? windStep(prop.phase) : 0], x, prop.y);
+    ctx.globalAlpha = 1;
+  } else if (kind === "house") {
+    drawHouse(ctx, env, prop, feet, night);
+  } else if (kind === "moonleaf") {
+    drawFrame(ctx, frames[0], x, prop.y);
+    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(gameNow() / 620 + prop.phase * 9);
+    drawFrame(ctx, frames[1], x, prop.y);
+    ctx.globalAlpha = 1;
+  } else if (kind === "shrine" || kind === "flame") {
+    drawFrame(ctx, frames[Math.floor(gameNow() / (kind === "flame" ? 120 : 150)) % frames.length], x, prop.y);
+    if (kind === "flame") drawEmbers(ctx, x, prop.y - 44, prop.phase);
+  } else drawFrame(ctx, frames[frames.length === 3 ? windStep(prop.phase) : 0], x, prop.y);
+}
+
+function drawHouse(ctx, env, prop, feet, night) {
+  const lit = night > 0.3 && prop.frames.length > 1;
+  const top = prop.y - prop.frames[0].ay * ART;
+  const behind = feet.y <= prop.base && feet.y - 30 > top && feet.x + 8 > prop.x && feet.x - 8 < prop.x + prop.width;
+  ctx.globalAlpha = coverOpacity(env, `house:${prop.x},${prop.y}`, behind);
+  drawFrame(ctx, prop.frames[lit ? 1 : 0], prop.x, prop.y);
+  ctx.globalAlpha = 1;
+  if (prop.chimney) drawSmoke(ctx, prop.chimney.x, prop.chimney.y);
+}
+
+function propLights(prop, night) {
+  if (prop.light) {
+    const l = prop.light;
+    addLight(prop.x, prop.y + l.dy, l.radius, l.color, l.power, l.flicker);
+  }
+  if (prop.windows && night > 0.3) for (const w of prop.windows) addLight(w.x, w.y + 16, 96, "#ffb45c", 0.85 * Math.min(1, night * 1.4));
+}
+
+function collectProps(ctx, env, view, feet, movers, night) {
+  const x0 = Math.max(0, view.x0 - LIGHT_REACH), x1 = Math.min(env.cols - 1, view.x1 + LIGHT_REACH);
+  const y0 = Math.max(0, view.y0 - LIGHT_REACH), y1 = Math.min(env.drawRows - 1, view.y1 + LIGHT_REACH);
+  for (let ty = y0; ty <= y1; ty++) {
+    const rowSeen = ty >= view.y0 - 1 && ty <= view.y1 + TREE_REACH_ROWS;
+    for (let tx = x0; tx <= x1; tx++) {
+      const seen = rowSeen && tx >= view.x0 - 1 && tx <= view.x1 + 1;
+      if (!seen && !GLOWING_TILES.has(env.tile(tx, ty))) continue;
+      const prop = env.prop(tx, ty);
+      if (!prop || prop.kind === "house") continue;
+      if (prop.light) propLights(prop, night);
+      if (!seen) continue;
+      for (let p = prop; p; p = p.next) stand(p.base, () => drawProp(ctx, env, p, feet, movers, night));
     }
   }
+  // Houses hang off one tile but span many, so they are found by their bounds.
+  for (const b of findBuildings(env)) {
+    if (b.x1 < x0 || b.x0 > x1 || b.y1 < y0 || b.y0 - 2 > y1) continue;
+    const prop = env.prop(b.x0, b.y1);
+    if (!prop) continue;
+    propLights(prop, night);
+    stand(prop.base, () => drawProp(ctx, env, prop, feet, movers, night));
+  }
+}
+
+// --- the frame -------------------------------------------------------------
+
+function renderMap(ctx, state) {
+  const map = state.map, p = state.player;
+  const env = terrainEnv(state);
+  // Only the tiles on screen - the rest of the map costs nothing.
+  const view = {
+    x0: Math.max(0, Math.floor(Camera.x / TILE_SIZE)),
+    y0: Math.max(0, Math.floor(Camera.y / TILE_SIZE)),
+    x1: Math.min(env.cols - 1, Math.floor((Camera.x + canvas.width - 1) / TILE_SIZE)),
+    y1: Math.min(env.drawRows - 1, Math.floor((Camera.y + canvas.height - 1) / TILE_SIZE)),
+  };
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  matchLabelDetail(ctx);
+  beginLighting();
+  platesDrawn = [];
+  env.sync(view.x0 - LIGHT_REACH, view.y0 - LIGHT_REACH, view.x1 + LIGHT_REACH, view.y1 + LIGHT_REACH);
+  drawGround(ctx, env, view.x0, view.y0, view.x1, view.y1);
+  prebakeGround(env, view.x0, view.y0, view.x1, view.y1);
 
   drawWorldLayer(ctx, state, "ground");
+  drawFx(ctx, "ground");
+  watchResourceHits(state);
+  collectFloatTexts(state);
 
-  // Item pickups - rendered with their real icon, gently bobbing
-  const t = gameNow() / 300;
-  for (const pickup of state.itemPickups) {
-    if (pickup.collected) continue;
-    const px = pickup.x * TILE_SIZE + TILE_SIZE / 2;
-    const py = pickup.y * TILE_SIZE + TILE_SIZE / 2 + Math.sin(t) * 4;
-    ctx.save();
-    ctx.globalAlpha = 0.5;
-    ctx.fillStyle = "#fff6c9";
-    ctx.beginPath();
-    ctx.arc(px, py, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    const iconId = pickup.item === "class_weapon_upgrade" ? CLASSES[state.player.class].weaponUpgrade : pickup.item;
-    drawItemIcon(ctx, iconId, px, py, TILE_SIZE * 0.7);
-  }
+  const night = currentLocation(state).lit ? 0 : darknessLevel();
+  const [playerX, playerY] = snapToCamera(p.pixelX, p.pixelY);
+  const feet = { x: p.pixelX + TILE_SIZE / 2, y: p.pixelY + FEET_DY };
+  // By dusk a faint glow, by night a lantern's worth.
+  addLight(feet.x, feet.y - 20, 250, "#ffdfb4", 0.25 + 0.67 * night);
 
-  // Placed objects (e.g. campfires, furnaces, bridges the player has built)
-  for (const obj of state.placedObjects) {
-    drawPlacedObject(ctx, obj);
-    if (obj.type === "campfire" && isNearPlayer(state, obj.x, obj.y)) {
-      drawInteractPrompt(ctx, obj.x, obj.y, "Enter: cook or rest");
-    } else if (obj.type === "furnace" && isNearPlayer(state, obj.x, obj.y)) {
-      drawInteractPrompt(ctx, obj.x, obj.y, "Enter: smelt   Hold: pick up");
-    } else if (obj.type === "crafting_table") {
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#e8c97a";
-      ctx.font = "bold 11px 'Segoe UI', sans-serif";
-      ctx.fillText("Crafting Table", obj.x * TILE_SIZE + TILE_SIZE / 2, obj.y * TILE_SIZE - 4);
-      ctx.textAlign = "left";
-      if (isNearPlayer(state, obj.x, obj.y)) {
-        drawInteractPrompt(ctx, obj.x, obj.y, "Enter: open recipes");
-      }
-    } else if (obj.type === "basic_trap") {
-      if (obj.loaded) {
-        ctx.fillStyle = "#e84f4f";
-        ctx.font = "bold 20px 'Segoe UI', sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("!", obj.x * TILE_SIZE + TILE_SIZE / 2, obj.y * TILE_SIZE - 12);
-        ctx.textAlign = "left";
-      }
-      if (isNearPlayer(state, obj.x, obj.y)) {
-        drawInteractPrompt(ctx, obj.x, obj.y, obj.loaded ? "Enter: collect catch" : "Enter: check trap");
-      }
-    } else if (obj.type === "chest" && obj.contents && isNearPlayer(state, obj.x, obj.y)) {
-      drawInteractPrompt(ctx, obj.x, obj.y, "Enter: open chest");
-    }
-  }
+  const inView = (e, margin) => {
+    const x = e.pixelX + TILE_SIZE / 2 - Camera.x, y = e.pixelY + TILE_SIZE / 2 - Camera.y;
+    return x > -margin && x < canvas.width + margin && y > -margin && y < canvas.height + margin;
+  };
+  const monsters = state.monsters.filter((m) => inView(m, 130));
+  const animals = state.animals.filter((a) => inView(a, 60));
+  const movers = [p, ...monsters, ...animals].map((e) => ({ x: e.pixelX + TILE_SIZE / 2, y: e.pixelY + FEET_DY }));
 
-  // Forage popup for any bush/herb/moonleaf/sand tile within reach of the
-  // player - clickable, and identical in effect to the facing+Enter gather.
-  state.uiHitboxes.forageButtons = [];
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      const tx = state.player.tileX + dx;
-      const ty = state.player.tileY + dy;
-      if (map[ty] && FORAGE_SOURCES[map[ty][tx]]) {
-        const rect = drawForagePrompt(ctx, tx, ty);
-        // renderMap draws inside a translate(-Camera.x, -Camera.y), so the
-        // rect above is in world space - convert to canvas/screen space to
-        // match Input.clickPos for hit-testing next frame.
-        state.uiHitboxes.forageButtons.push({
-          tileX: tx,
-          tileY: ty,
-          x: rect.x - Camera.x,
-          y: rect.y - Camera.y,
-          w: rect.w,
-          h: rect.h,
-        });
-      }
-    }
-  }
-
-  // Door label - persistent, like the crafting table's, so it reads clearly
-  // from a distance rather than only when the player is standing next to it.
-  for (const portal of currentLocation(state).portals || []) {
-    if (portal.label) drawDoorLabel(ctx, portal.x, portal.y, portal.label);
-  }
-
-  // Placement preview (ghost) while the player is choosing where to place an
-  // item - it follows the mouse cursor rather than only the facing tile, and
-  // is tinted green/red to show whether the hovered tile is a legal spot.
-  if (state.placingItem) {
-    const target = state.placeHoverTile || facingTile(state.player);
-    const inRange = chebyshevDist(target.x, target.y, state.player.tileX, state.player.tileY) <= PLACEMENT_RANGE;
-    const valid = inRange && canPlaceItemAt(state, state.placingItem, target.x, target.y);
-    ctx.save();
-    ctx.globalAlpha = 0.5;
-    drawPlacedObject(ctx, { type: state.placingItem, x: target.x, y: target.y });
-    ctx.restore();
-    ctx.strokeStyle = valid ? "#7cd68a" : "#e84f4f";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(target.x * TILE_SIZE + 1, target.y * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-  }
-
-  // NPCs
-  for (const npc of state.npcs) {
-    drawCharacter(ctx, npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.color, "down");
-    if (npc.shop) {
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#e8c97a";
-      ctx.font = "bold 11px 'Segoe UI', sans-serif";
-      ctx.fillText(`${npc.name} (${npc.title || "Merchant"})`, npc.x * TILE_SIZE + TILE_SIZE / 2, npc.y * TILE_SIZE - 4);
-      ctx.textAlign = "left";
-      if (isNearPlayer(state, npc.x, npc.y)) {
-        drawInteractPrompt(ctx, npc.x, npc.y);
-      }
-    }
-  }
-
-  // Field monsters
-  for (const monster of state.monsters) {
-    drawFieldMonster(ctx, monster);
-  }
-
-  // Rabbits - harmless, no HP bar or level, just a small critter sprite
-  for (const animal of state.animals) {
-    (ANIMAL_DRAWERS[animal.kind] || drawRabbit)(ctx, animal);
-  }
-
-  // Forage bursts - a brief sparkle where a bush/herb/sand patch just gave
-  // up its loot
-  const nowFx = gameNow();
-  state.forageEffects = state.forageEffects.filter((fx) => nowFx - fx.startedAt < FORAGE_BURST_MS);
-  for (const fx of state.forageEffects) {
-    const t = (nowFx - fx.startedAt) / FORAGE_BURST_MS;
-    ctx.save();
-    ctx.globalAlpha = 1 - t;
-    ctx.strokeStyle = "#e8c97a";
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 5; i++) {
-      const angle = (i / 5) * Math.PI * 2;
-      const r = 6 + t * 16;
-      ctx.beginPath();
-      ctx.moveTo(fx.x + Math.cos(angle) * r, fx.y + Math.sin(angle) * r);
-      ctx.lineTo(fx.x + Math.cos(angle) * (r + 5), fx.y + Math.sin(angle) * (r + 5));
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
+  collectProps(ctx, env, view, feet, movers, night);
+  for (const pickup of state.itemPickups) if (!pickup.collected) stand(pickup.y * TILE_SIZE + FEET_DY, () => drawItemPickup(ctx, state, pickup));
+  for (const obj of state.placedObjects) collectPlacedObject(ctx, state, obj);
+  for (const npc of state.npcs) stand(npc.y * TILE_SIZE + FEET_DY, () => drawNpc(ctx, state, npc));
+  for (const monster of monsters) stand(monster.pixelY + FEET_DY, () => drawFieldMonster(ctx, state, monster));
+  for (const animal of animals) stand(animal.pixelY + FEET_DY, () => drawAnimal(ctx, animal));
 
   // Monster/rabbit corpses - hold their item drops until looted
   state.uiHitboxes.lootButtons = [];
   state.uiHitboxes.corpseHitboxes = [];
   for (const corpse of state.corpses) {
-    drawCorpse(ctx, state, corpse);
+    const prize = rarityOf(corpsePrize(corpse).item);
+    if (prize.rank >= 2) addLight(corpse.x, corpse.y - 20, 80 + prize.rank * 10, prize.color, 0.7);
+    stand(corpse.y + 8, () => drawCorpse(ctx, state, corpse));
   }
+  stand(playerY + FEET_DY, () => drawPlayer(ctx, state, playerX, playerY));
+  drawStanding();
 
-  // Player
-  drawCharacter(ctx, state.player.pixelX, state.player.pixelY, "#f2d9a0", dir8To4(state.player.dir), true, state.player.moving);
-  if (state.player.dash) drawDashStreak(ctx, state.player);
-  drawPlayerFloatText(ctx, state.player);
+  drawForagePrompts(ctx, state);
+  // Door labels are persistent, like the crafting table's, so they read
+  // clearly from a distance rather than only next to the door.
+  for (const portal of currentLocation(state).portals || []) if (portal.label) drawDoorLabel(ctx, portal.x, portal.y, portal.label);
+  if (state.placingItem) drawPlacementGhost(ctx, state);
+  drawForageBursts(ctx, state);
 
-  // Live combat visuals: melee swing, fireball cast glow, and projectiles.
-  // The equipped weapon is always visible at rest, and swaps for the swing
-  // animation itself while one is actively playing.
-  const now = gameNow();
-  const swinging = now - state.player.lastAttackAt < meleeAnimDuration(state.player.meleeAnimKind);
-  if (swinging) {
-    drawMeleeSwing(ctx, state.player);
-  } else {
-    drawWeaponInHand(ctx, state.player);
-  }
-  if (now - state.player.lastCastAt < CAST_ANIM_MS) {
-    drawCastAnimation(ctx, state.player);
-  }
-  if (state.player.toolSwingType && now - state.player.lastToolSwingAt < TOOL_SWING_ANIM_MS) {
-    drawToolSwing(ctx, state.player);
-  }
+  drawAttackMotion(ctx, state, playerX, playerY);
   for (const proj of state.projectiles) {
+    const light = PROJECTILE_LIGHTS[proj.kind] || PROJECTILE_LIGHTS.other;
+    addLight(proj.x, proj.y, light.radius, light.color, light.power);
+    ctx.save();
     (PROJECTILE_DRAWERS[proj.kind] || drawFireball)(ctx, proj);
+    ctx.restore();
   }
 
+  drawFx(ctx, "world");
   renderParticles(ctx, state);
-  drawWorldLayer(ctx, state, "above");
+  drawDrift(ctx, state);
+  if (Camera.y + canvas.height > env.rows * TILE_SIZE && env.drawRows > env.rows) drawForestEdge(ctx, env);
+  // Spell effects and marks shine through the dark.
+  drawOverhead(ctx, (c) => drawWorldLayer(c, state, "above"));
 
-  if (state.fishing.active && state.fishing.phase !== "minigame") {
-    drawFishingLine(ctx, state);
-  }
-
+  if (state.fishing.active && state.fishing.phase !== "minigame") drawFishingLine(ctx, state);
   // "Press F to fish" prompt while facing water with a Fishing Rod and not
   // already fishing.
   if (!state.fishing.active && hasItem(state, "fishing_rod")) {
-    const target = facingTile(state.player);
-    const facingTileType = map[target.y] && map[target.y][target.x];
-    if (facingTileType === TILE.WATER) {
-      drawInteractPrompt(ctx, target.x, target.y, "Press F to fish");
+    const target = facingTile(p);
+    if (map[target.y] && map[target.y][target.x] === TILE.WATER) drawInteractPrompt(ctx, target.x, target.y, "Press F to fish");
+  }
+  ctx.restore();
+}
+
+// Past the last row the woods close in: the same trees, sinking into shade.
+function drawForestEdge(ctx, env) {
+  const top = env.rows * TILE_SIZE - 26, bottom = env.drawRows * TILE_SIZE;
+  ctx.fillStyle = "#070b16";
+  ctx.globalAlpha = 0.085;
+  for (let y = top; y < bottom; y += 8) ctx.fillRect(0, y, env.cols * TILE_SIZE, bottom - y);
+  ctx.globalAlpha = 1;
+}
+
+// --- objects, items and townsfolk -----------------------------------------
+
+function drawItemPickup(ctx, state, pickup) {
+  const x = pickup.x * TILE_SIZE + TILE_SIZE / 2, y = pickup.y * TILE_SIZE;
+  const bob = Math.round(Math.sin(gameNow() / 300 + pickup.x) * 3);
+  drawGroundShadow(ctx, x, y + FEET_DY - 3, 7);
+  ctx.globalAlpha = 0.35 + 0.15 * Math.sin(gameNow() / 260);
+  pixelRing(ctx, x, y + FEET_DY - 3, 16, 6, "#fff6c9", 2);
+  ctx.globalAlpha = 1;
+  addLight(x, y + 18, 60, "#fff0b8", 0.5);
+  const iconId = pickup.item === "class_weapon_upgrade" ? CLASSES[state.player.class].weaponUpgrade : pickup.item;
+  drawItemIcon(ctx, iconId, x, y + 16 + bob, TILE_SIZE * 0.7);
+}
+
+function collectPlacedObject(ctx, state, obj) {
+  const def = OBJECT_SPRITES[obj.type], base = obj.y * TILE_SIZE + FEET_DY;
+  stand(def && def.flat ? -1e9 : base, () => drawPlacedObject(ctx, obj));
+  if (def && def.light) {
+    const l = def.light;
+    addLight(obj.x * TILE_SIZE + TILE_SIZE / 2, base + l.dy, l.radius, l.color, l.power, l.flicker);
+  }
+  if (obj.type === "crafting_table") drawDoorLabel(ctx, obj.x, obj.y, "Crafting Table");
+  if (obj.type === "basic_trap" && obj.loaded) {
+    drawOverhead(ctx, (c) => drawLabel(c, "!", obj.x * TILE_SIZE + TILE_SIZE / 2, obj.y * TILE_SIZE + 4 + Math.round(Math.sin(gameNow() / 200) * 2), "#ff6a5a", "bold 20px 'Segoe UI', sans-serif"));
+  }
+  if (!isNearPlayer(state, obj.x, obj.y)) return;
+  if (obj.type === "campfire") drawInteractPrompt(ctx, obj.x, obj.y, "Enter: cook or rest");
+  else if (obj.type === "furnace") drawInteractPrompt(ctx, obj.x, obj.y, "Enter: smelt   Hold: pick up");
+  else if (obj.type === "crafting_table") drawInteractPrompt(ctx, obj.x, obj.y, "Enter: open recipes");
+  else if (obj.type === "basic_trap") drawInteractPrompt(ctx, obj.x, obj.y, obj.loaded ? "Enter: collect catch" : "Enter: check trap");
+  else if (obj.type === "chest" && obj.contents) drawInteractPrompt(ctx, obj.x, obj.y, "Enter: open chest");
+}
+
+// Townsfolk turn to whoever comes up to them. Only shopkeepers are named
+// here; the quest markers name everyone else.
+function drawNpc(ctx, state, npc) {
+  const dx = state.player.pixelX - npc.x * TILE_SIZE, dy = state.player.pixelY - npc.y * TILE_SIZE;
+  let dir = "down";
+  if (Math.hypot(dx, dy) < TILE_SIZE * 2.4) dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+  drawCharacter(ctx, npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.color, dir, false, false, 12, { npcId: npc.id, look: npc.look, seed: npc.x * 3 + npc.y });
+  if (npc.id === "fox_spirit") addLight(npc.x * TILE_SIZE + TILE_SIZE / 2, npc.y * TILE_SIZE + 14, 90, "#8fd0ff", 0.55);
+  if (!npc.shop) return;
+  drawDoorLabel(ctx, npc.x, npc.y, `${npc.name} (${npc.title || "Merchant"})`);
+  if (isNearPlayer(state, npc.x, npc.y)) drawInteractPrompt(ctx, npc.x, npc.y);
+}
+
+function findNpcAt(state, x, y) {
+  return state.npcs.find((n) => n.x === x && n.y === y);
+}
+
+// Preview of the item being placed. It follows the mouse rather than only the
+// facing tile, tinted by whether the hovered tile is a legal spot.
+function drawPlacementGhost(ctx, state) {
+  const target = state.placeHoverTile || facingTile(state.player);
+  const inRange = chebyshevDist(target.x, target.y, state.player.tileX, state.player.tileY) <= PLACEMENT_RANGE;
+  const valid = inRange && canPlaceItemAt(state, state.placingItem, target.x, target.y);
+  const x = target.x * TILE_SIZE, y = target.y * TILE_SIZE, color = valid ? "#7cd68a" : "#e84f4f";
+  ctx.save();
+  ctx.globalAlpha = 0.2;
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+  ctx.globalAlpha = 0.6;
+  drawPlacedObject(ctx, { type: state.placingItem, x: target.x, y: target.y });
+  ctx.restore();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+}
+
+// --- the player ------------------------------------------------------------
+
+const DASH_TINTS = { mage: "#cbb6ff", swordsman: "#ffb49c", ranger: "#dcffb0" };
+
+function drawPlayer(ctx, state, px, py) {
+  const p = state.player, now = gameNow(), dir = dir8To4(p.dir);
+  const opts = { crouch: p.crouching, ...playerHeldPose(state) };
+  const hurtFor = now - playerHurtAt;
+  if (hurtFor >= 0 && hurtFor < 170) opts.hurt = hurtFor < 90 ? "#ffffff" : "#e8434a";
+
+  if (p.dash) {
+    // Fading copies along the dash, so the fast motion reads clearly.
+    const d = p.dash, t = Math.min(1, (now - d.startedAt) / DASH_DURATION_MS);
+    for (let i = 4; i >= 1; i--) {
+      const e = easeOutCubic(Math.max(0, t - i * 0.13));
+      drawCharacter(ctx, d.fromX + (d.toX - d.fromX) * e, d.fromY + (d.toY - d.fromY) * e, "#f2d9a0", dir, true, true, 12, { tint: DASH_TINTS[p.class] || "#e8c97a", alpha: 0.6 - i * 0.11, shadow: false });
     }
   }
+  drawCharacter(ctx, px, py, "#f2d9a0", dir, true, p.moving || !!p.dash, 12, opts);
 }
+
+// What the player holds and how: at rest, mid-swing, casting, working or
+// fishing. Returns drawCharacter options.
+function playerHeldPose(state) {
+  const p = state.player, now = gameNow(), a = p.facingAngle;
+  if (state.fishing.active) {
+    const f = state.fishing;
+    const aim = Math.atan2(f.targetY * TILE_SIZE - p.pixelY, f.targetX * TILE_SIZE - p.pixelX);
+    const cast = f.phase === "casting" ? Math.max(0, 1 - (now - f.phaseStartedAt) / FISH_CAST_MS) : 0;
+    return { weapon: "fishing_rod", weaponAngle: aim - 0.35 - cast * 1.4, weaponReach: 10 };
+  }
+  if (p.toolSwingType && now - p.lastToolSwingAt < TOOL_SWING_ANIM_MS) {
+    const t = Math.min(1, (now - p.lastToolSwingAt) / TOOL_SWING_ANIM_MS), side = Math.cos(a) < -0.1 ? -1 : 1;
+    return { weapon: p.toolSwingType, weaponAngle: a - side * (1.9 - easeOutCubic(Math.min(1, t * 1.7)) * 2.2), weaponReach: 12 };
+  }
+  const kind = getWeaponKind(p);
+  if (!kind) return {};
+  const t = (now - p.lastAttackAt) / meleeAnimDuration(p.meleeAnimKind);
+  if (t >= 0 && t < 1) {
+    if (kind === "bow") return { weapon: p.weapon, weaponAngle: a, weaponReach: 11 - Math.sin(t * Math.PI) * 3, drawn: t < 0.3 };
+    if (p.meleeAnimKind === "staff") return { weapon: p.weapon, weaponAngle: a, weaponReach: 6 + Math.sin(easeOutCubic(t) * Math.PI) * 24 };
+    if (p.meleeAnimKind !== "fists") return { weapon: p.weapon, weaponAngle: a - SWING_HALF_SPREAD + easeOutCubic(t) * SWING_HALF_SPREAD * 2, weaponReach: kind === "dagger" ? 22 : 14 };
+  }
+  if (now - p.lastCastAt < CAST_ANIM_MS) {
+    // A blade is put away for a spell: both hands are busy.
+    return p.castAnimKind === "staff" ? { weapon: p.weapon, weaponAngle: -Math.PI / 2 + Math.cos(a) * 0.5, weaponReach: 14 } : {};
+  }
+  return { weapon: p.weapon };
+}
+
+// --- attack motion ---------------------------------------------------------
+
+const SWING_HALF_SPREAD = Math.PI / 3; // 60 degrees either side of facing, spanning the melee cone
+
+// Fast start, gentle settle - reused across every combat animation below so
+// swings/thrusts/casts all share the same "snappy but not linear" feel.
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function meleeAnimDuration(kind) {
+  if (kind === "staff") return STAFF_SWING_ANIM_MS;
+  if (kind === "fists") return FIST_SWING_ANIM_MS;
+  return SWING_ANIM_MS;
+}
+
+function drawAttackMotion(ctx, state, px, py) {
+  const p = state.player, now = gameNow();
+  const x = px + TILE_SIZE / 2, y = py + TILE_SIZE / 2;
+  const swingT = (now - p.lastAttackAt) / meleeAnimDuration(p.meleeAnimKind);
+  if (swingT >= 0 && swingT < 1 && getWeaponKind(p) !== "bow") {
+    if (p.meleeAnimKind === "staff") drawThrustTrail(ctx, x, y, p, swingT);
+    else if (p.meleeAnimKind === "fists") drawFistSwing(ctx, x, y, p, swingT);
+    else drawBladeTrail(ctx, x, y, p, swingT);
+  }
+  const castT = (now - p.lastCastAt) / CAST_ANIM_MS;
+  if (castT >= 0 && castT < 1) drawCastGlow(ctx, x, y, p, castT);
+}
+
+// Fills a block with its corner on the art grid, centred near (x, y).
+function artBlock(ctx, x, y, w, h = w) {
+  ctx.fillRect(Math.round((x - w / 2) / ART) * ART, Math.round((y - h / 2) / ART) * ART, w, h);
+}
+
+// Edge, body and tail colours of a weapon's trail.
+function trailColors(player) {
+  const look = weaponLook(player.weapon), r = rampFrom(look.glow || look.tint, 5);
+  return look.glow ? ["#ffffff", look.glow, cssOf(r[1])] : ["#ffffff", cssOf(r[4]), cssOf(r[2])];
+}
+
+// A crescent chasing the blade: thin at the tail, full behind the edge.
+function drawBladeTrail(ctx, x, y, player, t) {
+  const head = -SWING_HALF_SPREAD + easeOutCubic(t) * SWING_HALF_SPREAD * 2;
+  const tail = Math.max(-SWING_HALF_SPREAD - 0.15, head - SWING_HALF_SPREAD * (1.7 - t));
+  const [edge, body, dim] = trailColors(player);
+  const outer = TILE_SIZE * 1.36, steps = 26;
+  ctx.globalAlpha = t < 0.5 ? 1 : (1 - t) * 2;
+  for (let i = 0; i <= steps; i++) {
+    const k = i / steps, a = player.facingAngle + tail + (head - tail) * k;
+    const depth = 4 + 18 * k * k;
+    for (let d = 0; d < depth; d += PX_UNIT) {
+      ctx.fillStyle = d < 4 ? edge : d < depth * 0.55 ? body : dim;
+      artBlock(ctx, x + Math.cos(a) * (outer - d), y + Math.sin(a) * (outer - d), PX_UNIT);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// A staff is thrust, not slashed: streaks run along it to a pop at the tip.
+function drawThrustTrail(ctx, x, y, player, t) {
+  const c = Math.cos(player.facingAngle), s = Math.sin(player.facingAngle);
+  const reach = 20 + Math.sin(easeOutCubic(t) * Math.PI) * 34;
+  const { gem } = weaponLook(player.weapon);
+  ctx.globalAlpha = 0.8 * (1 - t);
+  for (const off of [-8, 8]) {
+    for (let d = 0; d < 7; d++) {
+      ctx.fillStyle = d < 2 ? "#ffffff" : gem;
+      artBlock(ctx, x + c * (reach - d * 5) - s * off, y + s * (reach - d * 5) + c * off, PX_UNIT);
+    }
+  }
+  if (t > 0.35) {
+    const k = (t - 0.35) / 0.65;
+    ctx.globalAlpha = 1 - k;
+    pixelRing(ctx, x + c * 58, y + s * 58, 4 + k * 14, 4 + k * 14, gem);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Barehanded: a quick, small jab with no weapon - fast and unarmed.
+function drawFistSwing(ctx, x, y, player, t) {
+  const c = Math.cos(player.facingAngle), s = Math.sin(player.facingAngle);
+  const reach = TILE_SIZE * (0.35 + Math.sin(easeOutCubic(t) * Math.PI) * 0.45);
+  const fx = x + c * reach, fy = y + s * reach;
+  ctx.fillStyle = "#5a3426";
+  artBlock(ctx, fx, fy, 10);
+  ctx.fillStyle = "#eebb8c";
+  artBlock(ctx, fx, fy, 6);
+  ctx.globalAlpha = 0.7 * (1 - t);
+  ctx.fillStyle = "#ffffff";
+  for (const off of [-6, 0, 6]) artBlock(ctx, fx - c * 14 - s * off, fy - s * 14 + c * off, 4, 2);
+  ctx.globalAlpha = 1;
+}
+
+// Light gathering at the staff's head, or between two open hands.
+function drawCastGlow(ctx, x, y, player, t) {
+  const staff = player.castAnimKind === "staff";
+  const c = Math.cos(player.facingAngle), s = Math.sin(player.facingAngle);
+  const gx = Math.round(staff ? x + c * 14 : x + c * 20), gy = Math.round(staff ? y - 38 : y + s * 16 - 2);
+  const swell = Math.sin(t * Math.PI), color = staff ? weaponLook(player.weapon).gem : "#ffb45a";
+  if (!staff) {
+    ctx.fillStyle = "#eebb8c";
+    for (const off of [-1, 1]) artBlock(ctx, gx - s * off * (12 - t * 5), gy + c * off * (12 - t * 5), 6);
+  }
+  addLight(gx, gy, 110, color, swell);
+  drawOverhead(ctx, (c2) => {
+    const r = Math.round((6 + swell * 10) / 2) * 2;
+    c2.fillStyle = color;
+    c2.globalAlpha = 0.35 * swell;
+    artBlock(c2, gx, gy, r * 2, r * 2 - 8);
+    artBlock(c2, gx, gy, r * 2 - 8, r * 2);
+    c2.globalAlpha = 0.4 + 0.6 * swell;
+    artBlock(c2, gx, gy, r);
+    c2.fillStyle = "#ffffff";
+    artBlock(c2, gx, gy, r / 2);
+    c2.globalAlpha = 1;
+  });
+}
+
+// --- projectiles -----------------------------------------------------------
+
+// projectile kind -> the light it carries; `other` covers unlisted kinds.
+const FAINT_LIGHT = { radius: 34, color: "#ffffff", power: 0.3 };
+const PROJECTILE_LIGHTS = {
+  fireball: { radius: 130, color: "#ff9a4a", power: 1 },
+  slow: { radius: 110, color: "#8ed0ff", power: 0.85 },
+  player_arrow: FAINT_LIGHT,
+  thorn_arrow: FAINT_LIGHT,
+  web: FAINT_LIGHT,
+  poison_arrow: { radius: 60, color: "#a8f06a", power: 0.5 },
+  slime_glob: { radius: 50, color: "#8ce07a", power: 0.5 },
+  wisp_orb: { radius: 100, color: "#8ef0e4", power: 0.9 },
+  shadow_bolt: { radius: 100, color: "#b48cff", power: 0.9 },
+  rift_orb: { radius: 120, color: "#c9a2ff", power: 1 },
+  other: { radius: 100, color: "#ffd9a0", power: 0.8 },
+};
+
+function orbFrame(id, colors, n) {
+  return cachedFrame(`orb:${id}:${n}`, () => {
+    const g = new PixelGrid(18, 18), r = ramp(...colors);
+    g.ball(9, 9, 6 + (n & 1) * 0.6, 6 + (n & 1) * 0.6, r, 0.35, n);
+    g.ball(9 + (n % 2 ? 0.6 : -0.4), 9, 3, 3, [r[2], r[3], WHITE]);
+    return bakeFrame(g, 9, 9);
+  });
+}
+
+// A burning (or freezing) ball with its tail strung out behind it.
+function drawOrb(ctx, proj, id, colors) {
+  const now = gameNow(), speed = Math.hypot(proj.vx || 0, proj.vy || 0) || 1;
+  const ux = (proj.vx || 0) / speed, uy = (proj.vy || 0) / speed;
+  for (let i = 8; i >= 1; i--) {
+    const wob = Math.sin(now / 45 + i * 1.7) * i * 0.5;
+    ctx.globalAlpha = 0.85 * (1 - i / 9);
+    ctx.fillStyle = colors[i < 3 ? 2 : i < 6 ? 1 : 0];
+    artBlock(ctx, proj.x - ux * i * 5 - uy * wob, proj.y - uy * i * 5 + ux * wob, i < 3 ? 8 : i < 6 ? 6 : 4);
+  }
+  ctx.globalAlpha = 1;
+  drawFrame(ctx, orbFrame(id, colors, Math.floor(now / 70) % 4), Math.round(proj.x), Math.round(proj.y));
+}
+
+function drawFireball(ctx, proj) {
+  drawOrb(ctx, proj, "fire", ["#b8342a", "#ee7d2c", "#ffc14d", "#fff3c0"]);
+}
+
+function drawSlowBolt(ctx, proj) {
+  drawOrb(ctx, proj, "ice", ["#2f6fb0", "#5aa8e0", "#a8e0ff", "#f0fcff"]);
+}
+
+// projectile kind -> fn(ctx, proj), in world space
+const PROJECTILE_DRAWERS = {
+  fireball: drawFireball,
+  slow: drawSlowBolt,
+};
+
+// --- fishing ---------------------------------------------------------------
 
 // The line arcs out from the player toward the water tile during "casting",
 // then holds still with a floating bobber; during "bite" the bobber dips
@@ -631,633 +622,195 @@ function drawFishingMinigame(ctx, state) {
   ctx.textAlign = "left";
 }
 
-const SWING_HALF_SPREAD = Math.PI / 3; // 60 degrees either side of facing, spanning the melee cone
+// --- labels and prompts ----------------------------------------------------
+// Drawn over the darkness (see drawOverhead), so they read just as well at
+// night, and lifted clear of whoever stands on the tile.
 
-// Fast start, gentle settle - reused across every combat animation below so
-// swings/thrusts/casts all share the same "snappy but not linear" feel.
-function easeOutCubic(t) {
-  return 1 - Math.pow(1 - t, 3);
+// px above a tile's top edge at which its label sits.
+function labelLift(tileX, tileY) {
+  const npc = findNpcAt(state, tileX, tileY);
+  if (npc) return npc.id === "fox_spirit" ? 26 : 22;
+  const obj = state.placedObjects.find((o) => o.x === tileX && o.y === tileY);
+  const def = obj && OBJECT_SPRITES[obj.type];
+  return def ? Math.max(4, def.ay * ART - FEET_DY + 4) : 4;
 }
-
-function meleeAnimDuration(kind) {
-  if (kind === "staff") return STAFF_SWING_ANIM_MS;
-  if (kind === "fists") return FIST_SWING_ANIM_MS;
-  return SWING_ANIM_MS;
-}
-
-// Dispatches to the animation matching whatever the player swung with -
-// a swordsman's blade, a mage's staff, or a bare-handed jab all read as
-// distinct motions rather than one generic "attack flash".
-function drawMeleeSwing(ctx, player) {
-  if (player.meleeAnimKind === "staff") drawStaffSwing(ctx, player);
-  else if (player.meleeAnimKind === "fists") drawFistSwing(ctx, player);
-  else drawBladeSwing(ctx, player);
-}
-
-// A blade sweeping through the facing direction's 3-tile arc, the sword
-// itself visibly riding along the sweep's leading edge, easing out into
-// its follow-through rather than moving at a flat, linear rate.
-function drawBladeSwing(ctx, player) {
-  const now = gameNow();
-  const tLinear = Math.min(1, (now - player.lastAttackAt) / SWING_ANIM_MS);
-  const t = easeOutCubic(tLinear);
-  const cx = player.pixelX + TILE_SIZE / 2;
-  const cy = player.pixelY + TILE_SIZE / 2;
-  const baseAngle = player.facingAngle;
-  const startAngle = baseAngle - SWING_HALF_SPREAD;
-  const sweepAngle = startAngle + t * (SWING_HALF_SPREAD * 2);
-  const radius = TILE_SIZE * 1.3;
-
-  ctx.save();
-  ctx.globalAlpha = 0.85 * (1 - tLinear * 0.6);
-  ctx.strokeStyle = "#f2f2ec";
-  ctx.lineWidth = 6;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, startAngle, sweepAngle);
-  ctx.stroke();
-
-  // a fainter inner arc gives the blade some visual thickness
-  ctx.globalAlpha *= 0.5;
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius * 0.75, startAngle, sweepAngle);
-  ctx.stroke();
-  ctx.restore();
-
-  // the actual sword, carried at the tip of the sweep so the equipped
-  // weapon is what's visibly doing the cutting
-  const tipX = cx + Math.cos(sweepAngle) * radius * 0.85;
-  const tipY = cy + Math.sin(sweepAngle) * radius * 0.85;
-  ctx.save();
-  ctx.globalAlpha = 1 - tLinear * 0.3;
-  ctx.translate(tipX, tipY);
-  ctx.rotate(sweepAngle + Math.PI / 4);
-  const kind = getWeaponKind(player);
-  if (kind === "dagger") drawDaggerIcon(ctx, 0, 0, TILE_SIZE * 0.75);
-  else drawSwordIcon(ctx, 0, 0, TILE_SIZE * 0.85);
-  ctx.restore();
-}
-
-// A staff doesn't slash - it's swung/thrust like a quarterstaff, lunging
-// forward and snapping back, with a small impact spark at full extension.
-function drawStaffSwing(ctx, player) {
-  const now = gameNow();
-  const tLinear = Math.min(1, (now - player.lastAttackAt) / STAFF_SWING_ANIM_MS);
-  const t = easeOutCubic(tLinear);
-  const cx = player.pixelX + TILE_SIZE / 2;
-  const cy = player.pixelY + TILE_SIZE / 2;
-  const angle = player.facingAngle;
-  const dx = Math.cos(angle), dy = Math.sin(angle);
-  const lunge = Math.sin(t * Math.PI) * TILE_SIZE * 0.7;
-  const tipX = cx + dx * (TILE_SIZE * 0.25 + lunge);
-  const tipY = cy + dy * (TILE_SIZE * 0.25 + lunge);
-  const swingAngle = angle + Math.PI / 2 + (t - 0.5) * 0.8;
-
-  ctx.save();
-  ctx.globalAlpha = 1 - tLinear * 0.25;
-  ctx.translate(tipX, tipY);
-  ctx.rotate(swingAngle);
-  drawStaffIcon(ctx, 0, 0, TILE_SIZE * 0.9, staffGemColor(player.weapon));
-  ctx.restore();
-
-  if (t > 0.6) {
-    const sparkT = (t - 0.6) / 0.4;
-    ctx.save();
-    ctx.globalAlpha = (1 - sparkT) * 0.8;
-    ctx.fillStyle = "#c9b8f0";
-    ctx.beginPath();
-    ctx.arc(tipX, tipY, TILE_SIZE * 0.18 * sparkT, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-}
-
-// Barehanded: a quick, small jab with no weapon icon - fast and unarmed.
-function drawFistSwing(ctx, player) {
-  const now = gameNow();
-  const tLinear = Math.min(1, (now - player.lastAttackAt) / FIST_SWING_ANIM_MS);
-  const t = easeOutCubic(tLinear);
-  const cx = player.pixelX + TILE_SIZE / 2;
-  const cy = player.pixelY + TILE_SIZE / 2;
-  const dx = Math.cos(player.facingAngle), dy = Math.sin(player.facingAngle);
-  const lunge = Math.sin(t * Math.PI) * TILE_SIZE * 0.35;
-  const fx = cx + dx * (TILE_SIZE * 0.3 + lunge);
-  const fy = cy + dy * (TILE_SIZE * 0.3 + lunge);
-
-  ctx.save();
-  ctx.globalAlpha = 1 - tLinear * 0.3;
-  ctx.fillStyle = "#e8b98a";
-  ctx.strokeStyle = "#8a6248";
-  ctx.lineWidth = 1;
-  const s = TILE_SIZE * 0.22;
-  ctx.fillRect(fx - s / 2, fy - s / 2, s, s);
-  ctx.strokeRect(fx - s / 2, fy - s / 2, s, s);
-  ctx.restore();
-}
-
-// The axe/pickaxe lunges forward toward the tile being worked and eases
-// back, growing then shrinking over TOOL_SWING_ANIM_MS.
-function drawToolSwing(ctx, player) {
-  const now = gameNow();
-  const t = Math.min(1, (now - player.lastToolSwingAt) / TOOL_SWING_ANIM_MS);
-  const cx = player.pixelX + TILE_SIZE / 2;
-  const cy = player.pixelY + TILE_SIZE / 2;
-  const angle = player.facingAngle;
-  const dx = Math.cos(angle), dy = Math.sin(angle);
-  const lunge = Math.sin(t * Math.PI) * TILE_SIZE * 0.55;
-  const iconX = cx + dx * (TILE_SIZE * 0.25 + lunge);
-  const iconY = cy + dy * (TILE_SIZE * 0.25 + lunge);
-  const swingAngle = angle + Math.PI / 2 + (t - 0.5) * 1.2;
-
-  ctx.save();
-  ctx.globalAlpha = 1 - t * 0.3;
-  ctx.translate(iconX, iconY);
-  ctx.rotate(swingAngle);
-  if (player.toolSwingType === "pickaxe") {
-    drawPickaxeIcon(ctx, 0, 0, TILE_SIZE * 0.8);
-  } else {
-    drawAxeIcon(ctx, 0, 0, TILE_SIZE * 0.8);
-  }
-  ctx.restore();
-}
-
-function staffGemColor(weaponId) {
-  return weaponId === "wooden_staff" ? "#7aa9c9" : "#8e6fce";
-}
-
-// The equipped weapon carried at rest, whenever no swing animation is
-// currently playing - a swordsman visibly carries their sword, a mage
-// their staff, so the loadout reads at a glance even outside combat.
-function drawWeaponInHand(ctx, player) {
-  const kind = getWeaponKind(player);
-  if (!kind) return;
-  const cx = player.pixelX + TILE_SIZE / 2;
-  const cy = player.pixelY + TILE_SIZE / 2;
-  // Carried slightly forward of center and off to one side, rotating with
-  // the player's continuous facing angle so it reads correctly on diagonals.
-  const angle = player.facingAngle;
-  const fx = Math.cos(angle), fy = Math.sin(angle);
-  const perpX = -fy, perpY = fx;
-  const hx = cx + fx * TILE_SIZE * 0.16 + perpX * TILE_SIZE * 0.3;
-  const hy = cy + fy * TILE_SIZE * 0.16 + perpY * TILE_SIZE * 0.3;
-  if (kind === "staff") {
-    drawStaffIcon(ctx, hx, hy, TILE_SIZE * 0.85, staffGemColor(player.weapon));
-  } else if (kind === "dagger") {
-    drawDaggerIcon(ctx, hx, hy, TILE_SIZE * 0.55);
-  } else {
-    drawSwordIcon(ctx, hx, hy, TILE_SIZE * 0.7);
-  }
-}
-
-// Dispatches the fireball cast glow to a staff channel or a barehanded
-// conjuring gesture, matching drawWeaponInHand/drawMeleeSwing's logic: only
-// an actual staff channels magic, a sword equipped instead falls back to hands.
-function drawCastAnimation(ctx, player) {
-  if (player.castAnimKind === "staff") drawStaffCast(ctx, player);
-  else drawHandsCast(ctx, player);
-}
-
-// The staff is raised toward the cast direction while a glowing orb charges
-// and releases at its tip.
-function drawStaffCast(ctx, player) {
-  const now = gameNow();
-  const tLinear = Math.min(1, (now - player.lastCastAt) / CAST_ANIM_MS);
-  const cx = player.pixelX + TILE_SIZE / 2;
-  const cy = player.pixelY + TILE_SIZE / 2;
-  const dx = Math.cos(player.facingAngle), dy = Math.sin(player.facingAngle);
-  const tipX = cx + dx * TILE_SIZE * 0.5;
-  const tipY = cy + dy * TILE_SIZE * 0.5 - TILE_SIZE * 0.35;
-
-  ctx.save();
-  ctx.globalAlpha = 1 - tLinear * 0.2;
-  drawStaffIcon(ctx, tipX, tipY, TILE_SIZE * 0.9, staffGemColor(player.weapon));
-  ctx.restore();
-
-  drawCastGlow(ctx, tipX, tipY - TILE_SIZE * 0.1, tLinear);
-}
-
-// Barehanded (or a blade instead of a staff): two hands cup a glowing orb
-// that charges and releases in front of the caster.
-function drawHandsCast(ctx, player) {
-  const now = gameNow();
-  const tLinear = Math.min(1, (now - player.lastCastAt) / CAST_ANIM_MS);
-  const cx = player.pixelX + TILE_SIZE / 2;
-  const cy = player.pixelY + TILE_SIZE / 2;
-  const dx = Math.cos(player.facingAngle), dy = Math.sin(player.facingAngle);
-  const ox = cx + dx * TILE_SIZE * 0.42;
-  const oy = cy + dy * TILE_SIZE * 0.42 - TILE_SIZE * 0.05;
-  const perpX = dy, perpY = -dx;
-  const spread = TILE_SIZE * (0.22 - tLinear * 0.1);
-
-  ctx.save();
-  ctx.globalAlpha = 1 - tLinear * 0.2;
-  ctx.fillStyle = "#e8b98a";
-  const hs = TILE_SIZE * 0.16;
-  ctx.beginPath();
-  ctx.arc(ox + perpX * spread, oy + perpY * spread, hs / 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(ox - perpX * spread, oy - perpY * spread, hs / 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  drawCastGlow(ctx, ox, oy, tLinear);
-}
-
-// Shared glow orb: grows then fades over the cast animation's course.
-function drawCastGlow(ctx, x, y, tLinear) {
-  const glowT = Math.sin(Math.min(1, tLinear) * Math.PI);
-  const radius = TILE_SIZE * (0.1 + glowT * 0.22);
-  ctx.save();
-  ctx.globalAlpha = 0.5 * glowT + 0.15;
-  ctx.fillStyle = "#e8935a";
-  ctx.beginPath();
-  ctx.arc(x, y, radius * 1.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 0.85 * glowT + 0.15;
-  ctx.fillStyle = "#f6d97a";
-  ctx.beginPath();
-  ctx.arc(x, y, radius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-// A trail of fading afterimages behind the player while a dash is animating,
-// so the fast (but non-instant) motion reads clearly.
-function drawDashStreak(ctx, player) {
-  const d = player.dash;
-  const t = Math.min(1, (gameNow() - d.startedAt) / DASH_DURATION_MS);
-  for (let i = 1; i <= 3; i++) {
-    const backT = Math.max(0, t - i * 0.12);
-    const ex = easeOutCubic(backT);
-    const gx = d.fromX + (d.toX - d.fromX) * ex;
-    const gy = d.fromY + (d.toY - d.fromY) * ex;
-    ctx.save();
-    ctx.globalAlpha = 0.22 * (1 - i / 4);
-    ctx.fillStyle = "#e8c97a";
-    ctx.fillRect(gx + TILE_SIZE * 0.2, gy + TILE_SIZE * 0.15, TILE_SIZE * 0.6, TILE_SIZE * 0.7);
-    ctx.restore();
-  }
-}
-
-function drawPlayerFloatText(ctx, player) {
-  const cx = player.pixelX + TILE_SIZE / 2;
-  const now = gameNow();
-  ctx.textAlign = "center";
-  if (player.hpFloatText && now < player.hpFloatText.until) {
-    const age = 1 - (player.hpFloatText.until - now) / 700;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, 1 - age);
-    ctx.fillStyle = "#7cd68a";
-    ctx.font = "bold 13px 'Segoe UI', sans-serif";
-    ctx.fillText(player.hpFloatText.text, cx, player.pixelY - 20 - age * 14);
-    ctx.restore();
-  }
-  if (player.mpFloatText && now < player.mpFloatText.until) {
-    const age = 1 - (player.mpFloatText.until - now) / 700;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, 1 - age);
-    ctx.fillStyle = "#4f8dae";
-    ctx.font = "bold 13px 'Segoe UI', sans-serif";
-    ctx.fillText(player.mpFloatText.text, cx, player.pixelY - 36 - age * 14);
-    ctx.restore();
-  }
-  ctx.textAlign = "left";
-}
-
-function drawFireball(ctx, proj) {
-  ctx.save();
-  ctx.fillStyle = "#e8935a";
-  ctx.beginPath();
-  ctx.arc(proj.x, proj.y, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#f6d97a";
-  ctx.beginPath();
-  ctx.arc(proj.x, proj.y, 4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawSlowBolt(ctx, proj) {
-  ctx.save();
-  ctx.globalAlpha = 0.45;
-  ctx.fillStyle = "#8ec9e8";
-  ctx.beginPath();
-  ctx.arc(proj.x, proj.y, 9, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-  drawSlowIcon(ctx, proj.x, proj.y, 14);
-}
-
-// projectile kind -> fn(ctx, proj), in world space
-const PROJECTILE_DRAWERS = {
-  fireball: drawFireball,
-  slow: drawSlowBolt,
-};
 
 function drawDoorLabel(ctx, tileX, tileY, text) {
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#e8c97a";
-  ctx.font = "bold 11px 'Segoe UI', sans-serif";
-  ctx.fillText(text, tileX * TILE_SIZE + TILE_SIZE / 2, tileY * TILE_SIZE - 4);
-  ctx.textAlign = "left";
+  const y = tileY * TILE_SIZE - labelLift(tileX, tileY);
+  drawOverhead(ctx, (c) => drawLabel(c, text, tileX * TILE_SIZE + TILE_SIZE / 2, y, "#f2d58c"));
 }
-
-function drawPlacedObject(ctx, obj) {
-  const px = obj.x * TILE_SIZE;
-  const py = obj.y * TILE_SIZE;
-  const cx = px + TILE_SIZE / 2;
-  const cy = py + TILE_SIZE / 2;
-
-  if (obj.type === "bridge") {
-    ctx.fillStyle = "#a68a5c";
-    ctx.fillRect(px + 2, py + 6, TILE_SIZE - 4, TILE_SIZE - 12);
-    ctx.strokeStyle = "#6b4a2f";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(px + 2, py + 6, TILE_SIZE - 4, TILE_SIZE - 12);
-    for (let i = 0; i < 4; i++) {
-      const lx = px + 6 + i * 8;
-      ctx.beginPath();
-      ctx.moveTo(lx, py + 6);
-      ctx.lineTo(lx, py + TILE_SIZE - 6);
-      ctx.stroke();
-    }
-    return;
-  }
-
-  if (obj.type === "campfire" || obj.type === "fireplace") {
-    const glow = 14 + Math.sin(gameNow() / 200) * 3;
-    ctx.save();
-    ctx.globalAlpha = 0.35;
-    ctx.fillStyle = "#f6a94a";
-    ctx.beginPath();
-    ctx.arc(cx, cy, glow, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-  drawItemIcon(ctx, obj.type, cx, cy, TILE_SIZE * 0.85);
-}
-
-
 
 function isNearPlayer(state, x, y) {
   return chebyshevDist(state.player.tileX, state.player.tileY, x, y) <= 1;
 }
 
+const PROMPT_H = 18;
+
+function promptWidth(text) {
+  return labelSprite(text, "#f2f2ec").w + 6;
+}
+
+function drawPromptBox(ctx, text, cx, bottom, fill, edge) {
+  const w = promptWidth(text), x = Math.round(cx - w / 2), y = bottom - PROMPT_H;
+  ctx.fillStyle = edge;
+  ctx.fillRect(x + 2, y, w - 4, PROMPT_H);
+  ctx.fillRect(x, y + 2, w, PROMPT_H - 4);
+  ctx.fillStyle = fill;
+  ctx.fillRect(x + 2, y + 2, w - 4, PROMPT_H - 4);
+  drawLabel(ctx, text, cx, y + 13, "#f2f2ec");
+}
+
 function drawInteractPrompt(ctx, tileX, tileY, text = "Press Enter to interact") {
-  const cx = tileX * TILE_SIZE + TILE_SIZE / 2;
-  const baseY = tileY * TILE_SIZE - 20;
-  ctx.font = "bold 11px 'Segoe UI', sans-serif";
-  const textW = ctx.measureText(text).width;
-  const boxW = textW + 14;
-  const boxH = 18;
-  ctx.fillStyle = "rgba(10,14,12,0.85)";
-  ctx.fillRect(cx - boxW / 2, baseY - boxH, boxW, boxH);
-  ctx.strokeStyle = "#e8c97a";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(cx - boxW / 2, baseY - boxH, boxW, boxH);
-  ctx.fillStyle = "#f2f2ec";
-  ctx.textAlign = "center";
-  ctx.fillText(text, cx, baseY - 5);
-  ctx.textAlign = "left";
+  const cx = tileX * TILE_SIZE + TILE_SIZE / 2, bottom = tileY * TILE_SIZE - labelLift(tileX, tileY) - 15;
+  drawOverhead(ctx, (c) => drawPromptBox(c, text, cx, bottom, "#12121e", "#c9a45a"));
 }
 
 // Like drawInteractPrompt, but returns its own rect (in the same world-space
 // coordinates it drew in) so renderMap can convert it to a clickable hitbox.
 function drawForagePrompt(ctx, tileX, tileY) {
-  const text = "Forage";
-  const cx = tileX * TILE_SIZE + TILE_SIZE / 2;
-  const baseY = tileY * TILE_SIZE - 20;
-  ctx.font = "bold 12px 'Segoe UI', sans-serif";
-  const textW = ctx.measureText(text).width;
-  const boxW = textW + 20;
-  const boxH = 20;
-  const bx = cx - boxW / 2;
-  const by = baseY - boxH;
-  ctx.fillStyle = "rgba(37,92,42,0.9)";
-  ctx.fillRect(bx, by, boxW, boxH);
-  ctx.strokeStyle = "#9adf7a";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(bx, by, boxW, boxH);
-  ctx.fillStyle = "#f2f2ec";
-  ctx.textAlign = "center";
-  ctx.fillText(text, cx, by + boxH - 6);
-  ctx.textAlign = "left";
-  return { x: bx, y: by, w: boxW, h: boxH };
+  const text = "Forage", w = promptWidth(text);
+  const cx = tileX * TILE_SIZE + TILE_SIZE / 2, bottom = tileY * TILE_SIZE - 8;
+  drawOverhead(ctx, (c) => drawPromptBox(c, text, cx, bottom, "#22522c", "#9adf7a"));
+  return { x: Math.round(cx - w / 2), y: bottom - PROMPT_H, w, h: PROMPT_H };
 }
 
-function drawFieldMonster(ctx, monster) {
-  const radius = monster.isBoss ? 18 : 12;
-  const flashing = monster.hitFlashUntil && gameNow() < monster.hitFlashUntil;
-  drawMonsterSprite(
-    ctx,
-    monster.pixelX,
-    monster.pixelY,
-    flashing ? "#f2f2ec" : monster.enemy.color,
-    dir8To4(monster.dir),
-    radius,
-    monster.moving,
-    monster.isBoss
-  );
-
-  const cx = monster.pixelX + TILE_SIZE / 2;
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#f2f2ec";
-  ctx.font = "bold 11px 'Segoe UI', sans-serif";
-  ctx.font = monster.isBoss ? "bold 11px 'Segoe UI', sans-serif" : "bold 10px 'Segoe UI', sans-serif";
-  const label = monster.isBoss ? monster.enemy.name : `${monster.enemy.name} Lv.${monster.enemy.level}`;
-  ctx.fillText(label, cx, monster.pixelY - 4);
-
-  const maxHp = monster.enemy.hp;
-  const barW = monster.isBoss ? 60 : 32;
-  const barY = monster.pixelY - (monster.isBoss ? 30 : 18);
-  drawBar(ctx, cx - barW / 2, barY, barW, 5, monster.currentHp / maxHp, monster.isBoss ? "#c94f4f" : "#4fae5a");
-
-  if (monster.alert && !monster.isBoss) {
-    ctx.fillStyle = "#e84f4f";
-    ctx.font = "bold 20px 'Segoe UI', sans-serif";
-    ctx.fillText("!", cx, monster.pixelY - 34);
-  }
-
-  if (hasStatus(monster, "slow")) {
-    drawSlowIcon(ctx, monster.pixelX + TILE_SIZE - 6, monster.pixelY + 6, 16);
-  }
-
-  if (monster.floatText && gameNow() < monster.floatText.until) {
-    const remaining = monster.floatText.until - gameNow();
-    const age = 1 - remaining / 700;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, 1 - age);
-    ctx.fillStyle = "#ffdf7a";
-    ctx.font = "bold 13px 'Segoe UI', sans-serif";
-    ctx.fillText(monster.floatText.text, cx, monster.pixelY - 40 - age * 14);
-    ctx.restore();
-  }
-
-  ctx.textAlign = "left";
-}
-
-// A rabbit is just a small tan critter sprite - no HP bar, level, or alert
-// icon, since it never fights back and can only be caught via a trap.
-function drawRabbit(ctx, animal) {
-  const flashing = animal.hitFlashUntil && gameNow() < animal.hitFlashUntil;
-  drawMonsterSprite(ctx, animal.pixelX, animal.pixelY, flashing ? "#f2f2ec" : "#cbb89a", dir8To4(animal.dir), 9, animal.moving, false);
-  const u = PX_UNIT;
-  const baseY = Math.round(animal.pixelY + TILE_SIZE - 2 * u);
-  const cx = Math.round(animal.pixelX + TILE_SIZE / 2);
-  ctx.fillStyle = "#cbb89a";
-  ctx.fillRect(cx - 3 * u, baseY - 9 * u, u, 3 * u);
-  ctx.fillRect(cx + 2 * u, baseY - 9 * u, u, 3 * u);
-  ctx.fillStyle = "#e8d9c5";
-  ctx.fillRect(cx - 3 * u, baseY - 9 * u, u, u);
-  ctx.fillRect(cx + 2 * u, baseY - 9 * u, u, u);
-
-  // A small HP bar, same idea as a field monster's but scaled down - only
-  // shown once it's taken a hit, so an unharmed rabbit stays uncluttered.
-  const maxHp = RABBIT_MAX_HP;
-  if (animal.currentHp != null && animal.currentHp < maxHp) {
-    const barW = 22;
-    drawBar(ctx, cx - barW / 2, animal.pixelY - 12, barW, 4, animal.currentHp / maxHp, "#4fae5a");
-  }
-
-  if (animal.floatText && gameNow() < animal.floatText.until) {
-    const remaining = animal.floatText.until - gameNow();
-    const age = 1 - remaining / 700;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, 1 - age);
-    ctx.fillStyle = "#ffdf7a";
-    ctx.font = "bold 12px 'Segoe UI', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(animal.floatText.text, cx, animal.pixelY - 18 - age * 12);
-    ctx.textAlign = "left";
-    ctx.restore();
-  }
-}
-
-// Small pixel-fantasy humanoid, built on an 8x10-unit grid (unit = TILE_SIZE
-// / 10) so it reads as a blocky sprite rather than a smooth vector shape.
-// A 2-frame leg/arm swap drives the walk cycle whenever `moving` is true.
-function drawCharacter(ctx, px, py, color, dir, isPlayer = false, moving = false, radius = 12) {
-  const scale = radius / 12;
-  const u = Math.max(2, Math.round(PX_UNIT * scale));
-  const gw = 8 * u;
-  const ox = Math.round(px + (TILE_SIZE - gw) / 2);
-  const oy = Math.round(py + (TILE_SIZE - gw) / 2);
-  const walkPhase = moving ? Math.floor(gameNow() / 160) % 2 : 0;
-
-  // shadow
-  ctx.fillStyle = "rgba(0,0,0,0.32)";
-  ctx.beginPath();
-  ctx.ellipse(ox + gw / 2, oy + 8 * u + u / 2, u * 3, u, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  const cloth = color;
-  const clothDark = shadeColor(color, -35);
-  const skin = "#e8b98a";
-  const hair = isPlayer ? "#5c3d24" : "#2a2018";
-
-  // legs (one steps long while the other lifts short, and swap each frame)
-  const legLongH = 3 * u, legShortH = 2 * u;
-  const leftLegH = walkPhase === 1 ? legShortH : legLongH;
-  const rightLegH = walkPhase === 1 ? legLongH : legShortH;
-  ctx.fillStyle = clothDark;
-  ctx.fillRect(ox + 2 * u, oy + 5 * u, 2 * u, leftLegH);
-  ctx.fillRect(ox + 4 * u, oy + 5 * u, 2 * u, rightLegH);
-
-  // arms (counter-swing to the legs)
-  const armLongH = 2 * u, armShortH = u;
-  const leftArmH = walkPhase === 1 ? armLongH : armShortH;
-  const rightArmH = walkPhase === 1 ? armShortH : armLongH;
-  ctx.fillStyle = cloth;
-  ctx.fillRect(ox + u, oy + 2 * u, u, leftArmH);
-  ctx.fillRect(ox + 6 * u, oy + 2 * u, u, rightArmH);
-
-  // torso
-  ctx.fillStyle = cloth;
-  ctx.fillRect(ox + 2 * u, oy + 2 * u, 4 * u, 3 * u);
-  ctx.fillStyle = clothDark;
-  ctx.fillRect(ox + 2 * u, oy + 4 * u, 4 * u, u);
-
-  // head (back of head only when facing away)
-  ctx.fillStyle = dir === "up" ? hair : skin;
-  ctx.fillRect(ox + 2 * u, oy + u, 4 * u, u);
-  ctx.fillStyle = hair;
-  ctx.fillRect(ox + 2 * u, oy, 4 * u, u);
-
-  if (dir !== "up") {
-    ctx.fillStyle = "#211a12";
-    const eyeSize = Math.max(1, Math.floor(u / 2));
-    const eyeY = oy + u + Math.max(1, Math.floor(u / 3));
-    if (dir === "left") {
-      ctx.fillRect(ox + 2 * u + eyeSize, eyeY, eyeSize, eyeSize);
-    } else if (dir === "right") {
-      ctx.fillRect(ox + 6 * u - eyeSize * 2, eyeY, eyeSize, eyeSize);
-    } else {
-      ctx.fillRect(ox + 3 * u - eyeSize, eyeY, eyeSize, eyeSize);
-      ctx.fillRect(ox + 5 * u, eyeY, eyeSize, eyeSize);
+// Forage popup for any bush/herb/moonleaf/sand tile within reach of the
+// player - clickable, and identical in effect to the facing+Enter gather.
+function drawForagePrompts(ctx, state) {
+  const { map, player } = state;
+  state.uiHitboxes.forageButtons = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const tileX = player.tileX + dx, tileY = player.tileY + dy;
+      if (!map[tileY] || !FORAGE_SOURCES[map[tileY][tileX]]) continue;
+      const rect = drawForagePrompt(ctx, tileX, tileY);
+      // The rect is in world space; Input.clickPos is on screen.
+      state.uiHitboxes.forageButtons.push({ tileX, tileY, x: rect.x - Camera.x, y: rect.y - Camera.y, w: rect.w, h: rect.h });
     }
   }
-
-  ctx.strokeStyle = isPlayer ? "#3a2e17" : "#161616";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(ox + 2 * u + 0.5, oy + 0.5, 4 * u - 1, 7 * u - 1);
 }
 
-// A blocky pixel "creature" sprite shared by every field monster/boss - a
-// rectangular body with highlight/shadow bands and a 2-frame squash-hop
-// while it's actively stepping between tiles.
-function drawMonsterSprite(ctx, px, py, color, dir, radius, moving, isBoss) {
-  const scale = radius / 12;
-  const u = Math.max(2, Math.round(PX_UNIT * scale));
-  const cx = Math.round(px + TILE_SIZE / 2);
-  const baseY = Math.round(py + TILE_SIZE - 2 * u);
-  const hop = moving ? Math.floor(gameNow() / 200) % 2 : 0;
-  const bodyH = (hop === 1 ? 5 : 6) * u;
-  const bodyW = (hop === 1 ? 8 : 6) * u;
-  const bodyTop = baseY - bodyH;
-  const bodyLeft = Math.round(cx - bodyW / 2);
+// A brief sparkle where a bush/herb/sand patch just gave up its loot
+function drawForageBursts(ctx, state) {
+  const now = gameNow();
+  state.forageEffects = state.forageEffects.filter((fx) => now - fx.startedAt < FORAGE_BURST_MS);
+  for (const fx of state.forageEffects) {
+    const t = (now - fx.startedAt) / FORAGE_BURST_MS;
+    ctx.globalAlpha = 1 - t;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, r = 6 + easeOutCubic(t) * (i % 2 ? 26 : 18);
+      ctx.fillStyle = i % 2 ? "#ffffff" : "#c8f08a";
+      artBlock(ctx, fx.x + Math.cos(a) * r, fx.y + Math.sin(a) * r - t * 10, i % 2 ? 2 : 4);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
 
-  ctx.fillStyle = "rgba(0,0,0,0.32)";
-  ctx.beginPath();
-  ctx.ellipse(cx, baseY + u / 2, u * 3, u, 0, 0, Math.PI * 2);
-  ctx.fill();
+// --- monsters --------------------------------------------------------------
 
-  const dark = shadeColor(color, -40);
-  const light = shadeColor(color, 35);
+const PLATE_CALM_RANGE = TILE_SIZE * 7; // calm monsters further off go unnamed
+const ALERT_MARK_MS = 1100;
+const PLATE_BAR_COLORS = { normal: ["#e06a50", "#b83a3a"], elite: ["#ffcf6a", "#e0922e"], boss: ["#ff7a6a", "#c4303e"] };
+const plateMemory = new WeakMap(); // monster -> { hp (eased), alert, alertAt }
+let platesDrawn = []; // [x0, y0, x1, y1] of this frame's plates
 
-  ctx.fillStyle = color;
-  ctx.fillRect(bodyLeft, bodyTop, bodyW, bodyH);
+// Lifts a plate of the given size clear of those already up, so a pack's
+// names stack instead of printing over each other.
+function clearPlateBottom(cx, bottom, w, h) {
+  const x0 = cx - w / 2, x1 = cx + w / 2;
+  for (let tries = 0; tries < 4; tries++) {
+    const hit = platesDrawn.find((r) => x0 < r[2] && x1 > r[0] && bottom - h < r[3] && bottom > r[1]);
+    if (!hit) break;
+    bottom = hit[1] - 1;
+  }
+  platesDrawn.push([x0, bottom - h, x1, bottom]);
+  return bottom;
+}
+
+function drawFieldMonster(ctx, state, monster) {
+  const head = drawMonsterBody(ctx, monster);
+  drawOverhead(ctx, (c) => drawMonsterPlate(c, state, monster, head));
+}
+
+function drawMonsterPlate(ctx, state, monster, head) {
+  const { enemy } = monster, rank = rankOf(monster), now = gameNow(), p = state.player;
+  const cx = Math.round(monster.pixelX + TILE_SIZE / 2);
+  let mem = plateMemory.get(monster);
+  if (!mem) plateMemory.set(monster, (mem = { hp: monster.currentHp, alert: !!monster.alert, alertAt: -1e9 }));
+  if (monster.alert && !mem.alert) mem.alertAt = now;
+  mem.alert = !!monster.alert;
+  mem.hp = Math.max(monster.currentHp, mem.hp + (monster.currentHp - mem.hp) * 0.08);
+
+  const hurt = monster.currentHp < enemy.hp;
+  const far = Math.hypot(p.pixelX - monster.pixelX, p.pixelY - monster.pixelY) > PLATE_CALM_RANGE;
+  if (rank === "normal" && !hurt && !monster.alert && far) return;
+
+  const barred = hurt || monster.alert;
+  const label = rank === "boss" ? enemy.name : `${enemy.name} Lv.${enemy.level}`;
+  const font = `bold ${rank === "boss" ? 12 : 10}px 'Segoe UI', sans-serif`;
+  let y = clearPlateBottom(cx, Math.round(monster.pixelY + FEET_DY - head - 4), labelSprite(label, RANK_COLORS[rank], font).w - 6, barred ? 22 : 12);
+  if (barred) {
+    const w = rank === "boss" ? 64 : rank === "elite" ? 42 : 34;
+    drawPlateBar(ctx, cx - w / 2, y - 6, w, monster.currentHp / enemy.hp, mem.hp / enemy.hp, rank);
+    y -= 10;
+  }
+  const width = drawLabel(ctx, label, cx, y - 1, RANK_COLORS[rank], font);
+  if (rank === "elite") drawPlateCrown(ctx, cx - Math.ceil(width / 2) - 14, y - 9);
+  activeStatuses(monster).forEach((s, i) => {
+    const x = cx + Math.ceil(width / 2) + 5 + i * 9;
+    ctx.fillStyle = "#17121f";
+    ctx.fillRect(x, y - 9, 8, 8);
+    ctx.fillStyle = STATUS_DEFS[s.id].color;
+    ctx.fillRect(x + 1, y - 8, 6, 6);
+  });
+  if (now - mem.alertAt < ALERT_MARK_MS && rank !== "boss") {
+    const t = (now - mem.alertAt) / ALERT_MARK_MS, hop = t < 0.15 ? Math.sin((t / 0.15) * Math.PI) * 6 : 0;
+    drawLabel(ctx, "!", cx, y - 14 - Math.round(hop), "#ff6a5a", "bold 20px 'Segoe UI', sans-serif");
+  }
+}
+
+// The mark of an elite, beside its name.
+function drawPlateCrown(ctx, x, y) {
+  ctx.fillStyle = "#17121f";
+  ctx.fillRect(x - 1, y - 1, 14, 10);
+  ctx.fillStyle = "#f6c945";
+  ctx.fillRect(x + 1, y + 4, 10, 3);
+  for (const dx of [1, 5, 9]) ctx.fillRect(x + dx, y + 1, 2, 4);
+  ctx.fillStyle = "#fff0b0";
+  ctx.fillRect(x + 1, y + 1, 2, 1);
+  ctx.fillRect(x + 5, y + 1, 2, 1);
+  ctx.fillRect(x + 9, y + 1, 2, 1);
+}
+
+// `ghost` is the fraction the pale chip still shows while it drains.
+function drawPlateBar(ctx, x, y, w, frac, ghost, rank) {
+  const inner = w - 4, [light, dark] = PLATE_BAR_COLORS[rank];
+  const fill = Math.max(frac > 0 ? 1 : 0, Math.round(inner * Math.min(1, frac)));
+  ctx.fillStyle = "#17121f";
+  ctx.fillRect(x, y, w, 7);
+  ctx.fillStyle = "#3a2a34";
+  ctx.fillRect(x + 2, y + 2, inner, 3);
+  ctx.fillStyle = "#f4e6c4";
+  ctx.fillRect(x + 2, y + 2, Math.round(inner * Math.min(1, ghost)), 3);
   ctx.fillStyle = light;
-  ctx.fillRect(bodyLeft + u, bodyTop, bodyW - 2 * u, u);
+  ctx.fillRect(x + 2, y + 2, fill, 1);
   ctx.fillStyle = dark;
-  ctx.fillRect(bodyLeft, bodyTop + bodyH - u, bodyW, u);
-
-  if (dir !== "up") {
-    ctx.fillStyle = "#1a1a1a";
-    const eyeSize = Math.max(1, Math.floor(u / 2));
-    const eyeY = bodyTop + u * 1.5;
-    if (dir === "left") {
-      ctx.fillRect(Math.round(bodyLeft + bodyW * 0.3), eyeY, eyeSize, eyeSize);
-    } else if (dir === "right") {
-      ctx.fillRect(Math.round(bodyLeft + bodyW * 0.7 - eyeSize), eyeY, eyeSize, eyeSize);
-    } else {
-      ctx.fillRect(Math.round(bodyLeft + bodyW * 0.32), eyeY, eyeSize, eyeSize);
-      ctx.fillRect(Math.round(bodyLeft + bodyW * 0.68 - eyeSize), eyeY, eyeSize, eyeSize);
-    }
-  }
-
-  if (isBoss) {
-    ctx.fillStyle = dark;
-    ctx.fillRect(bodyLeft + u, bodyTop - u, u, u);
-    ctx.fillRect(bodyLeft + bodyW - 2 * u, bodyTop - u, u, u);
-  }
-
-  ctx.strokeStyle = "#161616";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(bodyLeft + 0.5, bodyTop + 0.5, bodyW - 1, bodyH - 1);
+  ctx.fillRect(x + 2, y + 3, fill, 2);
 }
 
-function findNpcAt(state, x, y) {
-  return state.npcs.find((n) => n.x === x && n.y === y);
+// Game has no level, name or alert mark, since it never fights back.
+function drawAnimal(ctx, animal) {
+  const kind = animal.kind || "rabbit";
+  if (!MONSTER_SPRITES[kind] && ANIMAL_DRAWERS[kind]) return ANIMAL_DRAWERS[kind](ctx, animal);
+  const id = MONSTER_SPRITES[kind] ? kind : "rabbit", def = MONSTER_SPRITES[id], anim = animal.moving ? "move" : "idle";
+  const maxHp = typeof ANIMAL_DEFS !== "undefined" && ANIMAL_DEFS[kind] ? ANIMAL_DEFS[kind].hp : RABBIT_MAX_HP;
+  const n = Math.floor((gameNow() + entitySeed(animal)) / (animal.moving ? def.moveMs : def.idleMs || 420)) % MONSTER_FRAMES[anim];
+  const x = Math.round(animal.pixelX + TILE_SIZE / 2), y = Math.round(animal.pixelY + FEET_DY);
+  const frame = speciesFrame(id, dir8To4(animal.dir || "down"), anim, n);
+  drawGroundShadow(ctx, x, y, def.shadow);
+  const flash = animal.hitFlashUntil && gameNow() < animal.hitFlashUntil;
+  drawFrame(ctx, frame, x, y, flash ? { image: tintedFrame(frame, "#ffffff") } : undefined);
+  if (animal.currentHp != null && animal.currentHp < maxHp) {
+    drawOverhead(ctx, (c) => drawPlateBar(c, x - 12, y - headHeight(id) - 10, 24, animal.currentHp / maxHp, 0, "normal"));
+  }
 }

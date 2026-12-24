@@ -175,9 +175,7 @@ function renderPortrait(ctx, x, y, size, color) {
   ctx.beginPath();
   ctx.rect(x, y, size, size);
   ctx.clip();
-  ctx.translate(x + size / 2 - TILE_SIZE, y - 2);
-  ctx.scale(2, 2);
-  drawCharacter(ctx, 0, 0, "#f2d9a0", "down", true, false);
+  drawCharacterPortrait(ctx, x, y, size, "#f2d9a0");
   ctx.restore();
   ctx.strokeStyle = "#1a1208";
   ctx.lineWidth = 2;

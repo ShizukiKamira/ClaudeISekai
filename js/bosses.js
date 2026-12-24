@@ -574,12 +574,6 @@ registerWorldLayer("above", (ctx, state) => {
   for (const m of state.monsters) {
     if (m.enemy.rank !== "elite") continue;
     const cx = Math.round(m.pixelX + TILE_SIZE / 2);
-    const top = Math.round(m.pixelY) - 32;
-    ctx.fillStyle = "#3a2a0a";
-    ctx.fillRect(cx - 9, top - 7, 18, 10);
-    ctx.fillStyle = "#f6d24a"; // a little crown
-    ctx.fillRect(cx - 7, top - 1, 14, 3);
-    for (const dx of [-7, -1.5, 4]) ctx.fillRect(cx + dx, top - 5, 3, 4);
     if (distToPlayer(state, m) > TILE_SIZE * 8) continue;
     ctx.font = "bold 9px 'Segoe UI', sans-serif";
     ctx.textAlign = "center";

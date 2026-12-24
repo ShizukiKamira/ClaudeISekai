@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Everything skills leave in the world: timed effects (explosions, telegraphs,
-// traps, channels), floating combat text, projectile sprites, and the marks
+// traps, channels), projectile sprites, and the marks
 // statuses put on whoever carries them. None of it is saved; it is dropped
 // whenever the player changes place.
 // ---------------------------------------------------------------------------
@@ -8,7 +8,6 @@
 // { layer: "ground"|"above", bornAt, ms, draw(ctx, t, now)?, update(state, now, dt)? }
 // t runs 0 -> 1 over the effect's life. update may return true to end early.
 let worldEffects = [];
-let combatTexts = [];
 
 function addEffect(effect) {
   const full = { layer: "above", bornAt: gameNow(), ms: 400, ...effect };
@@ -18,7 +17,6 @@ function addEffect(effect) {
 
 function clearWorldEffects() {
   worldEffects = [];
-  combatTexts = [];
 }
 
 for (const event of ["newGame", "gameLoaded", "locationEntered", "playerDied"]) GameEvents.on(event, clearWorldEffects);
@@ -29,7 +27,6 @@ registerUpdater(function updateWorldEffects(state, dt) {
   worldEffects = []; // an effect may add new ones while it updates
   const kept = live.filter((fx) => !(fx.update && fx.update(state, now, dt)) && now - fx.bornAt < fx.ms);
   worldEffects = kept.concat(worldEffects);
-  combatTexts = combatTexts.filter((t) => now - t.bornAt < t.ms);
 });
 
 function drawEffects(ctx, layer) {
@@ -46,7 +43,6 @@ registerWorldLayer("ground", (ctx) => drawEffects(ctx, "ground"));
 registerWorldLayer("above", (ctx, state) => {
   drawStatusMarks(ctx, state);
   drawEffects(ctx, "above");
-  drawCombatTexts(ctx);
 });
 
 // --- pixel shapes ----------------------------------------------------------
@@ -92,35 +88,6 @@ function burst(state, x, y, { count = 10, colors, speed = 120, size = 3, life = 
       gravity,
     });
   }
-}
-
-// --- combat text -----------------------------------------------------------
-
-function combatText(x, y, text, { color = "#f2f2ec", size = 13, ms = 800 } = {}) {
-  // Numbers landing together fan out instead of printing over each other.
-  const crowd = combatTexts.filter((t) => gameNow() - t.bornAt < 260 && Math.hypot(t.x0 - x, t.y0 - y) < 26).length;
-  const side = crowd % 2 === 0 ? 1 : -1;
-  combatTexts.push({ x0: x, y0: y, x: x + side * Math.ceil(crowd / 2) * 16, y: y - crowd * 7, text, color, size, ms, bornAt: gameNow() });
-  if (combatTexts.length > 60) combatTexts.shift();
-}
-
-function drawCombatTexts(ctx) {
-  const now = gameNow();
-  ctx.save();
-  ctx.textAlign = "center";
-  for (const t of combatTexts) {
-    const age = (now - t.bornAt) / t.ms;
-    if (age >= 1) continue;
-    const pop = age < 0.18 ? 1.45 - (age / 0.18) * 0.45 : 1;
-    ctx.globalAlpha = age > 0.6 ? 1 - (age - 0.6) / 0.4 : 1;
-    ctx.font = `bold ${Math.round(t.size * pop)}px 'Segoe UI', sans-serif`;
-    const y = t.y - easeOutCubic(age) * 26;
-    ctx.fillStyle = "rgba(10,12,10,0.85)";
-    for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 2]]) ctx.fillText(t.text, t.x + ox, y + oy);
-    ctx.fillStyle = t.color;
-    ctx.fillText(t.text, t.x, y);
-  }
-  ctx.restore();
 }
 
 // --- projectile sprites ----------------------------------------------------
