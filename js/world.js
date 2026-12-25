@@ -162,6 +162,7 @@ function renderMap(ctx, state) {
   env.sync(view.x0 - LIGHT_REACH, view.y0 - LIGHT_REACH, view.x1 + LIGHT_REACH, view.y1 + LIGHT_REACH);
   drawGround(ctx, env, view.x0, view.y0, view.x1, view.y1);
   prebakeGround(env, view.x0, view.y0, view.x1, view.y1);
+  if (state.mode !== "OVERWORLD" || Dialogue.active) bakeGroundWhileIdle(env, state.player.tileX, state.player.tileY);
 
   drawWorldLayer(ctx, state, "ground");
   drawFx(ctx, "ground");

@@ -662,6 +662,25 @@ function prebakeGround(env, x0, y0, x1, y1) {
   }
 }
 
+// The rest of the map, nearest first, one piece per frame while the player is
+// reading or in a menu: painting costs a few frames nobody can see there.
+function bakeGroundWhileIdle(env, x, y) {
+  if (env.chunks.size >= CHUNK_KEEP) return;
+  let best = null, bestDist = Infinity;
+  for (let cy = 0; cy * CHUNK_TILES < env.drawRows; cy++) {
+    for (let cx = 0; cx * CHUNK_TILES < env.cols; cx++) {
+      const chunk = env.chunks.get(cy * 4096 + cx);
+      const wet = chunk && chunk.water && [...Array(WATER_FRAMES).keys()].find((n) => !chunk.water.frames[n]);
+      if (chunk && (!chunk.water || wet === undefined)) continue;
+      const dist = Math.hypot((cx + 0.5) * CHUNK_TILES - x, (cy + 0.5) * CHUNK_TILES - y);
+      if (dist < bestDist) { best = { cx, cy, chunk, wet }; bestDist = dist; }
+    }
+  }
+  if (!best) return;
+  if (best.chunk) waterFrame(env, best.chunk, best.wet);
+  else env.chunk(best.cx, best.cy);
+}
+
 // --- flat decoration -------------------------------------------------------
 
 const TUFTS = [

@@ -665,6 +665,7 @@ function render() {
       break;
     case "INTRO":
       renderIntroBackdrop();
+      bakeGroundWhileIdle(terrainEnv(state), state.player.tileX, state.player.tileY);
       Dialogue.render(ctx, canvas.width, canvas.height);
       break;
     case "OVERWORLD":
