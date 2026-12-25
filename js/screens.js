@@ -736,7 +736,7 @@ function renderIntroClearing(ctx, lift, rise) {
 // the current location's own respawn point) - progress is never lost.
 const DEATH_GOLD_LOSS = 0.1;
 const DEATH_CLICK_DELAY_MS = 700; // the click that was meant for a monster doesn't skip the screen
-const deathUi = { at: 0, cause: "" };
+const deathUi = { at: 0, cause: "", tip: "" };
 
 GameEvents.on("playerDied", (state, { source }) => {
   const p = state.player;
@@ -744,7 +744,19 @@ GameEvents.on("playerDied", (state, { source }) => {
   if (source && source.enemy) deathUi.cause = `Struck down by ${isBossMonster(source) || source.enemy.rank === "elite" ? "" : "a "}${source.enemy.name}`;
   else if (p.hunger <= 0 || p.thirst <= 0) deathUi.cause = p.thirst <= 0 ? "Taken by thirst" : "Taken by hunger";
   else deathUi.cause = "Your wounds were too much to bear";
+  deathUi.tip = deathTip(state, source);
 });
+
+// The most useful thing to know before trying again.
+function deathTip(state, source) {
+  const p = state.player, points = p.statPoints + p.talentPoints;
+  if (points > 0) return `You have ${points} unspent point${points > 1 ? "s" : ""}. Press I to spend ${points > 1 ? "them" : "it"}.`;
+  if (p.thirst <= 0) return "Stand beside water and press Enter to drink.";
+  if (p.hunger <= 0) return "Old Wren sells food in the hamlet, and berries grow on the bushes.";
+  if (!p.inventory.some((e) => (ITEMS[e.item] || {}).heal)) return "Pell sells potions in the hamlet. One on your hotbar can save you.";
+  if (source && source.enemy && source.enemy.level > p.level + 1) return `That was level ${source.enemy.level} and you are level ${p.level}. Come back stronger.`;
+  return "Glowing ground shows where an attack will land. Dash through it with Q.";
+}
 
 function updateGameOver() {
   const clicked = Input.clickPos && performance.now() - deathUi.at > DEATH_CLICK_DELAY_MS;
@@ -810,7 +822,9 @@ function renderGameOver() {
   drawUiPanel(ctx, cx - 210, 316, 420, 100, { fill: "rgba(14,4,6,0.8)", border: "#8a3a30", corner: 8 });
   ctx.font = `14px ${UI_FONT}`;
   facts.forEach((line, i) => drawHudText(ctx, line, cx, 346 + i * 25, i === 0 && lost > 0 ? "#f6d97a" : UI_TEXT));
-  drawUiOption(ctx, "Wake up", cx, 448, 220, 42, { selected: true });
+  ctx.font = `italic 14px ${UI_FONT}`;
+  drawHudText(ctx, deathUi.tip, cx, 440, "#f6d97a");
+  drawUiOption(ctx, "Wake up", cx, 458, 220, 42, { selected: true });
   ctx.restore();
   drawPanelHint(ctx, canvas.height - 30, "Enter, Space or click to wake up");
 }

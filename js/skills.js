@@ -365,6 +365,19 @@ function assignHotbarSlot(state, slotIdx, itemId) {
   state.player.hotbar[slotIdx] = itemId;
 }
 
+// The first Potion and the first Ether find their own slot; after that the bar
+// is the player's to arrange.
+const AUTO_SLOT_ITEMS = ["potion", "ether"];
+GameEvents.on("itemGained", (state, { item }) => {
+  const p = state.player;
+  if (!AUTO_SLOT_ITEMS.includes(item) || (p.autoSlotted || []).includes(item)) return;
+  p.autoSlotted = [...(p.autoSlotted || []), item];
+  const free = p.hotbar.indexOf(null);
+  if (free < 0 || p.hotbar.includes(item)) return;
+  p.hotbar[free] = item;
+  logEvent(state, `${ITEMS[item].name} is on your hotbar: press ${free + 1} to drink it.`, "info");
+});
+
 function swapHotbarSlots(state, a, b) {
   const bar = state.player.hotbar;
   [bar[a], bar[b]] = [bar[b], bar[a]];

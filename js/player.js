@@ -66,7 +66,7 @@ function createPlayer() {
     mpFloatText: null,
     dashCharges: DASH_MAX_CHARGES,
     dashChargeRegenAt: 0,
-    dash: null, // { active, fromX, fromY, toX, toY, startedAt } while a dash is animating
+    dash: null, // { path, startedAt, durationMs } while a dash is animating
     velX: 0, // current eased velocity (px/s) - ramps toward the input-driven target instead of snapping
     velY: 0,
     knockback: null, // { dx, dy, force, startedAt } while reeling from a hit
@@ -370,6 +370,22 @@ const MOVE_ACCEL_TAU = 0.09; // seconds to ramp up to full speed once a directio
 const MOVE_DECEL_TAU = 0.12; // seconds to coast to a stop once input releases
 const MOVE_STOP_EPS = 3; // px/s - below this (with no input), velocity snaps to exactly 0
 
+// Nothing should put the player inside a wall, but if anything does (a gate
+// closing, an old save) no step out would be allowed, so they are set beside it.
+function freeFromWall(state, p) {
+  const cx = p.pixelX + TILE_SIZE / 2, cy = p.pixelY + TILE_SIZE / 2;
+  if (!circleHitsSolidTile(state, cx, cy, PLAYER_RADIUS)) return;
+  for (let r = 1; r <= TILE_SIZE * 3; r++) {
+    for (let i = 0; i < 24; i++) {
+      const x = cx + Math.cos((i * Math.PI) / 12) * r, y = cy + Math.sin((i * Math.PI) / 12) * r;
+      if (circleHitsSolidTile(state, x, y, PLAYER_RADIUS)) continue;
+      p.pixelX = x - TILE_SIZE / 2;
+      p.pixelY = y - TILE_SIZE / 2;
+      return;
+    }
+  }
+}
+
 function tryMovePlayer(state, dt) {
   const player = state.player;
   if (player.dash) {
@@ -384,6 +400,7 @@ function tryMovePlayer(state, dt) {
     return;
   }
 
+  freeFromWall(state, player);
   const move = Input.moveVector();
   const speed = effectivePlayerSpeed(player);
   const targetVX = move ? move.x * speed : 0;
@@ -555,31 +572,23 @@ function updateDashCharges(state) {
   if (p.dashCharges < DASH_MAX_CHARGES) p.dashChargeRegenAt = gameNow() + DASH_RECHARGE_MS;
 }
 
-// Walks a small step at a time from the entity's current position up to
-// maxDist along dirVec, resolving collision axis-by-axis exactly like
-// moveWithCollision, so a dash slides along/stops at a wall instead of
-// punching through it.
-function computeDashEndpoint(state, entity, dirVec, maxDist) {
-  const stepPx = 4;
-  let cx = entity.pixelX + TILE_SIZE / 2, cy = entity.pixelY + TILE_SIZE / 2;
-  let traveled = 0;
-  while (traveled < maxDist) {
+// Walks a small step at a time from the player's position up to maxDist along
+// dirVec, sliding along walls exactly like moveWithCollision, and returns every
+// spot it passed. The dash replays these: a straight line to the last one could
+// cut a corner, and a dash cut short there would leave the player in the wall.
+function computeDashPath(state, p, dirVec, maxDist) {
+  const stepPx = 2;
+  let cx = p.pixelX + TILE_SIZE / 2, cy = p.pixelY + TILE_SIZE / 2;
+  const path = [{ x: p.pixelX, y: p.pixelY }];
+  for (let traveled = 0; traveled < maxDist; traveled += stepPx) {
     const len = Math.min(stepPx, maxDist - traveled);
-    let moved = false;
-    const nx = cx + dirVec[0] * len;
-    if (!circleBlocked(state, nx, cy, PLAYER_RADIUS, entity)) {
-      cx = nx;
-      moved = true;
-    }
-    const ny = cy + dirVec[1] * len;
-    if (!circleBlocked(state, cx, ny, PLAYER_RADIUS, entity)) {
-      cy = ny;
-      moved = true;
-    }
-    if (!moved) break;
-    traveled += len;
+    const fromX = cx, fromY = cy;
+    if (!circleBlocked(state, cx + dirVec[0] * len, cy, PLAYER_RADIUS, p)) cx += dirVec[0] * len;
+    if (!circleBlocked(state, cx, cy + dirVec[1] * len, PLAYER_RADIUS, p)) cy += dirVec[1] * len;
+    if (cx === fromX && cy === fromY) break;
+    path.push({ x: cx - TILE_SIZE / 2, y: cy - TILE_SIZE / 2 });
   }
-  return { x: cx - TILE_SIZE / 2, y: cy - TILE_SIZE / 2 };
+  return path;
 }
 
 function tryStartDash(state) {
@@ -604,18 +613,21 @@ function startDash(state, angle, distance, durationMs) {
   p.facingAngle = angle;
   p.dir = angleToDir8(angle);
   p.knockback = null;
-  const endpoint = computeDashEndpoint(state, p, [Math.cos(angle), Math.sin(angle)], distance);
-  p.dash = { fromX: p.pixelX, fromY: p.pixelY, toX: endpoint.x, toY: endpoint.y, startedAt: now, durationMs };
+  p.dash = { path: computeDashPath(state, p, [Math.cos(angle), Math.sin(angle)], distance), startedAt: now, durationMs };
   p.invulnerableUntil = Math.max(p.invulnerableUntil, now + durationMs + DASH_GRACE_MS);
+}
+
+function dashSpot(dash, t) {
+  return dash.path[Math.round((dash.path.length - 1) * easeOutCubic(t))];
 }
 
 function updateDash(state, dt) {
   const p = state.player;
   const d = p.dash;
   const t = Math.min(1, (gameNow() - d.startedAt) / (d.durationMs || DASH_DURATION_MS));
-  const eased = easeOutCubic(t);
-  p.pixelX = d.fromX + (d.toX - d.fromX) * eased;
-  p.pixelY = d.fromY + (d.toY - d.fromY) * eased;
+  const spot = dashSpot(d, t);
+  p.pixelX = spot.x;
+  p.pixelY = spot.y;
   p.moving = true;
   if (t >= 1) p.dash = null;
 }

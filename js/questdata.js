@@ -206,6 +206,7 @@ const QUESTS = [
       "\"It wasn't his fault, you know. There was something in the road and he swerved. Most people wouldn't have.\"",
       "\"Something small, he said. He told me over and over, that first night. He'd swerved for something small.\"",
       "You remember headlights. A horn. You remember, now, which way you turned the wheel.",
+      "\"Kiri will want a word,\" says Maren. \"The fox. Down by the cabin, where you fell in. It's been sitting there all day, pretending it isn't waiting.\"",
     ],
   },
   {
@@ -558,6 +559,6 @@ const BOUNTY_SPECIES = {
 const QUEST_NAMES = {
   slime: "Bog Slime", goblin: "Thornback Goblin", wolf: "Shade Wolf", boar: "Bristleback Boar", spider: "Webweaver",
   goblin_archer: "Thornback Archer", wisp: "Will-o'-Wisp", treant: "Rotwood Treant", skeleton: "Hollow Soldier", skeleton_mage: "Hollow Acolyte",
-  king_slime: "King Slime", hollow_king: "the Hollow King", guardian: "the Guardian of the Between",
+  king_slime: "King Slime", hollow_king: "the Hollow King", guardian: "the Guardian",
   glade: "Mossy Glade", mire: "Murkmire", thornwild: "the Thornwild", shrine_reach: "Shrine Reach", crypt: "the Hollow Crypt",
 };

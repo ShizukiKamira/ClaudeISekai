@@ -404,7 +404,8 @@ function renderBanners(ctx, state, bossUp) {
     const a = bannerFade(place, ZONE_BANNER_MS);
     if (a > 0) renderPlaceBanner(ctx, place, a);
   }
-  if (level && level.owner === state) {
+  if (level && level.owner === state && bossUp) level.at = hudNow(); // held back until the fight is over
+  else if (level && level.owner === state) {
     const a = bannerFade(level, LEVEL_BANNER_MS);
     if (a > 0) renderLevelBanner(ctx, state, level, a);
   }
@@ -862,11 +863,30 @@ function eventLogOpacity(state, minimized) {
   return awake;
 }
 
+// How solid a panel at `box` should be: it turns see-through while the player,
+// someone to talk to or a hunting monster stands behind it.
+const panelCover = {};
+function hudPanelCover(state, id, box) {
+  const behind = (px, py) => {
+    const x = px - Camera.x, y = py - Camera.y;
+    return x + TILE_SIZE > box.x && x < box.x + box.w && y + TILE_SIZE > box.y && y - TILE_SIZE * 0.8 < box.y + box.h;
+  };
+  const p = state.player;
+  const hiding = !pointInRect(Input.mousePos.x, Input.mousePos.y, box) && (behind(p.pixelX, p.pixelY)
+    || state.npcs.some((n) => behind(n.x * TILE_SIZE, n.y * TILE_SIZE))
+    || state.monsters.some((m) => m.alert && behind(m.pixelX, m.pixelY)));
+  const now = performance.now(), last = panelCover[id] || { solid: 1, at: now };
+  const step = Math.min(0.1, (now - last.at) / 300);
+  const solid = uiClamp(last.solid + (hiding ? -step : step), 0.25, 1);
+  panelCover[id] = { solid, at: now };
+  return solid;
+}
+
 function renderEventLog(ctx, state) {
   const { x, y, w, h } = state.eventLogRect;
   const headerH = EVENT_LOG_HEADER_H;
   const minimized = state.eventLogMinimized;
-  const opacity = eventLogOpacity(state, minimized);
+  const opacity = eventLogOpacity(state, minimized) * hudPanelCover(state, "log", { x, y, w, h: minimized ? headerH : h });
   const hovered = performance.now() - eventLogHoverAt < 60;
   const open = !minimized && opacity > 0.05;
 

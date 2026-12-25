@@ -210,6 +210,13 @@ function trackedQuest(state) {
   return active.find((a) => a.quest.id === questLog(state).tracked) || active[0] || null;
 }
 
+// The next main quest while nobody has been asked for it yet, so that the story
+// always says where it goes next.
+function storyLead(state) {
+  if (activeQuests(state).some((a) => a.quest.type === "main")) return null;
+  return availableQuests(state).find((q) => q.type === "main") || null;
+}
+
 function trackQuest(state, id) {
   questLog(state).tracked = id;
 }
@@ -549,12 +556,13 @@ function openQuestTopic(state, npc, { kind, quest }) {
 
 function offerQuest(state, npc, quest) {
   const objectives = quest.objectives.map((o) => `- ${objectiveLabel(o)}${objectiveNeed(o) > 1 && o.kind !== "level" ? ` x${objectiveNeed(o)}` : ""}`);
-  const tooHard = quest.level > state.player.level + 2;
+  const danger = Math.max(quest.level, ...quest.objectives.map((o) => (o.kind === "boss" ? BOSSES[o.boss].level : 0)));
+  const tooHard = danger > state.player.level + 1;
   npcSay(npc, questLines(state, quest.offer), {
     panel: {
       title: quest.title,
       lines: [
-        { text: `Level ${quest.level}${tooHard ? " - you may want to grow stronger first" : ""}`, color: tooHard ? "#e88a5a" : "#9aa89a" },
+        { text: `Level ${danger}${tooHard ? " - you may want to grow stronger first" : ""}`, color: tooHard ? "#e88a5a" : "#9aa89a" },
         ...objectives,
         { text: `Reward: ${questRewardText(quest)}`, color: "#e8c97a" },
       ],
@@ -769,14 +777,22 @@ function questPlaceSpot(state, { zone, location }) {
 
 const QUEST_BOSS_HOMES = { king_slime: { zone: "mire" }, hollow_king: { location: "crypt" }, guardian: { zone: "shrine_reach" } };
 
+// Where an item still lies in the open; most things to collect have no one place.
+function questPickupSpots(state, item) {
+  const pickups = state.location === "overworld" ? state.itemPickups : ((state.locationStore.overworld || {}).itemPickups || []);
+  return pickups.filter((i) => i.item === item && !i.collected).map((i) => ({ x: i.x, y: i.y, locationId: "overworld" }));
+}
+
 function questObjectiveSpots(state, o) {
   if (o.kind === "talk") return [questNpcSpot(state, o.npc)];
   if (o.kind === "enter") return [questPlaceSpot(state, o)];
+  if (o.kind === "collect") return questPickupSpots(state, o.item);
   if (o.kind !== "kill" && o.kind !== "boss") return [];
   const wanted = o.kind === "boss" ? [o.boss] : o.species ? [].concat(o.species) : null;
+  const safeLevel = o.kind === "boss" ? Infinity : Math.max(state.player.level, o.level || 0) + 2;
   const p = state.player;
   const alive = state.monsters
-    .filter((m) => (!wanted || wanted.includes(m.enemy.id)) && (!o.rank || m.enemy.rank === o.rank))
+    .filter((m) => m.enemy.level <= safeLevel && (!wanted || wanted.includes(m.enemy.id)) && (!o.rank || m.enemy.rank === o.rank))
     .sort((a, b) => dist2D(a.tileX, a.tileY, p.tileX, p.tileY) - dist2D(b.tileX, b.tileY, p.tileX, p.tileY))
     .slice(0, 3)
     .map((m) => ({ x: m.tileX, y: m.tileY, locationId: state.location }));
@@ -810,5 +826,7 @@ function getActiveQuestTargets(state) {
       : quest.objectives.flatMap((o, i) => (isObjectiveDone(state, quest, rec, i) ? [] : questObjectiveSpots(state, o)));
     for (const spot of spots) if (spot) out.push({ ...questSpotFromHere(state, spot), questId: quest.id });
   }
+  const lead = storyLead(state);
+  if (lead) out.push({ ...questSpotFromHere(state, questNpcSpot(state, lead.giver)), questId: lead.id });
   return out;
 }

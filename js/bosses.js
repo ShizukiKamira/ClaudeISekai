@@ -6,6 +6,11 @@
 
 const BOSS_AWAY_MS = 1800; // out of its reach this long and it gives up
 
+function bossLevel(state, bossId) {
+  const { level, maxLevel = level } = BOSSES[bossId];
+  return Math.min(maxLevel, Math.max(level, state.player.level));
+}
+
 function spawnBossMonster(state, x, y, bossId = "guardian") {
   // The arch calls the Guardian to the middle of its court, not into the
   // narrow strip behind the shrine.
@@ -14,7 +19,7 @@ function spawnBossMonster(state, x, y, bossId = "guardian") {
     x = 60;
     y = 7;
   }
-  const enemy = instantiateEnemy(bossId, BOSSES[bossId].level, "boss");
+  const enemy = instantiateEnemy(bossId, bossLevel(state, bossId), "boss");
   enemy.isBoss = true;
   const boss = createMonster(x, y, enemy);
   Object.assign(boss, {

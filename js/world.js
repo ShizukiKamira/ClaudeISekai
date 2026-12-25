@@ -324,10 +324,10 @@ function drawPlayer(ctx, state, px, py) {
 
   if (p.dash) {
     // Fading copies along the dash, so the fast motion reads clearly.
-    const d = p.dash, t = Math.min(1, (now - d.startedAt) / DASH_DURATION_MS);
+    const d = p.dash, t = Math.min(1, (now - d.startedAt) / d.durationMs);
     for (let i = 4; i >= 1; i--) {
-      const e = easeOutCubic(Math.max(0, t - i * 0.13));
-      drawCharacter(ctx, d.fromX + (d.toX - d.fromX) * e, d.fromY + (d.toY - d.fromY) * e, "#f2d9a0", dir, true, true, 12, { tint: DASH_TINTS[p.class] || "#e8c97a", alpha: 0.6 - i * 0.11, shadow: false });
+      const spot = dashSpot(d, Math.max(0, t - i * 0.13));
+      drawCharacter(ctx, spot.x, spot.y, "#f2d9a0", dir, true, true, 12, { tint: DASH_TINTS[p.class] || "#e8c97a", alpha: 0.6 - i * 0.11, shadow: false });
     }
   }
   drawCharacter(ctx, px, py, "#f2d9a0", dir, true, p.moving || !!p.dash, 12, opts);

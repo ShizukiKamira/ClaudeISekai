@@ -21,21 +21,17 @@ function tickHungerThirst(state) {
   }
 }
 
-// With an Empty Flask on hand, interacting with water fills it with Dirty
-// Water instead of drinking straight from the lake - the flask-refill flow
-// the empty flask left behind by a drunk Potion exists for.
+// Enter at the water's edge drinks when thirsty, and otherwise fills an Empty
+// Flask if there is one.
 function handleDrinkWater(state) {
-  if (hasItem(state, "empty_flask")) {
+  if (state.player.thirst >= THIRST_MAX * 0.9 && hasItem(state, "empty_flask")) {
     fillFlaskWithDirtyWater(state);
     return;
   }
   drinkWaterDirectly(state);
 }
 
-// Always drinks straight from the lake, ignoring any Empty Flask on hand -
-// the action behind the water context menu's "Drink" option, kept separate
-// from handleDrinkWater so that one can stay flask-first for the plain
-// facing+Enter interact.
+// Also the water context menu's "Drink" option.
 function drinkWaterDirectly(state) {
   const p = state.player;
   if (p.thirst >= THIRST_MAX) {

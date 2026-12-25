@@ -154,9 +154,15 @@ function renderQuestToasts(ctx, state) {
 // The rows the tracker would like to show: the tracked quest in full, then as
 // many of the others as there is room for.
 function questTrackerRows(state, room) {
-  const tracked = trackedQuest(state);
+  const tracked = trackedQuest(state), lead = storyLead(state);
   const rows = [];
   let hidden = 0;
+  if (lead) {
+    room -= 2;
+    rows.push({ title: lead.title, quest: lead }, { text: `Speak with ${questGiverName(lead.giver)}`, ready: true });
+  }
+  if (!tracked) return { rows, hidden };
+  const leadRows = rows.splice(0);
   const others = activeQuests(state).filter((a) => a.quest !== tracked.quest);
   for (const { quest, rec } of [tracked, ...others]) {
     const block = [{ title: quest.title, quest }];
@@ -173,7 +179,7 @@ function questTrackerRows(state, room) {
     if (rows.length && rows.length + block.length > room) hidden++;
     else rows.push(...block);
   }
-  return { rows: rows.slice(0, room), hidden };
+  return { rows: [...rows.slice(0, room), ...leadRows], hidden };
 }
 
 function renderQuestTracker(ctx, state, top) {
@@ -183,6 +189,8 @@ function renderQuestTracker(ctx, state, top) {
   const { rows, hidden } = questTrackerRows(state, room);
   const h = headH + rows.length * rowH + 6;
 
+  ctx.save();
+  ctx.globalAlpha = hudPanelCover(state, "quests", { x, y: top, w, h });
   ctx.fillStyle = "rgba(10,14,12,0.6)";
   ctx.fillRect(x, top, w, h);
   ctx.fillStyle = "rgba(10,14,12,0.6)";
@@ -227,14 +235,16 @@ function renderQuestTracker(ctx, state, top) {
     }
     y += rowH;
   }
+  ctx.restore();
 }
 
 // Which way the tracked quest lies, and how many tiles off.
 function drawQuestCompass(ctx, state, right, cy) {
-  const tracked = trackedQuest(state);
+  const tracked = trackedQuest(state), lead = storyLead(state);
   const p = state.player;
-  const spots = getActiveQuestTargets(state)
-    .filter((t) => t.questId === tracked.quest.id && t.locationId === state.location)
+  const here = getActiveQuestTargets(state).filter((t) => t.locationId === state.location);
+  const own = tracked ? here.filter((t) => t.questId === tracked.quest.id) : [];
+  const spots = (own.length || !lead ? own : here.filter((t) => t.questId === lead.id))
     .map((t) => ({ ...t, dist: dist2D(t.x, t.y, p.tileX, p.tileY) }))
     .sort((a, b) => a.dist - b.dist);
   if (!spots.length) return;
@@ -265,7 +275,7 @@ registerHudWidget((ctx, state) => {
   // side of the screen.
   if (Dialogue.active) return;
   const used = renderQuestToasts(ctx, state);
-  if (activeQuests(state).length) renderQuestTracker(ctx, state, QUEST_COLUMN.y + used);
+  if (activeQuests(state).length || storyLead(state)) renderQuestTracker(ctx, state, QUEST_COLUMN.y + used);
 });
 
 registerUpdater((state) => {
@@ -477,7 +487,7 @@ function renderQuestDetails(ctx, state, row, x, y, w, h) {
   ty += 4;
 
   const where = status === "available"
-    ? `Offered by ${questGiverName(quest.giver)}.`
+    ? `Offered by ${questGiverName(quest.giver)}${(questNpc(quest.giver) || {}).where || ""}.`
     : status === "active"
     ? `${isQuestReady(state, quest, rec) ? "Return to" : "Hand in to"} ${questGiverName(questTurnIn(quest))}.`
     : "";

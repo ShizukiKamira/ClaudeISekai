@@ -227,7 +227,8 @@ const ENEMIES = {
 
 // Same scale as ENEMIES. `dmg` is one unit of boss damage; each attack in
 // bosses.js multiplies it. A boss wakes when the player comes within `wake` px
-// of its spot and resets once they are more than `leash` px from it.
+// of its spot and resets once they are more than `leash` px from it. One with a
+// `maxLevel` rises with the player from `level` up to that.
 const BOSSES = {
   king_slime: {
     name: "King Slime", color: "#3fae6a", level: 6, radius: 30, speed: 62, role: "boss",
@@ -240,8 +241,8 @@ const BOSSES = {
     drops: [{ item: "bone_shard", chance: 1, min: 3, max: 6 }, { item: "hi_potion", chance: 1, min: 1, max: 2 }],
   },
   guardian: {
-    name: "Guardian of the Between", color: "#8e6fce", level: 11, radius: 21, speed: 88, role: "boss", finalBoss: true,
-    hits: 180, dmg: 0.14, armour: 1.4, exp: 12, gold: 26, wake: 900, leash: 760,
+    name: "Guardian of the Between", color: "#8e6fce", level: 11, maxLevel: 15, radius: 21, speed: 88, role: "boss", finalBoss: true,
+    hits: 210, dmg: 0.14, armour: 1.4, exp: 12, gold: 26, wake: 900, leash: 760,
     drops: [{ item: "moonleaf", chance: 1, min: 2, max: 4 }],
   },
 };

@@ -657,7 +657,7 @@ const CRAFTING_RECIPES = [
 
 const MERCHANT_STOCK = [
   "potion", "hi_potion", "ether", "iron_sword", "bronze_sword", "wooden_staff", "magic_staff_1", "short_bow", "traveler_charm",
-  "stick", "flint", "log", "stone", "iron_ore", "copper_ore", "axe", "pickaxe", "bridge",
+  "stick", "flint", "log", "stone", "iron_ore", "copper_ore", "axe", "pickaxe", "bridge", "berry", "roast_venison",
   "furnace", "iron_ingot", "copper_ingot", "crafting_table", "basic_trap", "fishing_rod", "chest", "empty_flask",
 ];
 
