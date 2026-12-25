@@ -35,6 +35,7 @@ const CRYPT_START = { x: 23, y: 39 };
 const CRYPT_EXIT = { x: 23, y: 41 };
 const CRYPT_THRONE = { x: 23, y: 6 };
 
+// `rarity` is the least a chest can hold.
 const CRYPT_CHESTS = [
   { id: "crypt_barracks", x: 4, y: 30, rarity: "uncommon", level: 7, gold: 60 },
   { id: "crypt_vault", x: 43, y: 6, rarity: "rare", level: 8, gold: 110 },
@@ -141,7 +142,7 @@ function openTreasureChest(state, obj) {
   const found = [`${chest.gold} gold`];
   addItem(state, "gold", chest.gold);
   if (typeof createGearItem === "function") {
-    const itemId = createGearItem({ level: chest.level, rarity: chest.rarity, classId: state.player.class });
+    const itemId = createGearItem({ level: chest.level, rarity: rollWeighted(gearOdds("elite", chest.rarity).rarity), classId: state.player.class });
     addItem(state, itemId, 1);
     found.unshift(ITEMS[itemId].name);
   } else {

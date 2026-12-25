@@ -48,7 +48,7 @@ restless dead, lie between you and an answer.
   and three bosses
 - An eight-part main story, ten side quests and daily bounties
 - Six equipment slots, five rarities, nine named legendaries, upgrades and
-  salvage
+  salvage; a Loot rarity setting makes good drops more likely and shows the odds
 - Crafting, cooking, fishing, gathering, hunger and thirst, and a day/night
   cycle
 - Fog-of-war map, quest tracker, event log and synthesised sound and music

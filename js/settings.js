@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 
 const SETTINGS_KEY = "isekai_whispering_wood_settings";
-const SETTINGS_DEFAULTS = { master: 0.8, music: 0.5, sfx: 0.8, mute: false, shake: true };
+const SETTINGS_DEFAULTS = { master: 0.8, music: 0.5, sfx: 0.8, mute: false, shake: true, lootRarity: "normal" };
 
 const GameSettings = readSettings();
 
@@ -18,6 +18,7 @@ function readSettings() {
   } catch (e) {
     // Unreadable or blocked storage: play with the defaults.
   }
+  if (!LOOT_RARITY[settings.lootRarity]) settings.lootRarity = SETTINGS_DEFAULTS.lootRarity;
   return settings;
 }
 
@@ -122,6 +123,7 @@ const SETTINGS_ROWS = [
   { key: "sfx", label: "Sound effects" },
   { key: "mute", label: "Mute all sound" },
   { key: "shake", label: "Screen shake" },
+  { key: "lootRarity", label: "Loot rarity", options: LOOT_RARITY },
   { label: "Back" },
 ];
 const SETTINGS_ROW_H = 40;
@@ -170,6 +172,13 @@ function updateSettingsPanel(state) {
       changeSetting(row.key, GameSettings[row.key] + step * 0.1);
       playSound("coin");
     }
+  } else if (row.options) {
+    if (step || chosen >= 0) {
+      const ids = Object.keys(row.options);
+      const next = ids.indexOf(GameSettings[row.key]) + (step || 1);
+      changeSetting(row.key, ids[(next + ids.length) % ids.length]);
+      playSound("coin");
+    }
   } else if (row.key) {
     if (step || chosen >= 0) changeSetting(row.key, !GameSettings[row.key]);
   } else if (chosen >= 0) {
@@ -179,7 +188,7 @@ function updateSettingsPanel(state) {
 }
 
 function renderSettingsPanel(ctx, state) {
-  const w = 500, h = 340;
+  const w = 500, h = 474;
   const x = (canvas.width - w) / 2, y = (canvas.height - h) / 2;
   drawUiPanel(ctx, x, y, w, h);
   drawPixelText(ctx, "Settings", canvas.width / 2, y + 20, 3, { align: "center" });
@@ -215,12 +224,15 @@ function renderSettingsPanel(ctx, state) {
       ctx.fillStyle = "#cfd8cf";
       ctx.font = `13px ${UI_FONT}`;
       ctx.fillText(`${Math.round(value * 100)}%`, x + w - 34, ry + 23);
+    } else if (row.options) {
+      drawChoice(ctx, x + 218, ry + 6, 174, row.options[value].label, selected);
     } else {
       drawToggle(ctx, x + 210, ry + 8, value);
     }
   });
   ctx.restore();
-  drawPanelHint(ctx, y + h - 14, "Up/Down choose   Left/Right adjust   Enter toggle   Esc back");
+  drawLootOdds(ctx, x + 22, y + 60 + SETTINGS_ROWS.length * SETTINGS_ROW_H + 6, w - 44);
+  drawPanelHint(ctx, y + h - 14, "Up/Down choose   Left/Right adjust   Enter change   Esc back");
 }
 
 function drawSlider(ctx, track, value, selected, muted) {
@@ -248,6 +260,57 @@ function drawToggle(ctx, x, y, on) {
   ctx.textAlign = "left";
   ctx.font = `13px ${UI_FONT}`;
   ctx.fillText(on ? "On" : "Off", x + 62, y + 15);
+}
+
+function drawChoice(ctx, x, y, w, label, selected) {
+  ctx.fillStyle = "#1d2620";
+  ctx.fillRect(x, y, w, 24);
+  ctx.textAlign = "center";
+  ctx.fillStyle = selected ? "#fbe9ae" : UI_GOLD;
+  ctx.font = `bold 14px ${UI_FONT}`;
+  ctx.fillText(label, x + w / 2, y + 17);
+  for (const side of [-1, 1]) {
+    const tip = side < 0 ? x + 8 : x + w - 8;
+    ctx.beginPath();
+    ctx.moveTo(tip, y + 12);
+    ctx.lineTo(tip - side * 7, y + 6);
+    ctx.lineTo(tip - side * 7, y + 18);
+    ctx.fill();
+  }
+}
+
+function oddsText(share) {
+  const percent = share * 100;
+  return percent ? `${percent < 9.95 ? Number(percent.toFixed(1)) : Math.round(percent)}%` : "-";
+}
+
+// What the Loot rarity setting means in numbers.
+function drawLootOdds(ctx, x, y, w) {
+  const labelW = 74, colW = (w - labelW) / 6;
+  const cell = (text, col, row, color) => {
+    ctx.fillStyle = color;
+    ctx.fillText(text, x + labelW + (col + 0.5) * colW, y + 16 + row * 17);
+  };
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  ctx.fillRect(x, y, w, 75);
+  ctx.font = `bold 11px ${UI_FONT}`;
+  ctx.textAlign = "center";
+  cell("Gear", 0, 0, UI_DIM);
+  const rarities = Object.keys(RARITIES);
+  rarities.forEach((id, i) => cell(RARITIES[id].label, i + 1, 0, RARITIES[id].color));
+  ctx.font = `12px ${UI_FONT}`;
+  [["normal", "Monsters"], ["elite", "Elites"], ["boss", "Bosses"]].forEach(([rank, label], r) => {
+    const { chance, rarity } = gearOdds(rank);
+    const total = Object.values(rarity).reduce((sum, weight) => sum + weight, 0);
+    ctx.textAlign = "left";
+    ctx.fillStyle = UI_TEXT;
+    ctx.fillText(label, x + 10, y + 33 + r * 17);
+    ctx.textAlign = "center";
+    cell(oddsText(chance), 0, r + 1, UI_TEXT);
+    rarities.forEach((id, i) => cell(oddsText((rarity[id] || 0) / total), i + 1, r + 1, RARITIES[id].color));
+  });
+  ctx.restore();
 }
 
 function drawPanelHint(ctx, y, text) {

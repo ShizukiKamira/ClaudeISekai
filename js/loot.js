@@ -47,6 +47,28 @@ const GEAR_DROPS = {
   boss: { chance: 1, second: 0.5, rarity: { rare: 54, epic: 34, legendary: 12 } },
 };
 
+// The Loot rarity setting. `gear` multiplies how often gear drops, and `luck`
+// multiplies a rarity's odds once for every step it is above common.
+const LOOT_RARITY = {
+  normal: { label: "Normal", gear: 1, luck: 1 },
+  good: { label: "Good", gear: 1.5, luck: 1.6 },
+  very_good: { label: "Very good", gear: 2, luck: 2.4 },
+  amazing: { label: "Amazing", gear: 3, luck: 3.5 },
+};
+
+// GEAR_DROPS for one rank with the setting applied; `min` leaves out every
+// rarity below it.
+function gearOdds(rank, min = "common") {
+  const { gear, luck } = LOOT_RARITY[GameSettings.lootRarity];
+  const table = GEAR_DROPS[rank];
+  const kept = Object.entries(table.rarity).filter(([id]) => RARITIES[id].rank >= RARITIES[min].rank);
+  return {
+    chance: Math.min(1, table.chance * gear),
+    second: Math.min(1, table.second * gear),
+    rarity: Object.fromEntries(kept.map(([id, weight]) => [id, weight * luck ** RARITIES[id].rank])),
+  };
+}
+
 function lootRank(monster) {
   const { rank, finalBoss } = monster.enemy;
   if (GEAR_DROPS[rank] && rank !== "normal") return rank;
@@ -71,7 +93,7 @@ function rollMonsterLoot(state, monster) {
     else drops.push({ item: d.item, qty });
   }
 
-  const table = GEAR_DROPS[rank];
+  const table = gearOdds(rank);
   const pieces = Math.random() < table.chance ? 1 + (Math.random() < table.second ? 1 : 0) : 0;
   for (let i = 0; i < pieces; i++) {
     const level = Math.max(1, (enemy.level || state.player.level) + Math.floor(Math.random() * 3) - 1);
