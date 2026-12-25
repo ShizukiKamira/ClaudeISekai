@@ -506,23 +506,26 @@ function posePick(moving, crouch, seed) {
 //   seed         offsets the idle cycle so a crowd doesn't breathe in unison,
 //   shadow       false to leave the ground shadow out
 // }
+function characterFrame(color, dir, isPlayer, moving, opts) {
+  const seed = opts.seed || 0;
+  if (opts.npcId === "fox_spirit") {
+    const n = Math.floor((gameNow() + seed * 997) / (moving ? 90 : 190)) % 6, flip = dir === "left";
+    return {
+      frame: cachedFrame(`fox:${dir}:${n}:${moving}`, () => {
+        const g = paintFoxSpirit(flip ? "right" : dir, n, moving);
+        return bakeFrame(flip ? g.flipped() : g, 20, 34);
+      }),
+    };
+  }
+  const [pose, key] = posePick(moving, !!opts.crouch, seed);
+  return { pose, frame: humanoidFrame(resolveLook(color, isPlayer, opts), dir, pose, key) };
+}
+
 function drawCharacter(ctx, px, py, color, dir, isPlayer = false, moving = false, radius = 12, opts = {}) {
   const scale = radius / 12;
   const x = Math.round(px + TILE_SIZE / 2), y = Math.round(py + 20 + (FEET_DY - 20) * scale);
-  const seed = opts.seed || 0;
-  let frame, held = null;
-  if (opts.npcId === "fox_spirit") {
-    const n = Math.floor((gameNow() + seed * 997) / (moving ? 90 : 190)) % 6, flip = dir === "left";
-    frame = cachedFrame(`fox:${dir}:${n}:${moving}`, () => {
-      const g = paintFoxSpirit(flip ? "right" : dir, n, moving);
-      return bakeFrame(flip ? g.flipped() : g, 20, 34);
-    });
-  } else {
-    const look = resolveLook(color, isPlayer, opts);
-    const [pose, key] = posePick(moving, !!opts.crouch, seed);
-    frame = humanoidFrame(look, dir, pose, key);
-    if (opts.weapon) held = heldWeapon(opts.weapon, dir, { ...opts, pose });
-  }
+  const { frame, pose } = characterFrame(color, dir, isPlayer, moving, opts);
+  const held = pose && opts.weapon ? heldWeapon(opts.weapon, dir, { ...opts, pose }) : null;
   if (opts.shadow !== false) drawGroundShadow(ctx, x, y, Math.round(8 * scale));
   const image = opts.tint ? tintedFrame(frame, opts.tint) : opts.hurt ? tintedFrame(frame, opts.hurt === true ? "#ffffff" : opts.hurt) : frame.cv;
   ctx.save();

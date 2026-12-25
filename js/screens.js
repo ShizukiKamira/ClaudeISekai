@@ -44,6 +44,22 @@ const FOREST_SCENES = {
   },
 };
 
+// The title's sky at sunset; it sinks into the night scene and comes round again.
+const TITLE_SUNSET = {
+  sky: ["#2b2456", "#5b3470", "#a8466e", "#e8705a", "#ffae5e", "#ffdc8e"], horizon: 430,
+  moon: { x: 560, y: 392, r: 44, color: "#fff0b4", halo: "255,190,110" },
+  rows: ["#7c4260", "#472a4a", "#1c1428"],
+};
+const SUNSET_MS = { hold: 14000, sink: 26000, night: 45000, rise: 20000 };
+
+function sunsetAmount(now) {
+  const { hold, sink, night, rise } = SUNSET_MS;
+  const t = now % (hold + sink + night + rise), ease = (v) => v * v * (3 - 2 * v);
+  if (t < hold) return 1;
+  if (t < hold + sink) return 1 - ease((t - hold) / sink);
+  return t < hold + sink + night ? 0 : ease((t - hold - sink - night) / rise);
+}
+
 const sceneCache = {};
 
 function makeSceneCanvas(w, h, paint) {
@@ -79,21 +95,52 @@ function paintPine(g, x, base, height, color, edge) {
   }
 }
 
+function paintSceneSky({ sky, horizon, moon }) {
+  const W = canvas.width, H = canvas.height, u = SCENE_PX;
+  return makeSceneCanvas(W, H, (g) => {
+    const steps = 25;
+    for (let i = 0; i < steps; i++) {
+      const at = (i / (steps - 1)) * (sky.length - 1);
+      g.fillStyle = mixHex(sky[Math.floor(at)], sky[Math.min(sky.length - 1, Math.floor(at) + 1)], at % 1);
+      const h = Math.ceil(horizon / steps / u) * u;
+      g.fillRect(0, i * h, W, i === steps - 1 ? H : h);
+    }
+    if (moon) paintMoon(g, moon);
+  });
+}
+
+// Bars of cloud in the scene's coarse pixels, wrapping like the tree rows do.
+function paintSceneClouds(top, under) {
+  const u = SCENE_PX;
+  return makeSceneCanvas(SCENE_W, 330, (g) => {
+    for (let i = 0; i < 9; i++) {
+      const cx = pixelHash(i, 1, 120) * SCENE_W, cy = 110 + i * 24, half = 70 + pixelHash(i, 2, 120) * 130;
+      for (let row = 0; row < 5; row++) {
+        const wide = Math.round((half * (row === 0 ? 0.4 : row === 1 ? 0.75 : row === 4 ? 0.6 : 1) * (0.85 + pixelHash(i, row, 121) * 0.3)) / u) * u;
+        const x = Math.round((cx + (pixelHash(row, i, 122) - 0.5) * 60) / u) * u - wide;
+        g.fillStyle = row > 2 ? under : top;
+        for (const dx of [-SCENE_W, 0, SCENE_W]) g.fillRect(x + dx, Math.round(cy / u) * u + row * u, wide * 2, u);
+      }
+    }
+  });
+}
+
+function tintedScene(cv, color) {
+  return makeSceneCanvas(cv.width, cv.height, (g) => {
+    g.drawImage(cv, 0, 0);
+    g.globalCompositeOperation = "source-atop";
+    g.globalAlpha = 0.86;
+    g.fillStyle = color;
+    g.fillRect(0, 0, cv.width, cv.height);
+  });
+}
+
 function buildForestScene(kind) {
   const def = FOREST_SCENES[kind];
   const rng = mulberry32(kind.length * 977 + 41);
   const u = SCENE_PX;
   const W = canvas.width, H = canvas.height;
-  const sky = makeSceneCanvas(W, H, (g) => {
-    const steps = 25;
-    for (let i = 0; i < steps; i++) {
-      const at = (i / (steps - 1)) * (def.sky.length - 1);
-      g.fillStyle = mixHex(def.sky[Math.floor(at)], def.sky[Math.min(def.sky.length - 1, Math.floor(at) + 1)], at % 1);
-      const h = Math.ceil(def.horizon / steps / u) * u;
-      g.fillRect(0, i * h, W, i === steps - 1 ? H : h);
-    }
-    if (def.moon) paintMoon(g, def.moon);
-  });
+  const sky = paintSceneSky(def);
   const rows = def.rows.map((row) => makeSceneCanvas(SCENE_W, H, (g) => {
     const trees = [];
     for (let x = 0; x < SCENE_W; x += row.gap * (0.6 + rng() * 0.8)) trees.push([x, row.min + rng() * (row.max - row.min)]);
@@ -144,7 +191,7 @@ function paintMoon(g, { x, y, r, color, halo }) {
 }
 
 // lift shifts the trees down, as though looking up past them at the sky.
-function renderForest(ctx, kind, { lift = 0 } = {}) {
+function renderForest(ctx, kind, { lift = 0, sunset = 0 } = {}) {
   const scene = sceneCache[kind] || (sceneCache[kind] = buildForestScene(kind));
   const { def } = scene;
   const now = performance.now();
@@ -152,8 +199,20 @@ function renderForest(ctx, kind, { lift = 0 } = {}) {
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(scene.sky, 0, 0);
+  if (sunset > 0) {
+    scene.dusk = scene.dusk || {
+      sky: paintSceneSky(TITLE_SUNSET),
+      clouds: paintSceneClouds("rgba(120,60,104,0.75)", "rgba(255,150,96,0.8)"),
+      rows: scene.rows.map((row, i) => tintedScene(row, TITLE_SUNSET.rows[i])),
+    };
+    ctx.globalAlpha = sunset;
+    ctx.drawImage(scene.dusk.sky, 0, 0);
+    const x = -((now / 90) % SCENE_W);
+    for (let dx = x; dx < canvas.width; dx += SCENE_W) ctx.drawImage(scene.dusk.clouds, Math.round(dx / SCENE_PX) * SCENE_PX, 60);
+    ctx.globalAlpha = 1;
+  }
   for (const s of scene.stars) {
-    const glow = 0.45 + Math.sin(now / s.rate + s.phase) * 0.4;
+    const glow = (0.45 + Math.sin(now / s.rate + s.phase) * 0.4) * (1 - sunset * 0.85);
     ctx.fillStyle = `rgba(240,244,220,${Math.max(0.05, glow).toFixed(2)})`;
     ctx.fillRect(s.x, s.y, s.big ? 4 : 2, s.big ? 4 : 2);
   }
@@ -161,7 +220,13 @@ function renderForest(ctx, kind, { lift = 0 } = {}) {
     const r = def.rows[i];
     const x = -(((now / 1000) * r.drift + mouse * r.sway + SCENE_W * 10) % SCENE_W);
     const y = Math.round(lift * (0.4 + i * 0.3));
-    for (let dx = x; dx < canvas.width; dx += SCENE_W) ctx.drawImage(row, Math.round(dx), y);
+    for (let dx = x; dx < canvas.width; dx += SCENE_W) {
+      ctx.drawImage(row, Math.round(dx), y);
+      if (sunset <= 0) continue;
+      ctx.globalAlpha = sunset;
+      ctx.drawImage(scene.dusk.rows[i], Math.round(dx), y);
+      ctx.globalAlpha = 1;
+    }
     renderSceneFog(ctx, def.fog, r.base - 30 + y, now / (90 + i * 50), 0.05 + i * 0.015);
   });
   if (def.shafts) renderLightShafts(ctx, def.shafts, now);
@@ -374,7 +439,7 @@ function renderTitleFox(ctx, x, y) {
 }
 
 function renderTitle() {
-  renderForest(ctx, "night");
+  renderForest(ctx, "night", { sunset: sunsetAmount(performance.now()) });
   renderTitleFox(ctx, 92, 520);
   const cx = canvas.width / 2;
   const bob = Math.round(Math.sin(performance.now() / 1600) * 2);

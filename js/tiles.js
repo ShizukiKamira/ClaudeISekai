@@ -431,7 +431,7 @@ function paintChunk(env, chunk, tx0, ty0, tx1, ty1) {
       chunk.ctx.restore();
     }
   }
-  chunk.water = null;
+  chunk.water = chunk.waterMask = chunk.puddleMask = null;
   for (let ty = by; ty < Math.min(env.drawRows, by + CHUNK_TILES) && !chunk.water; ty++) {
     for (let tx = bx; tx < Math.min(env.cols, bx + CHUNK_TILES); tx++) {
       if (env.ground(tx, ty) === GROUND_INDEX.water) {
@@ -1311,26 +1311,112 @@ const ROOF_RAMPS = [
 
 const ROOF_RISE = 16; // art px the roof stands above its top tile
 const HOUSE_PAD = 5;
+const DORMER_UP = 34; // art px from the eave up to a dormer's peak
+const PLASTER_RAMP = ramp("#8f7c62", "#b8a282", "#d3bf9c", "#e4d5b4", "#f3e9cf");
+const HOUSE_WALLS = ["logs", "plaster", "stone"];
 
-function paintHouse(b, style, lit) {
+// What each building is made of comes from where it stands, so no two on a
+// street need match and each stays the same from visit to visit.
+function housePlan(b, home) {
+  const spare = [];
+  const panes = windowColumns(b);
+  for (let c = 0; c < b.w; c++) if (c !== b.door && !panes.includes(c)) spare.push(c);
+  return {
+    wall: home ? "logs" : HOUSE_WALLS[(b.x0 * 7 + b.y0 * 3) % HOUSE_WALLS.length],
+    dormer: b.w >= 4 && b.h >= 3 ? 1 + pickVariant(b.x0, b.y0, 64, b.w - 3) : -1,
+    ivy: home ? -1 : pickVariant(b.x0, b.y0, 65, 3) - 1, // left corner, none, right corner
+    clutter: spare.map((c) => [c, ["barrel", "logs", "pot"][pickVariant(b.x0 + c, b.y0, 66, 3)]]),
+    seed: b.x0 * 31 + b.y0,
+  };
+}
+
+function houseWallColor(kind, x, y, up, style, W) {
+  const row = Math.floor(up / 5), k = up - row * 5;
+  if (kind === "logs") {
+    const logs = WALL_STYLES.wood.face;
+    return k === 4 ? logs[3] : k === 0 ? logs[0] : noise2(x / 7 + row * 5, row * 2.3 + style) > 0.6 ? logs[1] : logs[2];
+  }
+  if (kind === "stone") {
+    const r = STONE_RAMP, sx = Math.floor((x + (row & 1) * 4) / 8), lx = x + (row & 1) * 4 - sx * 8;
+    if (k === 0 || lx === 0) return r[1];
+    const tone = pixelHash(sx, row, 67 + style);
+    return k === 4 ? r[4] : mixColor(r[tone < 0.3 ? 2 : 3], PLASTER_RAMP[2], 0.18);
+  }
+  // Plaster between dark timbers, with a brace in every other bay.
+  const beam = ramp("#33211a", "#4a3022", "#63432e"), lx = x % TILE_ART, rise = up % 14;
+  if (lx < 2) return beam[lx === 0 ? 2 : 1];
+  if (rise < 2 || up > 20) return beam[rise === 1 ? 2 : 1];
+  if (Math.floor(x / TILE_ART) % 2 === 0 && x > TILE_ART && x < W - TILE_ART && Math.abs(lx - rise * 1.3) < 1.3) return beam[1];
+  const v = noise2(x / 6 + style * 9, up / 5);
+  return PLASTER_RAMP[v < 0.3 ? 2 : v > 0.72 ? 4 : 3];
+}
+
+function paintDormer(g, x, y, style, lit) {
+  const r = ROOF_RAMPS[style];
+  for (let i = 0; i < 9; i++) g.rect(x + 9 - i - 1, y + i, i * 2 + 2, 1, r[i % 3 === 2 ? 0 : 3]);
+  for (let i = 0; i < 10; i++) for (const [sx, c] of [[x + 8 - i, r[4]], [x + 9 + i, r[1]]]) g.px(sx, y + i, c);
+  g.rect(x + 2, y + 9, 14, 12, WALL_STYLES.wood.face[1]);
+  g.rect(x + 2, y + 9, 1, 12, WALL_STYLES.wood.face[3]);
+  paintWindow(g, x + 5, y + 10, 8, 7, lit);
+  g.rect(x + 1, y + 21, 17, 1, r[0]);
+  g.rect(x + 18, y + 11, 3, 10, scaleColor(r[1], 0.8));
+}
+
+function paintClutter(g, kind, x, bottom) {
+  const wood = WALL_STYLES.wood.face;
+  if (kind === "barrel") {
+    for (let j = 0; j < 13; j++) {
+      const half = 5 + (j > 2 && j < 10 ? 1 : 0);
+      for (let i = -half; i < half; i++) g.px(x + i, bottom - 13 + j, j === 2 || j === 9 ? STONE_RAMP[1] : i < -2 ? wood[3] : i < 2 ? wood[2] : wood[1]);
+    }
+    g.rect(x - 5, bottom - 13, 10, 1, wood[0]);
+    g.rect(x - 4, bottom - 12, 8, 1, WATER_RAMP[3]);
+  } else if (kind === "logs") {
+    for (const [i, j] of [[-6, 0], [-1, 0], [4, 0], [-3, 1], [2, 1], [0, 2]]) {
+      g.ellipse(x + i, bottom - 3 - j * 4, 2.6, 2.4, wood[0]);
+      g.ellipse(x + i, bottom - 3 - j * 4, 1.8, 1.6, col("#c99a63"));
+      g.px(x + i, bottom - 3 - j * 4, wood[1]);
+    }
+  } else {
+    g.rect(x - 4, bottom - 6, 8, 6, col("#a8553a"));
+    g.rect(x - 5, bottom - 7, 10, 2, col("#c97350"));
+    for (let i = 0; i < 9; i++) g.px(x - 4 + (i * 5) % 9, bottom - 8 - ((i * 7) % 5), col(["#4f8f45", "#6bb055", "#e9707c", "#f3d35e"][i % 4]));
+  }
+}
+
+// Leaves climbing a corner and spilling over the eave.
+function paintIvy(g, side, W, bottom, top, seed) {
+  const x0 = side < 0 ? HOUSE_PAD : HOUSE_PAD + W - 1, greens = [col("#2f5c30"), col("#3f7a3f"), col("#5a9a4d"), col("#7fb95c")];
+  for (let y = bottom - 1; y > top; y--) {
+    const reach = (4 + 9 * noise2(y / 7, seed)) * (1 - ((bottom - y) / (bottom - top)) * 0.55);
+    for (let i = 0; i < reach; i++) {
+      const x = x0 - side * i, h = pixelHash(x, y, seed);
+      if (h < 0.16 + (i / reach) * 0.4) continue;
+      g.px(x, y, greens[h > 0.9 ? 3 : h > 0.66 ? 2 : i < reach * 0.4 ? 1 : 0]);
+    }
+  }
+}
+
+function paintHouse(b, style, lit, plan) {
   const W = b.w * TILE_ART, H = b.h * TILE_ART, pad = HOUSE_PAD;
   const g = new PixelGrid(W + pad * 2, H + ROOF_RISE + 10);
   const oy = ROOF_RISE + 8; // art y of the footprint's top edge
   const wallTop = oy + H - 28, bottom = oy + H;
   const logs = WALL_STYLES.wood.face;
-  // Log wall on a stone footing.
+  // The wall, on a stone footing.
   for (let y = wallTop; y < bottom; y++) {
     for (let x = pad; x < pad + W; x++) {
-      const up = bottom - 5 - y, row = Math.floor(up / 5), k = up - row * 5;
-      let c = k === 4 ? logs[3] : k === 0 ? logs[0] : noise2(x / 7 + row * 5, row * 2.3 + style) > 0.6 ? logs[1] : logs[2];
+      let c = houseWallColor(plan.wall, x - pad, y, bottom - 5 - y, style, W);
       if (y >= bottom - 4) c = (x + (y >= bottom - 2 ? 3 : 0)) % 7 === 0 ? STONE_RAMP[0] : y === bottom - 4 ? STONE_RAMP[4] : STONE_RAMP[2];
       if (y < wallTop + 5) c = scaleColor(c, 0.62);
       g.px(x, y, c);
     }
   }
+  const post = plan.wall === "stone" ? STONE_RAMP : logs;
   for (const x of [pad, pad + W - 4]) {
-    for (let y = wallTop; y < bottom - 4; y++) for (let i = 0; i < 4; i++) g.px(x + i, y, i === 0 ? logs[3] : i === 3 ? logs[0] : logs[2]);
+    for (let y = wallTop; y < bottom - 4; y++) for (let i = 0; i < 4; i++) g.px(x + i, y, i === 0 ? post[3] : i === 3 ? post[0] : post[2]);
   }
+  for (const [c, kind] of plan.clutter) paintClutter(g, kind, pad + c * TILE_ART + (c < b.door ? 7 : 14), bottom);
 
   for (const c of windowColumns(b)) {
     const x = pad + c * TILE_ART + 5;
@@ -1389,6 +1475,8 @@ function paintHouse(b, style, lit) {
   g.rect(pad + 6, roofTop - 2, W - 12, 1, r[4]);
   g.rect(pad + 6, roofTop + 1, W - 12, 1, r[0]);
   g.rect(0, eave - 1, W + pad * 2, 1, r[0]);
+  if (plan.dormer >= 0) paintDormer(g, pad + plan.dormer * TILE_ART, eave - DORMER_UP, style, lit);
+  if (plan.ivy) paintIvy(g, plan.ivy, W, bottom, eave - 14, plan.seed);
 
   // Chimney.
   const chx = pad + W - 22;
@@ -1464,14 +1552,19 @@ function buildingPropAt(env, x, y) {
   }
   const isHome = b.x0 === HOME_EXTERIOR.x0 && b.y0 === HOME_EXTERIOR.y0;
   const style = isHome ? 0 : 1 + pickVariant(b.x0, b.y0, 60, ROOF_RAMPS.length - 1);
-  const frames = [false, true].map((lit) => cachedFrame(`house:${b.w}:${b.h}:${b.door}:${style}:${lit}`, () =>
-    bakeFrame(paintHouse(b, style, lit), HOUSE_PAD, ROOF_RISE + 8 + b.h * TILE_ART)));
+  const plan = housePlan(b, isHome);
+  const frames = [false, true].map((lit) => cachedFrame(`house:${b.w}:${b.h}:${b.door}:${style}:${plan.seed}:${lit}`, () =>
+    bakeFrame(paintHouse(b, style, lit, plan), HOUSE_PAD, ROOF_RISE + 8 + b.h * TILE_ART)));
+  const panes = windowColumns(b).map((c) => ({ x: left + c * TILE_SIZE + 20, y: bottom - 29, w: 20, h: 18, ground: bottom }));
+  // The eave is 24 art px above the ground line.
+  if (plan.dormer >= 0) panes.push({ x: left + (plan.dormer * TILE_ART + 9) * ART, y: bottom - (24 + DORMER_UP - 13.5) * ART, w: 16, h: 14 });
   return makeProp("house", frames, left, bottom, {
     // Sorted by the top of the front row: a door tile can be stood in.
     base: b.y1 * TILE_SIZE + 4,
     width: b.w * TILE_SIZE,
     chimney: { x: left + b.w * TILE_SIZE - 35, y: b.y0 * TILE_SIZE - ROOF_RISE * ART - 18 },
-    windows: windowColumns(b).map((c) => ({ x: left + c * TILE_SIZE + 20, y: bottom - 30 })),
+    windows: panes,
+    lantern: b.door >= 0 ? { x: left + b.door * TILE_SIZE + 43, y: bottom - 33 } : null,
   });
 }
 

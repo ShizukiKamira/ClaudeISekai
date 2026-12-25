@@ -76,7 +76,13 @@ function hidesPlayer(prop, feet) {
   return feet.x + 10 > prop.x + c.x && feet.x - 10 < prop.x + c.x + c.w && feet.y > prop.y + c.y && feet.y - 44 < prop.y + c.y + c.h;
 }
 
-function drawProp(ctx, env, prop, feet, movers, night) {
+// The frame a rigid or swaying prop shows right now.
+function propFrame({ frames, kind, phase }) {
+  if (kind === "shrine" || kind === "flame") return frames[Math.floor(gameNow() / (kind === "flame" ? 120 : 150)) % frames.length];
+  return frames[frames.length === 3 ? windStep(phase) : 0];
+}
+
+function drawProp(ctx, env, prop, feet, movers, night, caster) {
   const { frames, kind } = prop;
   let x = prop.x;
   if (kind === "grass") {
@@ -84,7 +90,9 @@ function drawProp(ctx, env, prop, feet, movers, night) {
   } else if (kind === "tree" || kind === "rock") {
     if (resourceShakes.size) x += resourceShake(prop.tile % env.cols, Math.floor(prop.tile / env.cols));
     if (prop.canopy) ctx.globalAlpha = coverOpacity(env, prop.tile, hidesPlayer(prop, feet));
-    drawFrame(ctx, frames[frames.length > 1 ? windStep(prop.phase) : 0], x, prop.y);
+    drawFrame(ctx, propFrame(prop), x, prop.y);
+    caster.x = x;
+    drawEdgeLight(ctx, caster);
     ctx.globalAlpha = 1;
   } else if (kind === "house") {
     drawHouse(ctx, env, prop, feet, night);
@@ -94,9 +102,12 @@ function drawProp(ctx, env, prop, feet, movers, night) {
     drawFrame(ctx, frames[1], x, prop.y);
     ctx.globalAlpha = 1;
   } else if (kind === "shrine" || kind === "flame") {
-    drawFrame(ctx, frames[Math.floor(gameNow() / (kind === "flame" ? 120 : 150)) % frames.length], x, prop.y);
+    drawFrame(ctx, propFrame(prop), x, prop.y);
     if (kind === "flame") drawEmbers(ctx, x, prop.y - 44, prop.phase);
-  } else drawFrame(ctx, frames[frames.length === 3 ? windStep(prop.phase) : 0], x, prop.y);
+  } else {
+    drawFrame(ctx, propFrame(prop), x, prop.y);
+    drawEdgeLight(ctx, caster);
+  }
 }
 
 function drawHouse(ctx, env, prop, feet, night) {
@@ -105,6 +116,7 @@ function drawHouse(ctx, env, prop, feet, night) {
   const behind = feet.y <= prop.base && feet.y - 30 > top && feet.x + 8 > prop.x && feet.x - 8 < prop.x + prop.width;
   ctx.globalAlpha = coverOpacity(env, `house:${prop.x},${prop.y}`, behind);
   drawFrame(ctx, prop.frames[lit ? 1 : 0], prop.x, prop.y);
+  if (!behind) drawGlass(ctx, prop.windows, night);
   ctx.globalAlpha = 1;
   if (prop.chimney) drawSmoke(ctx, prop.chimney.x, prop.chimney.y);
 }
@@ -112,12 +124,18 @@ function drawHouse(ctx, env, prop, feet, night) {
 function propLights(prop, night) {
   if (prop.light) {
     const l = prop.light;
-    addLight(prop.x, prop.y + l.dy, l.radius, l.color, l.power, l.flicker);
+    addLight(prop.x, prop.y + l.dy, l.radius, l.color, l.power, l.flicker, prop.y);
   }
-  if (prop.windows && night > 0.3) for (const w of prop.windows) addLight(w.x, w.y + 16, 96, "#ffb45c", 0.85 * Math.min(1, night * 1.4));
+  if (!prop.windows || night <= 0.3) return;
+  for (const w of prop.windows) {
+    addLight(w.x, w.y + 16, w.ground ? 96 : 54, "#ffb45c", 0.85 * Math.min(1, night * 1.4), false, w.ground || w.y + 60);
+    frameWindows.push(w);
+  }
+  if (prop.lantern) addLight(prop.lantern.x, prop.lantern.y, 74, "#ffc46e", 0.8 * Math.min(1, night * 1.4), true, prop.lantern.y + 30);
 }
 
 function collectProps(ctx, env, view, feet, movers, night) {
+  const life = { leaves: [], flowers: [] };
   const x0 = Math.max(0, view.x0 - LIGHT_REACH), x1 = Math.min(env.cols - 1, view.x1 + LIGHT_REACH);
   const y0 = Math.max(0, view.y0 - LIGHT_REACH), y1 = Math.min(env.drawRows - 1, view.y1 + LIGHT_REACH);
   for (let ty = y0; ty <= y1; ty++) {
@@ -129,7 +147,12 @@ function collectProps(ctx, env, view, feet, movers, night) {
       if (!prop || prop.kind === "house") continue;
       if (prop.light) propLights(prop, night);
       if (!seen) continue;
-      for (let p = prop; p; p = p.next) stand(p.base, () => drawProp(ctx, env, p, feet, movers, night));
+      for (let p = prop; p; p = p.next) {
+        const caster = p.kind === "grass" ? null : addCaster(propFrame(p), p.x, p.y);
+        stand(p.base, () => drawProp(ctx, env, p, feet, movers, night, caster));
+      }
+      if (prop.leaf) life.leaves.push(prop);
+      else if (prop.kind === "flower") life.flowers.push(prop);
     }
   }
   // Houses hang off one tile but span many, so they are found by their bounds.
@@ -138,8 +161,10 @@ function collectProps(ctx, env, view, feet, movers, night) {
     const prop = env.prop(b.x0, b.y1);
     if (!prop) continue;
     propLights(prop, night);
+    addCaster(null, prop.x, prop.y, { box: { x: prop.x, y: b.y0 * TILE_SIZE, w: prop.width, h: b.h * TILE_SIZE, tall: b.tomb ? 30 : 42 } });
     stand(prop.base, () => drawProp(ctx, env, prop, feet, movers, night));
   }
+  return life;
 }
 
 // --- the frame -------------------------------------------------------------
@@ -157,6 +182,7 @@ function renderMap(ctx, state) {
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   matchLabelDetail(ctx);
+  beginAtmosphere(state);
   beginLighting();
   platesDrawn = [];
   env.sync(view.x0 - LIGHT_REACH, view.y0 - LIGHT_REACH, view.x1 + LIGHT_REACH, view.y1 + LIGHT_REACH);
@@ -173,7 +199,7 @@ function renderMap(ctx, state) {
   const [playerX, playerY] = snapToCamera(p.pixelX, p.pixelY);
   const feet = { x: p.pixelX + TILE_SIZE / 2, y: p.pixelY + FEET_DY };
   // By dusk a faint glow, by night a lantern's worth.
-  addLight(feet.x, feet.y - 20, 250, "#ffdfb4", 0.25 + 0.67 * night);
+  addLight(feet.x, feet.y - 20, 250, "#ffdfb4", 0.25 + 0.67 * night, false, feet.y);
 
   const inView = (e, margin) => {
     const x = e.pixelX + TILE_SIZE / 2 - Camera.x, y = e.pixelY + TILE_SIZE / 2 - Camera.y;
@@ -183,12 +209,27 @@ function renderMap(ctx, state) {
   const animals = state.animals.filter((a) => inView(a, 60));
   const movers = [p, ...monsters, ...animals].map((e) => ({ x: e.pixelX + TILE_SIZE / 2, y: e.pixelY + FEET_DY }));
 
-  collectProps(ctx, env, view, feet, movers, night);
+  const life = collectProps(ctx, env, view, feet, movers, night);
   for (const pickup of state.itemPickups) if (!pickup.collected) stand(pickup.y * TILE_SIZE + FEET_DY, () => drawItemPickup(ctx, state, pickup));
   for (const obj of state.placedObjects) collectPlacedObject(ctx, state, obj);
-  for (const npc of state.npcs) stand(npc.y * TILE_SIZE + FEET_DY, () => drawNpc(ctx, state, npc));
-  for (const monster of monsters) stand(monster.pixelY + FEET_DY, () => drawFieldMonster(ctx, state, monster));
-  for (const animal of animals) stand(animal.pixelY + FEET_DY, () => drawAnimal(ctx, animal));
+  for (const npc of state.npcs) {
+    const caster = characterCaster(npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.color, npcFacing(state, npc), false, false, npcOpts(npc));
+    stand(npc.y * TILE_SIZE + FEET_DY, () => {
+      drawNpc(ctx, state, npc);
+      drawEdgeLight(ctx, caster);
+    });
+  }
+  for (const monster of monsters) {
+    const caster = monsterCaster(monster);
+    stand(monster.pixelY + FEET_DY, () => drawFieldMonster(ctx, state, monster, caster));
+  }
+  for (const animal of animals) {
+    const caster = animalCaster(animal);
+    stand(animal.pixelY + FEET_DY, () => {
+      drawAnimal(ctx, animal);
+      drawEdgeLight(ctx, caster);
+    });
+  }
 
   // Monster/rabbit corpses - hold their item drops until looted
   state.uiHitboxes.lootButtons = [];
@@ -198,8 +239,16 @@ function renderMap(ctx, state) {
     if (prize.rank >= 2) addLight(corpse.x, corpse.y - 20, 80 + prize.rank * 10, prize.color, 0.7);
     stand(corpse.y + 8, () => drawCorpse(ctx, state, corpse));
   }
-  stand(playerY + FEET_DY, () => drawPlayer(ctx, state, playerX, playerY));
+  const playerCaster = characterCaster(playerX, playerY, "#f2d9a0", dir8To4(p.dir), true, p.moving || !!p.dash, { crouch: p.crouching });
+  stand(playerY + FEET_DY, () => {
+    drawPlayer(ctx, state, playerX, playerY);
+    drawEdgeLight(ctx, playerCaster);
+  });
+  lightCasters(night);
+  drawMirrors(ctx, env, view);
+  drawCastShadows(ctx, night);
   drawStanding();
+  drawSmallLife(ctx, state, life);
 
   drawForagePrompts(ctx, state);
   // Door labels are persistent, like the crafting table's, so they read
@@ -266,10 +315,19 @@ function collectPlacedObject(ctx, state, obj) {
     return;
   }
   const def = OBJECT_SPRITES[obj.type], base = obj.y * TILE_SIZE + FEET_DY;
-  stand(def && def.flat ? -1e9 : base, () => drawPlacedObject(ctx, obj));
+  const caster = def && !def.flat ? addCaster(objectFrame(obj), obj.x * TILE_SIZE + TILE_SIZE / 2, base) : null;
+  stand(def && def.flat ? -1e9 : base, () => {
+    drawPlacedObject(ctx, obj);
+    if (!def || !def.light) drawEdgeLight(ctx, caster);
+  });
   if (def && def.light) {
     const l = def.light;
-    addLight(obj.x * TILE_SIZE + TILE_SIZE / 2, base + l.dy, l.radius, l.color, l.power, l.flicker);
+    addLight(obj.x * TILE_SIZE + TILE_SIZE / 2, base + l.dy, l.radius, l.color, l.power, l.flicker, base);
+  }
+  if (obj.type === "campfire") drawOverhead(ctx, (c) => drawEmbers(c, obj.x * TILE_SIZE + TILE_SIZE / 2, base - 30, obj.x * 0.37));
+  if (obj.type === "campfire" || obj.type === "furnace") {
+    const smokeY = base - (obj.type === "campfire" ? 40 : 66);
+    stand(base + 1, () => drawSmoke(ctx, obj.x * TILE_SIZE + TILE_SIZE / 2, smokeY));
   }
   if (obj.type === "crafting_table") drawDoorLabel(ctx, obj.x, obj.y, "Crafting Table");
   if (obj.type === "basic_trap" && obj.loaded) {
@@ -286,11 +344,18 @@ function collectPlacedObject(ctx, state, obj) {
 
 // Townsfolk turn to whoever comes up to them. Only shopkeepers are named
 // here; the quest markers name everyone else.
-function drawNpc(ctx, state, npc) {
+function npcFacing(state, npc) {
   const dx = state.player.pixelX - npc.x * TILE_SIZE, dy = state.player.pixelY - npc.y * TILE_SIZE;
-  let dir = "down";
-  if (Math.hypot(dx, dy) < TILE_SIZE * 2.4) dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
-  drawCharacter(ctx, npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.color, dir, false, false, 12, { npcId: npc.id, look: npc.look, seed: npc.x * 3 + npc.y });
+  if (Math.hypot(dx, dy) >= TILE_SIZE * 2.4) return "down";
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+}
+
+function npcOpts(npc) {
+  return { npcId: npc.id, look: npc.look, seed: npc.x * 3 + npc.y };
+}
+
+function drawNpc(ctx, state, npc) {
+  drawCharacter(ctx, npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.color, npcFacing(state, npc), false, false, 12, npcOpts(npc));
   if (npc.id === "fox_spirit") addLight(npc.x * TILE_SIZE + TILE_SIZE / 2, npc.y * TILE_SIZE + 14, 90, "#8fd0ff", 0.55);
   if (!npc.shop) return;
   drawDoorLabel(ctx, npc.x, npc.y, `${npc.name} (${npc.title || "Merchant"})`);
@@ -731,8 +796,9 @@ function clearPlateBottom(cx, bottom, w, h) {
   return bottom;
 }
 
-function drawFieldMonster(ctx, state, monster) {
+function drawFieldMonster(ctx, state, monster, caster) {
   const head = drawMonsterBody(ctx, monster);
+  drawEdgeLight(ctx, caster);
   drawOverhead(ctx, (c) => drawMonsterPlate(c, state, monster, head));
 }
 
@@ -809,14 +875,35 @@ function drawPlateBar(ctx, x, y, w, frac, ghost, rank) {
 }
 
 // Game has no level, name or alert mark, since it never fights back.
+function animalFrame(animal) {
+  const kind = animal.kind || "rabbit", id = MONSTER_SPRITES[kind] ? kind : "rabbit", def = MONSTER_SPRITES[id], anim = animal.moving ? "move" : "idle";
+  const n = Math.floor((gameNow() + entitySeed(animal)) / (animal.moving ? def.moveMs : def.idleMs || 420)) % MONSTER_FRAMES[anim];
+  return { id, def, frame: speciesFrame(id, dir8To4(animal.dir || "down"), anim, n) };
+}
+
+function animalCaster(animal) {
+  const kind = animal.kind || "rabbit";
+  if (!MONSTER_SPRITES[kind] && ANIMAL_DRAWERS[kind]) return null;
+  return addCaster(animalFrame(animal).frame, Math.round(animal.pixelX + TILE_SIZE / 2), Math.round(animal.pixelY + FEET_DY));
+}
+
+function monsterCaster(monster) {
+  const pose = monsterFrame(monster);
+  if (!pose || (monster.leap && monster.leap.height)) return null;
+  return addCaster(pose.frame, Math.round(monster.pixelX + TILE_SIZE / 2), Math.round(monster.pixelY + FEET_DY), { scale: pose.scale, lift: Math.round(pose.lift) });
+}
+
+function characterCaster(px, py, color, dir, isPlayer, moving, opts) {
+  const { frame } = characterFrame(color, dir, isPlayer, moving, opts);
+  return addCaster(frame, Math.round(px + TILE_SIZE / 2), Math.round(py + FEET_DY));
+}
+
 function drawAnimal(ctx, animal) {
   const kind = animal.kind || "rabbit";
   if (!MONSTER_SPRITES[kind] && ANIMAL_DRAWERS[kind]) return ANIMAL_DRAWERS[kind](ctx, animal);
-  const id = MONSTER_SPRITES[kind] ? kind : "rabbit", def = MONSTER_SPRITES[id], anim = animal.moving ? "move" : "idle";
+  const { id, def, frame } = animalFrame(animal);
   const maxHp = typeof ANIMAL_DEFS !== "undefined" && ANIMAL_DEFS[kind] ? ANIMAL_DEFS[kind].hp : RABBIT_MAX_HP;
-  const n = Math.floor((gameNow() + entitySeed(animal)) / (animal.moving ? def.moveMs : def.idleMs || 420)) % MONSTER_FRAMES[anim];
   const x = Math.round(animal.pixelX + TILE_SIZE / 2), y = Math.round(animal.pixelY + FEET_DY);
-  const frame = speciesFrame(id, dir8To4(animal.dir || "down"), anim, n);
   drawGroundShadow(ctx, x, y, def.shadow);
   const flash = animal.hitFlashUntil && gameNow() < animal.hitFlashUntil;
   drawFrame(ctx, frame, x, y, flash ? { image: tintedFrame(frame, "#ffffff") } : undefined);

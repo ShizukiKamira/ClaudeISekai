@@ -11,9 +11,10 @@ let gatheringOverheads = false;
 
 // Lights the world around (x, y) for this frame. Call it from anything drawn
 // inside renderMap: a world layer, a tile, a projectile.
-function addLight(x, y, radius, color, power = 1, flicker = false) {
+// foot is where its lamp stands on the ground, for the shadows around it.
+function addLight(x, y, radius, color, power = 1, flicker = false, foot = y + 16) {
   if (flicker) radius *= 0.96 + 0.05 * Math.sin(gameNow() / 90 + x) + 0.03 * Math.sin(gameNow() / 37 + y);
-  frameLights.push({ x, y, radius, color, power });
+  frameLights.push({ x, y, radius, color, power, foot, cool: parseInt(color.slice(5, 7), 16) > parseInt(color.slice(1, 3), 16) });
 }
 
 // Runs draw(ctx) in world space after the darkness has been laid down. Outside
@@ -33,7 +34,7 @@ function beginLighting() {
 
 const AMBIENT_NIGHT = [56, 64, 118], AMBIENT_CRYPT = [38, 36, 62];
 // [daylight factor, colour] from light to dark, for each side of the night.
-const AMBIENT_DUSK = [[1, [255, 232, 200]], [0.7, [255, 196, 148]], [0.4, [186, 126, 146]], [0.15, [92, 88, 146]], [0, AMBIENT_NIGHT]];
+const AMBIENT_DUSK = [[1, [255, 232, 200]], [0.7, [240, 184, 172]], [0.4, [160, 120, 170]], [0.15, [88, 86, 148]], [0, AMBIENT_NIGHT]];
 const AMBIENT_DAWN = [[1, [255, 255, 255]], [0.8, [255, 226, 196]], [0.5, [206, 160, 170]], [0.2, [98, 98, 154]], [0, AMBIENT_NIGHT]];
 const GOLDEN_HOUR = 45; // last ticks of daylight, warming toward dusk
 
@@ -113,6 +114,7 @@ function composeLight(rgb) {
   c2.globalAlpha = 1;
   c2.fillStyle = `rgb(${rgb.map(Math.round).join()})`;
   c2.fillRect(0, 0, w, h);
+  if (fullVisuals()) shadeClouds(c2);
   // Brightest wins, per channel: added up, a warm lamp over a red dusk would
   // clip to white and turn the grass around it lime.
   c2.globalCompositeOperation = "lighten";
@@ -135,19 +137,23 @@ function renderNightOverlay(state) {
   updateMood(state);
   const dark = darknessLevel();
   ctx.save();
-  if (dark > 0.01) {
+  if (dark > 0.01 || (fullVisuals() && !loc.lit)) {
     ctx.imageSmoothingEnabled = true;
     ctx.globalCompositeOperation = "multiply";
     ctx.drawImage(composeLight(Mood.rgb), 0, 0, W, H);
     // A little bloom at the heart of each source.
     ctx.globalCompositeOperation = "lighter";
     for (const l of frameLights) {
-      if (l.radius > 230) continue;
+      if (l.radius > 230 || dark < 0.05) continue;
       const r = l.radius * 0.34, x = l.x - Camera.x, y = l.y - Camera.y;
       if (x + r < 0 || y + r < 0 || x - r > W || y - r > H) continue;
       ctx.globalAlpha = 0.26 * dark * Math.min(1, l.power);
       ctx.drawImage(lightSprite(l.color), x - r, y - r, r * 2, r * 2);
     }
+    ctx.translate(-Camera.x, -Camera.y);
+    drawWindowGlow(ctx, loc.dark ? 0 : dark);
+    drawMirrorShine(ctx);
+    ctx.translate(Camera.x, Camera.y);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
   } else ctx.drawImage(vignetteCanvas(W, H, VIGNETTE_EDGE, "6,6,20"), 0, 0, W, H);
@@ -157,6 +163,9 @@ function renderNightOverlay(state) {
   if (dark > 0.2 && !loc.dark && !loc.lit && !isRaining(state)) drawFireflies(ctx, state, Math.min(1, (dark - 0.2) * 1.6));
   drawFx(ctx, "glow");
   renderParticles(ctx, state, true);
+  ctx.translate(Camera.x, Camera.y);
+  finishPicture(ctx, state);
+  ctx.translate(-Camera.x, -Camera.y);
   for (const draw of overheadDraws) draw(ctx);
   drawFloaters(ctx);
   ctx.restore();

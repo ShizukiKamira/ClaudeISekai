@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 
 const SETTINGS_KEY = "isekai_whispering_wood_settings";
-const SETTINGS_DEFAULTS = { master: 0.8, music: 0.5, sfx: 0.8, mute: false, shake: true, lootRarity: "normal" };
+const SETTINGS_DEFAULTS = { master: 0.8, music: 0.5, sfx: 0.8, mute: false, shake: true, visuals: "full", lootRarity: "normal" };
 
 const GameSettings = readSettings();
 
@@ -19,11 +19,14 @@ function readSettings() {
     // Unreadable or blocked storage: play with the defaults.
   }
   if (!LOOT_RARITY[settings.lootRarity]) settings.lootRarity = SETTINGS_DEFAULTS.lootRarity;
+  if (!VISUALS[settings.visuals]) settings.visuals = SETTINGS_DEFAULTS.visuals;
   return settings;
 }
 
 function changeSetting(key, value) {
   GameSettings[key] = typeof value === "number" ? Math.round(uiClamp(value, 0, 1) * 100) / 100 : value;
+  // Asking for the full effects again gives them another chance.
+  if (key === "visuals") Object.assign(GameDisplay, { struggling: false, slowMs: 0 });
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(GameSettings));
   } catch (e) {
@@ -38,7 +41,7 @@ function changeSetting(key, value) {
 // scales that down, so text and pixel edges stay sharp instead of smearing.
 // ---------------------------------------------------------------------------
 
-const GameDisplay = { canvas: null, ctx: null, logicalW: 0, logicalH: 0, scale: 1, shownW: 0, pinned: false, inline: null, maxScale: 2, slowMs: 0 };
+const GameDisplay = { canvas: null, ctx: null, logicalW: 0, logicalH: 0, scale: 1, shownW: 0, pinned: false, inline: null, maxScale: 2, slowMs: 0, struggling: false };
 
 function attachDisplay(canvas, ctx) {
   Object.assign(GameDisplay, {
@@ -100,17 +103,20 @@ function fitDisplay() {
   GameDisplay.shownW = canvas.getBoundingClientRect().width;
 }
 
-const SLOW_FRAME_MS = 40;
+const SLOW_FRAME_MS = 40, SLOW_EFFECTS_MS = 28;
 const SLOW_LIMIT_MS = 4000;
 
-// A computer that cannot keep up with the sharp canvas gets the plain one.
-// Very long gaps are a hidden tab, not a slow frame.
+// A computer that cannot keep up drops the sharp canvas first, then the
+// costlier effects. Very long gaps are a hidden tab, not a slow frame.
 function watchFrameRate(frameMs) {
-  if (GameDisplay.scale === 1 || frameMs > 400) return;
-  GameDisplay.slowMs = Math.max(0, GameDisplay.slowMs + (frameMs > SLOW_FRAME_MS ? frameMs : -frameMs));
+  if (frameMs > 400 || (GameDisplay.scale === 1 && !fullVisuals())) return;
+  GameDisplay.slowMs = Math.max(0, GameDisplay.slowMs + (frameMs > (fullVisuals() ? SLOW_EFFECTS_MS : SLOW_FRAME_MS) ? frameMs : -frameMs));
   if (GameDisplay.slowMs < SLOW_LIMIT_MS) return;
-  GameDisplay.maxScale = 1;
-  fitDisplay();
+  GameDisplay.slowMs = 0;
+  if (GameDisplay.scale > 1) {
+    GameDisplay.maxScale = 1;
+    fitDisplay();
+  } else GameDisplay.struggling = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -123,6 +129,7 @@ const SETTINGS_ROWS = [
   { key: "sfx", label: "Sound effects" },
   { key: "mute", label: "Mute all sound" },
   { key: "shake", label: "Screen shake" },
+  { key: "visuals", label: "Visual effects", options: VISUALS },
   { key: "lootRarity", label: "Loot rarity", options: LOOT_RARITY },
   { label: "Back" },
 ];
@@ -188,7 +195,7 @@ function updateSettingsPanel(state) {
 }
 
 function renderSettingsPanel(ctx, state) {
-  const w = 500, h = 474;
+  const w = 500, h = 514;
   const x = (canvas.width - w) / 2, y = (canvas.height - h) / 2;
   drawUiPanel(ctx, x, y, w, h);
   drawPixelText(ctx, "Settings", canvas.width / 2, y + 20, 3, { align: "center" });
@@ -225,7 +232,7 @@ function renderSettingsPanel(ctx, state) {
       ctx.font = `13px ${UI_FONT}`;
       ctx.fillText(`${Math.round(value * 100)}%`, x + w - 34, ry + 23);
     } else if (row.options) {
-      drawChoice(ctx, x + 218, ry + 6, 174, row.options[value].label, selected);
+      drawChoice(ctx, x + 218, ry + 6, 174, row.key === "visuals" && GameDisplay.struggling && value === "full" ? "Light (auto)" : row.options[value].label, selected);
     } else {
       drawToggle(ctx, x + 210, ry + 8, value);
     }

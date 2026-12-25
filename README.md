@@ -55,6 +55,9 @@ restless dead, lie between you and an answer.
   keep the soil wet, and cook what grows
 - Furniture and fences to build and place, indoors or out
 - Crafting, cooking, fishing, gathering and a day/night cycle
+- Shadows that follow the sun, moon and lamps, water that mirrors the sky,
+  sunsets, mist, bloom and a colour mood for each zone; a Visual effects setting
+  turns the costly ones off
 - Fog-of-war map, quest tracker, event log and synthesised sound and music
 - A manual save, an autosave and the autosave of the run before it, all in `localStorage`
 
@@ -72,4 +75,4 @@ order listed in `index.html`.
 | Items | `gear.js`, `consumables.js`, `inventory.js`, `shop.js`, `crafting.js`, `furnace.js`, `chest.js`, `loot.js`, `gathering.js`, `fishing.js` |
 | Quests | `quests.js`, `questui.js`, `dialogue.js` |
 | Screens | `ui.js`, `hud.js`, `minimap.js`, `screens.js`, `settings.js`, `profile.js`, `itemui.js` |
-| Art and sound | `pixelart.js`, `tiles.js`, `sprites.js`, `monstersprites.js`, `lighting.js`, `fx.js`, `skillfx.js`, `skillicons.js`, `gearicons.js`, `audio.js` |
+| Art and sound | `pixelart.js`, `tiles.js`, `sprites.js`, `monstersprites.js`, `lighting.js`, `atmosphere.js`, `fx.js`, `skillfx.js`, `skillicons.js`, `gearicons.js`, `audio.js` |
