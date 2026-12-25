@@ -278,6 +278,27 @@ function castMeteor(state, p, v) {
   }
 }
 
+// A pitted rock with a molten leading edge and a flickering tail behind it.
+function drawMeteorRock(ctx, x, y, r, now) {
+  const flicker = Math.floor(now / 50);
+  const tail = [["#c9642f", 1.15, 0.5], ["#e8935a", 0.85, 0.7], ["#f6d97a", 0.5, 0.85]];
+  for (const [color, width, alpha] of tail) {
+    ctx.globalAlpha = alpha;
+    for (let i = 9; i >= 1; i--) {
+      const wob = (pixelHash(i, flicker) - 0.5) * r * 0.5;
+      pixelDisc(ctx, x + i * r * 0.21 + wob, y - i * r * 0.56, r * width * (1 - i / 11), color);
+    }
+  }
+  ctx.globalAlpha = 1;
+  pixelDisc(ctx, x, y, r, "#e8935a");
+  pixelDisc(ctx, x + r * 0.1, y - r * 0.16, r * 0.86, "#4a2f22");
+  pixelDisc(ctx, x + r * 0.18, y - r * 0.3, r * 0.56, "#6b4630");
+  for (let i = 0; i < 5; i++) {
+    const a = pixelHash(i, 5) * Math.PI * 2, d = r * 0.6 * pixelHash(i, 6);
+    fillBlock(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d, 3, i % 2 ? "#2f1c14" : "#f6d97a");
+  }
+}
+
 function dropMeteor(state, p, v, x, y, r, mult, delay) {
   after(delay, () => {
     playSound("explosion");
@@ -291,31 +312,22 @@ function dropMeteor(state, p, v, x, y, r, mult, delay) {
       layer: "ground",
       ms: 2600,
       draw(ctx, t, now) {
-        ctx.globalAlpha = 0.55 * (1 - t);
+        ctx.globalAlpha = 0.4 * (1 - t);
         pixelDisc(ctx, x, y, r * 0.8, "#2a1a14");
+        pixelDisc(ctx, x, y, r * 0.5, "#170d0a");
         ctx.globalAlpha = 1 - t;
         for (let i = 0; i < 14; i++) {
           const a = pixelHash(i, 31) * Math.PI * 2, d = pixelHash(i, 37) * r * 0.75;
-          if (pixelHash(i, Math.floor(now / 120)) > t) fillBlock(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d, 6, FIRE_COLORS[i % 3]);
+          if (pixelHash(i, Math.floor(now / 120)) > t) fillBlock(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d, i % 3 ? 3 : 5, FIRE_COLORS[i % 3]);
         }
       },
     });
   }, { layer: "ground", draw: (ctx, t, now) => drawTelegraph(ctx, x, y, r, t, now, "#e8935a", "#c94f4f") });
   addEffect({
     ms: delay,
-    draw(ctx, t) {
+    draw(ctx, t, now) {
       const k = (1 - t) ** 1.4;
-      const mx = x + k * 150, my = y - k * 420;
-      const s = Math.round(r * 0.32);
-      for (let i = 8; i >= 1; i--) {
-        ctx.globalAlpha = 0.8 * (1 - i / 9);
-        fillBlock(ctx, mx + i * 7, my - i * 19, s + 8 - i * 2, FIRE_COLORS[i % 4]);
-      }
-      ctx.globalAlpha = 1;
-      fillBlock(ctx, mx, my, s + 10, "#c9642f");
-      fillBlock(ctx, mx, my, s + 2, "#5c3d24");
-      fillBlock(ctx, mx - s * 0.2, my - s * 0.2, Math.round(s * 0.4), "#8a5a32");
-      fillBlock(ctx, mx + s * 0.2, my + s * 0.2, 6, "#f6d97a");
+      drawMeteorRock(ctx, x + k * 150, y - k * 420, Math.max(9, r * 0.24), now);
     },
   });
 }

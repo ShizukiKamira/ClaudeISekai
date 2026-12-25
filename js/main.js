@@ -38,14 +38,10 @@ function createInitialState() {
     menuFlashMessage: "",
     menuFlashUntil: 0,
     craftCursor: 0,
-    craftScroll: 0,
     fishing: { active: false },
     chestTarget: null, // { x, y } of the placedObject currently open
     chestSelected: null, // { side, idx } highlighted slot
-    chestLastClick: null, // { side, idx, at } for double-click detection
     chestPrompt: null, // { side, itemId, maxQty, customInput } while the amount prompt is open
-    chestInvScroll: 0,
-    chestBoxScroll: 0,
     shop: { mode: "buy", filterIndex: 0, cursor: 0, stockId: "general", title: "Shop" },
     shopFlashMessage: "",
     shopFlashUntil: 0,
@@ -265,7 +261,7 @@ function talkToNpc(state, npc) {
 // OBJECT_INTERACTIONS (core.js).
 // Prompts show for anything next to the player, so Enter has to reach it
 // whichever way they happen to face. Whatever is straight ahead still wins.
-const ENTER_TILES = new Set([TILE.TREE, TILE.ROCK, TILE.HERB, TILE.MOONLEAF, TILE.WATER, ...Object.keys(FORAGE_SOURCES).map(Number)]);
+const ENTER_TILES = new Set([...CHOPPABLE_TILES, TILE.ROCK, TILE.HERB, TILE.MOONLEAF, TILE.WATER, ...Object.keys(FORAGE_SOURCES).map(Number)]);
 
 function turnToNearbyInteractable(state) {
   const p = state.player;
@@ -316,10 +312,7 @@ function performInteraction(state, target) {
     state.mode = "CHEST";
     state.chestTarget = { x: obj.x, y: obj.y };
     state.chestSelected = null;
-    state.chestLastClick = null;
     state.chestPrompt = null;
-    state.chestInvScroll = 0;
-    state.chestBoxScroll = 0;
     return true;
   }
   if (obj.type === "furnace") {
@@ -536,7 +529,7 @@ function updateOverworld(dt) {
       : false;
     if (!handled) {
       const tile = state.map[target.y] && state.map[target.y][target.x];
-      if (tile === TILE.TREE && !isBorderTile(target.x, target.y)) {
+      if (CHOPPABLE_TILES.has(tile) && !isBorderTile(target.x, target.y)) {
         hitResourceNode(state, target.x, target.y, TILE.TREE);
       } else if (tile === TILE.ROCK) {
         hitResourceNode(state, target.x, target.y, TILE.ROCK);
@@ -559,7 +552,7 @@ function updateOverworld(dt) {
     const clicked = screenToTile(Input.clickPos);
     const facingTileType = state.map[target.y] && state.map[target.y][target.x];
     const clickedFacingTile = clicked.x === target.x && clicked.y === target.y && !monsterInReach(state);
-    if (clickedFacingTile && facingTileType === TILE.TREE && !isBorderTile(target.x, target.y) && hasItem(state, "axe")) {
+    if (clickedFacingTile && CHOPPABLE_TILES.has(facingTileType) && !isBorderTile(target.x, target.y) && hasItem(state, "axe")) {
       hitResourceNode(state, target.x, target.y, TILE.TREE);
       Input.clickPos = null;
     } else if (clickedFacingTile && facingTileType === TILE.ROCK && hasItem(state, "pickaxe")) {

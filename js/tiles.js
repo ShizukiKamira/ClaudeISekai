@@ -144,7 +144,7 @@ function waterColorAt(x, y, margin, r) {
 
 const CHUNK_TILES = 8;
 const CHUNK_PX = CHUNK_TILES * TILE_SIZE;
-const CHUNK_KEEP = 60;
+const CHUNK_KEEP = 100; // the whole overworld, so seen ground is never repainted
 const WATER_FRAMES = 6;
 const WATER_FRAME_MS = 210;
 // The camera scrolls past the bottom of the map so the HUD never covers its

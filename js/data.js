@@ -44,6 +44,7 @@ const TILE = {
   BRAZIER: 32,
 };
 
+const CHOPPABLE_TILES = new Set([TILE.TREE, TILE.DEAD_TREE]);
 const SOLID_TILES = new Set([
   TILE.TREE, TILE.WATER, TILE.ROCK, TILE.WALL, TILE.ROOF, TILE.BUSH, TILE.DEAD_TREE, TILE.THICKET, TILE.RUIN,
   TILE.GRAVE, TILE.FENCE, TILE.WELL, TILE.HOUSE_DOOR, TILE.CRYPT_WALL, TILE.CRYPT_GATE, TILE.BRAZIER,
@@ -104,7 +105,6 @@ function buildHomeMap() {
   return grid;
 }
 
-const HOME_MAP = buildHomeMap();
 
 const HOME_FURNITURE = [
   { type: "fireplace", x: 5, y: 1 },
@@ -383,9 +383,6 @@ const CAST_ANIM_MS = 380; // how long the fireball cast glow (staff/hands) anima
 const TOOL_SWING_ANIM_MS = 250; // how long the axe/pickaxe lunge animates for
 const RESOURCE_HITS_REQUIRED = 3; // hits needed to fell a tree or break a boulder
 const MONSTER_ATTACK_INTERVAL_MS = 900; // from one attack landing to the next wind-up starting
-const FIREBALL_SPEED = 260; // px/s
-const FIREBALL_MAX_LIFE_MS = 1500;
-const FIREBALL_MP_COST = 8;
 const FATAL_PARRY_COOLDOWN_MS = 15000;
 const FURNACE_LONG_PRESS_MS = 700;
 const CROUCH_SPEED_MULT = 0.6; // crouching slows the player further
@@ -401,11 +398,7 @@ const HOTBAR_ITEM_COOLDOWN_MS = 10000; // per-slot cooldown for a dragged-on con
 // damaging.
 // ---------------------------------------------------------------------------
 
-const SLOW_SPEED = 260; // px/s, matches Fireball's travel speed
-const SLOW_MAX_LIFE_MS = 1500;
-const SLOW_MP_COST = 10;
 const SLOW_COOLDOWN_MS = 12000; // on top of the shared attack cooldown
-const SLOW_DURATION_MS = 10000; // how long a hit monster stays slowed
 const SLOW_SPEED_MULT = 0.5; // the hit monster's move speed while slowed
 
 // ---------------------------------------------------------------------------
@@ -434,7 +427,6 @@ const PLACEMENT_RANGE = 2; // tiles, Chebyshev distance from the player
 // ---------------------------------------------------------------------------
 
 const POISON_DURATION_MS = 5000;
-const POISON_TICK_MS = 1000;
 const POISON_DAMAGE_PER_TICK = 5;
 const POISON_HP_FLOOR = 10;
 

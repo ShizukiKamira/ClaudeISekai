@@ -539,6 +539,3 @@ function drawTalentIcon(ctx, iconId, cx, cy, size) {
   drawPixelIcon(ctx, cx, cy, size, TALENT_ICON_BITMAPS[iconId] || SKILL_ICON_BITMAPS[iconId]);
 }
 
-function drawSlowIcon(ctx, cx, cy, size) {
-  SKILL_ICON_DRAWERS.slow(ctx, cx, cy, size);
-}

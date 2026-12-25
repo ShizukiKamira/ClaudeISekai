@@ -256,13 +256,14 @@ function titleOptions() {
   return titleUi.options;
 }
 
-// A new run writes over the autosave within its first minute, so that is
+// A new run takes over the autosave slot within its first minute, so that is
 // said up front; a manual save is a separate slot and is never touched.
-function newGamePrompt(autosaved, manual) {
+function newGamePrompt(autosaved, manual, earlier) {
   const who = describeSave(autosaved).replace("Autosave: ", "");
+  const replaced = earlier ? `, replacing ${describeSave(earlier).replace("Earlier autosave: ", "")}` : "";
   const keep = {
     title: "Start a new run?",
-    lines: [`Your autosave (${who}) will be replaced as soon as the new run saves itself.`],
+    lines: [`Your autosave (${who}) moves to the "Earlier autosave" slot once the new run saves itself${replaced}.`],
     options: [{ label: "Begin a new run", onSelect: openClassSelect }, { label: "Go back" }],
     cursor: 1,
   };
@@ -309,7 +310,7 @@ function chooseTitleOption(option) {
   } else if (option.action === "new") {
     const saves = listSaves();
     const autosaved = saves.find((s) => s.key === AUTOSAVE_KEY);
-    if (autosaved) titleUi.prompt = newGamePrompt(autosaved, saves.find((s) => s.key === SAVE_KEY));
+    if (autosaved) titleUi.prompt = newGamePrompt(autosaved, saves.find((s) => s.key === SAVE_KEY), saves.find((s) => s.key === PREVIOUS_AUTOSAVE_KEY));
     else openClassSelect();
   } else if (option.action === "settings") {
     titleUi.panel = "settings";
@@ -387,14 +388,16 @@ function renderTitle() {
   drawHudText(ctx, "You didn't choose this world. It chose you.", cx, 254, "#cfe0d0");
 
   const options = titleOptions();
-  const rowH = options.some((o) => o.note) ? 42 : 38;
-  const w = 400, h = options.length * (rowH + 4) + 20;
-  const y = Math.min(290, canvas.height - 46 - h);
+  const rowH = (o) => (o.note ? 42 : options.length > 5 ? 32 : 38);
+  const w = 400, h = options.reduce((sum, o) => sum + rowH(o) + 4, 20);
+  const y = Math.min(290, canvas.height - 32 - h);
   drawUiPanel(ctx, cx - w / 2, y, w, h, { fill: "rgba(6,12,10,0.72)", corner: 10 });
-  state.uiHitboxes.titleOptions = options.map((opt, i) => ({
-    idx: i,
-    ...drawUiOption(ctx, opt.label, cx, y + 12 + i * (rowH + 4), w - 28, rowH, { selected: i === state.titleCursor, note: opt.note || "" }),
-  }));
+  let rowY = y + 12;
+  state.uiHitboxes.titleOptions = options.map((opt, i) => {
+    const box = drawUiOption(ctx, opt.label, cx, rowY, w - 28, rowH(opt), { selected: i === state.titleCursor, note: opt.note || "" });
+    rowY += rowH(opt) + 4;
+    return { idx: i, ...box };
+  });
   ctx.restore();
 
   if (performance.now() < titleUi.messageUntil) {
@@ -738,7 +741,7 @@ const deathUi = { at: 0, cause: "" };
 GameEvents.on("playerDied", (state, { source }) => {
   const p = state.player;
   deathUi.at = performance.now();
-  if (source && source.enemy) deathUi.cause = `Struck down by ${isBossMonster(source) ? "" : "a "}${source.enemy.name}`;
+  if (source && source.enemy) deathUi.cause = `Struck down by ${isBossMonster(source) || source.enemy.rank === "elite" ? "" : "a "}${source.enemy.name}`;
   else if (p.hunger <= 0 || p.thirst <= 0) deathUi.cause = p.thirst <= 0 ? "Taken by thirst" : "Taken by hunger";
   else deathUi.cause = "Your wounds were too much to bear";
 });

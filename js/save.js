@@ -5,6 +5,7 @@
 
 const SAVE_KEY = "isekai_whispering_wood_save";
 const AUTOSAVE_KEY = "isekai_whispering_wood_autosave";
+const PREVIOUS_AUTOSAVE_KEY = "isekai_whispering_wood_autosave_previous";
 const SAVE_VERSION = 2;
 const AUTOSAVE_INTERVAL_MS = 60000;
 
@@ -28,14 +29,10 @@ function writeSave(key, payload) {
 
 // Newest first. Version 1 saves carry no timestamp and sort last.
 function listSaves() {
-  return [[SAVE_KEY, "Manual save"], [AUTOSAVE_KEY, "Autosave"]]
+  return [[SAVE_KEY, "Manual save"], [AUTOSAVE_KEY, "Autosave"], [PREVIOUS_AUTOSAVE_KEY, "Earlier autosave"]]
     .map(([key, label]) => ({ key, label, payload: readSave(key) }))
     .filter((s) => s.payload && s.payload.player)
     .sort((a, b) => (b.payload.savedAt || 0) - (a.payload.savedAt || 0));
-}
-
-function hasSaveGame() {
-  return listSaves().length > 0;
 }
 
 function describeSave(save) {
@@ -110,8 +107,18 @@ function saveGame(s) {
   return writeSave(SAVE_KEY, buildSavePayload(s));
 }
 
+// After a new game, or an older save being loaded, the autosave on disk is some
+// other run that got further: it moves to a second slot, never overwritten.
+function setAsideOtherRun(s) {
+  if (s.ownsAutosave) return;
+  const other = readSave(AUTOSAVE_KEY);
+  if (other && other.player) writeSave(PREVIOUS_AUTOSAVE_KEY, other);
+  s.ownsAutosave = true;
+}
+
 function autosave(s) {
   if (s.mode === "GAMEOVER" || s.player.hp <= 0) return false;
+  setAsideOtherRun(s);
   s.lastAutosaveAt = gameNow();
   return writeSave(AUTOSAVE_KEY, buildSavePayload(s));
 }
@@ -153,6 +160,9 @@ function loadGame(save) {
     const payload = migrateSave(save.payload);
     const s = createInitialState();
     setGameClock(payload.clockMs || 0);
+    s.lastAutosaveAt = gameNow();
+    const autosaved = readSave(AUTOSAVE_KEY);
+    s.ownsAutosave = save.key === AUTOSAVE_KEY || !autosaved || (payload.savedAt || 0) >= (autosaved.savedAt || 0);
     s.turnCount = payload.turnCount || 0;
     s.player = Object.assign(createPlayer(), payload.player);
     s.flags = Object.assign(s.flags, payload.flags);

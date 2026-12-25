@@ -190,17 +190,6 @@ registerUpdater((state) => {
   p.inMud = state.location === "overworld" && state.map[p.tileY][p.tileX] === TILE.MUD;
 });
 
-// A dead tree can be felled like a live one.
-registerUpdater((state) => {
-  const target = facingTile(state.player);
-  if (state.player.moving || !state.map[target.y] || state.map[target.y][target.x] !== TILE.DEAD_TREE) return;
-  const clicked = Input.clickPos && hasItem(state, "axe") && screenToTile(Input.clickPos);
-  if (Input.confirmPressed() || (clicked && clicked.x === target.x && clicked.y === target.y)) {
-    Input.clickPos = null;
-    hitResourceNode(state, target.x, target.y, TILE.TREE);
-  }
-});
-
 // --- regrowth --------------------------------------------------------------
 // Anything gathered or felled comes back after a few in-game days, but only
 // out of the player's sight and never under something they built.

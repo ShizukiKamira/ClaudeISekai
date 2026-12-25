@@ -91,7 +91,7 @@ function updateHazards(state, dt) {
       hz.fired = true;
       hz.firedAt = now;
       if (hz.mult || hz.onHit) strikeHazard(state, hz);
-      if (hz.onFire) hz.onFire(state, hz);
+      if (hz.onFire && state.mode !== "GAMEOVER") hz.onFire(state, hz);
       return true;
     }
     if (hz.shape === "ring") {
@@ -101,7 +101,8 @@ function updateHazards(state, dt) {
     }
     return now - hz.firedAt < hz.lingerMs;
   });
-  state.hazards = kept.concat(state.hazards);
+  // A hit that killed the player has already cleared the field.
+  state.hazards = state.mode === "GAMEOVER" ? [] : kept.concat(state.hazards);
 }
 
 // Whether standing at a point is unsafe once anything already painted lands.

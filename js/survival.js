@@ -143,10 +143,6 @@ function spawnAnimal(state, kind, x, y) {
   return animal;
 }
 
-function spawnRabbit(state, x, y) {
-  return spawnAnimal(state, "rabbit", x, y);
-}
-
 function isTileFreeForAnimal(state, x, y) {
   return isTileFreeForMonster(state, x, y) && !state.animals.some((a) => a.tileX === x && a.tileY === y);
 }

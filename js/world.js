@@ -524,14 +524,9 @@ function drawFireball(ctx, proj) {
   drawOrb(ctx, proj, "fire", ["#b8342a", "#ee7d2c", "#ffc14d", "#fff3c0"]);
 }
 
-function drawSlowBolt(ctx, proj) {
-  drawOrb(ctx, proj, "ice", ["#2f6fb0", "#5aa8e0", "#a8e0ff", "#f0fcff"]);
-}
-
 // projectile kind -> fn(ctx, proj), in world space
 const PROJECTILE_DRAWERS = {
   fireball: drawFireball,
-  slow: drawSlowBolt,
 };
 
 // --- fishing ---------------------------------------------------------------

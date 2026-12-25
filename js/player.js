@@ -331,23 +331,6 @@ function effectiveMoveSpeed(entity) {
   return entity.moveSpeed * statusSpeedMult(entity);
 }
 
-// Steers any entity with pixelX/pixelY/moveSpeed/dir/moving fields straight
-// toward a pixel-space target, stopping once within stopDist - shared by
-// alert field monsters chasing the player and rabbits fleeing from it.
-function moveEntityToward(state, entity, targetPixelX, targetPixelY, dt, radius, stopDist) {
-  const cx = entity.pixelX + TILE_SIZE / 2, cy = entity.pixelY + TILE_SIZE / 2;
-  const dx = targetPixelX - cx, dy = targetPixelY - cy;
-  const d = Math.hypot(dx, dy);
-  if (d <= stopDist) {
-    entity.moving = false;
-    return;
-  }
-  const angle = Math.atan2(dy, dx);
-  entity.dir = angleToDir8(angle);
-  const speed = effectiveMoveSpeed(entity);
-  entity.moving = moveWithCollision(state, entity, Math.cos(angle) * speed, Math.sin(angle) * speed, dt, radius);
-}
-
 // Idle wandering: picks a random heading (or a pause) every so often and
 // commits to it briefly, rather than tile-hopping on a fixed grid.
 function wanderEntity(state, entity, dt, radius) {

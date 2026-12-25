@@ -53,7 +53,7 @@ function resetBoss(state, boss) {
   }
   Object.assign(boss, {
     alert: false, engaged: false, phase: 0, busyUntil: 0, queue: [], leap: null, airborne: false, awayMs: 0, windupUntil: 0,
-    nextAttackAt: 0, currentHp: boss.enemy.hp, pixelX: boss.homeX, pixelY: boss.homeY, moving: false, nextRainAt: 0,
+    nextAttackAt: 0, currentHp: boss.enemy.hp, moveSpeed: boss.enemy.speed, pixelX: boss.homeX, pixelY: boss.homeY, moving: false, nextRainAt: 0,
   });
   clearStatuses(boss);
   updateDerivedTile(boss);
@@ -80,16 +80,6 @@ GameEvents.on("bossDefeated", (state, { monster, enemy }) => {
 GameEvents.on("gameLoaded", (state) => {
   if (state.flags.bossDefeated) state.flags.defeated_guardian = true;
 });
-
-function holdBossTimers(boss, gap) {
-  boss.busyUntil += gap;
-  if (boss.nextRainAt) boss.nextRainAt += gap;
-  for (const step of boss.queue) step.at += gap;
-  if (boss.leap) {
-    boss.leap.startAt += gap;
-    boss.leap.landAt += gap;
-  }
-}
 
 // --- the loop --------------------------------------------------------------
 

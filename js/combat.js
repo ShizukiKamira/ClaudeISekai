@@ -267,7 +267,7 @@ function mousePressStartsAttack(state, pos) {
   if (findInteractableAt(state, tile.x, tile.y)) return false;
   // Working the tree, boulder or water straight ahead is a click, not a swing.
   const ahead = facingTile(state.player);
-  const gatherable = [TILE.TREE, TILE.ROCK, TILE.WATER].includes((state.map[tile.y] || [])[tile.x]);
+  const gatherable = [...CHOPPABLE_TILES, TILE.ROCK, TILE.WATER].includes((state.map[tile.y] || [])[tile.x]);
   return !(gatherable && tile.x === ahead.x && tile.y === ahead.y);
 }
 
@@ -366,7 +366,7 @@ function updateProjectiles(state, dt) {
     if (spent && proj.onExpire) proj.onExpire(proj);
     return !spent;
   });
-  state.projectiles = kept.concat(state.projectiles);
+  state.projectiles = state.mode === "GAMEOVER" ? [] : kept.concat(state.projectiles);
 }
 
 function attemptParry(player, incomingDmg) {

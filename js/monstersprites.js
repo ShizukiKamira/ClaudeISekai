@@ -987,19 +987,6 @@ function drawAura(ctx, frame, x, y, { scale, sx, sy }, color, alpha) {
   ctx.restore();
 }
 
-// One species in a w x h box, for bestiaries and boss bars.
-function drawMonsterPortrait(ctx, speciesId, x, y, w, h, dir = "down") {
-  const def = MONSTER_SPRITES[speciesId];
-  if (!def) return;
-  const n = Math.floor(performance.now() / (def.idleMs || 260)) % MONSTER_FRAMES.idle;
-  const frame = speciesFrame(speciesId, dir, "idle", n);
-  const scale = Math.min(w / frame.cv.width, h / frame.cv.height);
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(frame.cv, x + (w - frame.cv.width * scale) / 2, y + h - frame.cv.height * scale, frame.cv.width * scale, frame.cv.height * scale);
-  ctx.restore();
-}
-
 // The blocky stand-in for any species without art of its own.
 function drawMonsterSprite(ctx, px, py, color, dir, radius, moving, isBoss) {
   const scale = radius / 12;

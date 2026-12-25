@@ -287,69 +287,6 @@ function drawSwordIcon(ctx, cx, cy, s) {
   ctx.restore();
 }
 
-function drawDaggerIcon(ctx, cx, cy, s) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(-Math.PI / 4);
-
-  ctx.fillStyle = "#e8e2d0";
-  ctx.beginPath();
-  ctx.moveTo(-s * 0.05, -s * 0.3);
-  ctx.lineTo(s * 0.05, -s * 0.3);
-  ctx.lineTo(s * 0.02, -s * 0.4);
-  ctx.lineTo(0, -s * 0.46);
-  ctx.lineTo(-s * 0.02, -s * 0.4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillRect(-s * 0.05, -s * 0.3, s * 0.1, s * 0.36);
-
-  ctx.fillStyle = "#6b4a2f";
-  ctx.fillRect(-s * 0.14, s * 0.06, s * 0.28, s * 0.06);
-  ctx.fillStyle = "#3a2e17";
-  ctx.fillRect(-s * 0.04, s * 0.1, s * 0.08, s * 0.16);
-
-  ctx.restore();
-}
-
-function drawStaffIcon(ctx, cx, cy, s, gemColor) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(-Math.PI / 8);
-
-  ctx.fillStyle = "#8a6a45";
-  ctx.fillRect(-s * 0.05, -s * 0.46, s * 0.1, s * 0.86);
-
-  ctx.beginPath();
-  ctx.arc(0, -s * 0.46, s * 0.14, 0, Math.PI * 2);
-  ctx.fillStyle = gemColor;
-  ctx.fill();
-  ctx.strokeStyle = "#c7a75f";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  ctx.restore();
-}
-
-function drawBowIcon(ctx, cx, cy, s) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(-Math.PI / 4);
-  ctx.lineCap = "round";
-  ctx.strokeStyle = "#e8e2d0";
-  ctx.lineWidth = Math.max(1, s * 0.03);
-  ctx.beginPath();
-  ctx.moveTo(-s * 0.12, -s * 0.44);
-  ctx.lineTo(-s * 0.12, s * 0.44);
-  ctx.stroke();
-  ctx.strokeStyle = "#8a5a34";
-  ctx.lineWidth = Math.max(2, s * 0.09);
-  ctx.beginPath();
-  ctx.moveTo(-s * 0.12, -s * 0.44);
-  ctx.quadraticCurveTo(s * 0.42, 0, -s * 0.12, s * 0.44);
-  ctx.stroke();
-  ctx.restore();
-}
-
 function drawCharmIcon(ctx, cx, cy, s) {
   ctx.strokeStyle = "#c7a75f";
   ctx.lineWidth = 2;

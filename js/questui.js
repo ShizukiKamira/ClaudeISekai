@@ -270,6 +270,7 @@ registerHudWidget((ctx, state) => {
 
 registerUpdater((state) => {
   const header = (state.uiHitboxes.questTracker || [])[0];
+  if (state.placingItem || state.fishing.active || state.storePrompt || state.contextMenu) return;
   if (!Input.clickPos || !header || !pointInRect(Input.clickPos.x, Input.clickPos.y, header)) return;
   Input.clickPos = null;
   openMenuTab(state, "quests");

@@ -648,7 +648,7 @@ function stepReturn(state, monster, dt) {
 // True once a chase has gone too far, or into the hamlet's lamplight.
 function shouldGiveUp(state, monster) {
   const fromHome = Math.hypot(monster.pixelX - monster.homeX, monster.pixelY - monster.homeY);
-  if (monster.summoned) return false;
+  if (monster.calledBy) return false; // a boss clears its own when the fight ends
   if (fromHome > LEASH_RADIUS) return true;
   const homeX = Math.floor(monster.homeX / TILE_SIZE), homeY = Math.floor(monster.homeY / TILE_SIZE);
   if (state.location === "overworld" && isInHamlet(monster.tileX, monster.tileY) && !isInHamlet(homeX, homeY, 1)) return true;
@@ -684,7 +684,8 @@ function stepMonsterMovement(state, monster, dt) {
   } else if (gameNow() < monster.recoverUntil) {
     monster.moving = false;
   } else if (shouldGiveUp(state, monster)) {
-    sendHome(monster);
+    if (monster.summoned) state.monsters = state.monsters.filter((m) => m !== monster);
+    else sendHome(monster);
   } else {
     updateSummonerAffix(state, monster);
     (MONSTER_ROLES[monster.role] || MONSTER_ROLES.melee)(state, monster, dt);
@@ -693,29 +694,8 @@ function stepMonsterMovement(state, monster, dt) {
 }
 
 function updateMonstersMovement(state, dt) {
-  holdTimersThroughPause(state);
   for (const monster of [...state.monsters]) stepMonsterMovement(state, monster, dt);
   separateMonsters(state, dt);
-}
-
-// The clock keeps running while a textbox is open but nothing here does, so
-// everything pending is pushed back by however long that took.
-function holdTimersThroughPause(state) {
-  const now = gameNow();
-  const gap = now - (state.lastMonsterUpdateAt ?? now);
-  state.lastMonsterUpdateAt = now;
-  if (gap < 200) return;
-  for (const m of state.monsters) {
-    for (const key of ["windupStartedAt", "windupUntil", "recoverUntil", "nextAttackAt"]) if (m[key] > now - gap) m[key] += gap;
-    if (m.attack) { m.attack.hitAt += gap; m.attack.trackUntil += gap; }
-    if (m.burst) m.burst.until += gap;
-    if (m.isBoss) holdBossTimers(m, gap);
-  }
-  for (const hz of hazardList(state)) {
-    hz.startAt += gap;
-    hz.fireAt += gap;
-    if (hz.fired) hz.firedAt += gap;
-  }
 }
 
 // Bumping into a monster wakes it even if it hadn't seen the player.
