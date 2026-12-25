@@ -220,6 +220,7 @@ function renderMap(ctx, state) {
   drawFx(ctx, "world");
   renderParticles(ctx, state);
   drawDrift(ctx, state);
+  drawRain(ctx, state);
   if (Camera.y + canvas.height > env.rows * TILE_SIZE && env.drawRows > env.rows) drawForestEdge(ctx, env);
   // Spell effects and marks shine through the dark.
   drawOverhead(ctx, (c) => drawWorldLayer(c, state, "above"));
@@ -258,6 +259,12 @@ function drawItemPickup(ctx, state, pickup) {
 }
 
 function collectPlacedObject(ctx, state, obj) {
+  const px = obj.x * TILE_SIZE - Camera.x, py = obj.y * TILE_SIZE - Camera.y;
+  if (px < -240 || py < -240 || px > canvas.width + 200 || py > canvas.height + 200) return;
+  if (OBJECT_DRAWERS[obj.type]) {
+    OBJECT_DRAWERS[obj.type](ctx, state, obj);
+    return;
+  }
   const def = OBJECT_SPRITES[obj.type], base = obj.y * TILE_SIZE + FEET_DY;
   stand(def && def.flat ? -1e9 : base, () => drawPlacedObject(ctx, obj));
   if (def && def.light) {
@@ -273,7 +280,8 @@ function collectPlacedObject(ctx, state, obj) {
   else if (obj.type === "furnace") drawInteractPrompt(ctx, obj.x, obj.y, "Enter: smelt   Hold: pick up");
   else if (obj.type === "crafting_table") drawInteractPrompt(ctx, obj.x, obj.y, "Enter: open recipes");
   else if (obj.type === "basic_trap") drawInteractPrompt(ctx, obj.x, obj.y, obj.loaded ? "Enter: collect catch" : "Enter: check trap");
-  else if (obj.type === "chest" && obj.contents) drawInteractPrompt(ctx, obj.x, obj.y, "Enter: open chest");
+  else if (obj.contents) drawInteractPrompt(ctx, obj.x, obj.y, `Enter: open ${ITEMS[obj.type].name.toLowerCase()}`);
+  else if (obj.type === "bed" && isNightTime(state.turnCount)) drawInteractPrompt(ctx, obj.x, obj.y, "Enter: sleep");
 }
 
 // Townsfolk turn to whoever comes up to them. Only shopkeepers are named
@@ -297,15 +305,15 @@ function findNpcAt(state, x, y) {
 // facing tile, tinted by whether the hovered tile is a legal spot.
 function drawPlacementGhost(ctx, state) {
   const target = state.placeHoverTile || facingTile(state.player);
-  const inRange = chebyshevDist(target.x, target.y, state.player.tileX, state.player.tileY) <= PLACEMENT_RANGE;
-  const valid = inRange && canPlaceItemAt(state, state.placingItem, target.x, target.y);
+  const valid = inPlacingRange(state, target) && !placingRefusal(state, target.x, target.y);
   const x = target.x * TILE_SIZE, y = target.y * TILE_SIZE, color = valid ? "#7cd68a" : "#e84f4f";
   ctx.save();
   ctx.globalAlpha = 0.2;
   ctx.fillStyle = color;
   ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
   ctx.globalAlpha = 0.6;
-  drawPlacedObject(ctx, { type: state.placingItem, x: target.x, y: target.y });
+  if (AIMED_ITEMS[state.placingItem]) drawItemIcon(ctx, state.placingItem, x + TILE_SIZE / 2, y - 4, 22);
+  else drawPlacedObject(ctx, { type: state.placingItem, x: target.x, y: target.y });
   ctx.restore();
   ctx.strokeStyle = color;
   ctx.lineWidth = 2;
@@ -751,6 +759,7 @@ function drawMonsterPlate(ctx, state, monster, head) {
     y -= 10;
   }
   const width = drawLabel(ctx, label, cx, y - 1, RANK_COLORS[rank], font);
+  if (enemy.seeds) drawPlateSprout(ctx, cx - Math.ceil(width / 2) - (rank === "elite" ? 27 : 12), y - 9);
   if (rank === "elite") drawPlateCrown(ctx, cx - Math.ceil(width / 2) - 14, y - 9);
   activeStatuses(monster).forEach((s, i) => {
     const x = cx + Math.ceil(width / 2) + 5 + i * 9;
@@ -766,6 +775,11 @@ function drawMonsterPlate(ctx, state, monster, head) {
 }
 
 // The mark of an elite, beside its name.
+// Marks a monster of the earth, which may be carrying seeds.
+function drawPlateSprout(ctx, x, y) {
+  drawPixelSprite(ctx, ["ooooo..", "ogoogoo", "oggoggo", ".ogggo.", "..ogo..", "..ogo..", "..ooo.."], { o: "#17121f", g: "#86d45a" }, x, y, 1.25);
+}
+
 function drawPlateCrown(ctx, x, y) {
   ctx.fillStyle = "#17121f";
   ctx.fillRect(x - 1, y - 1, 14, 10);

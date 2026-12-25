@@ -74,7 +74,8 @@ function profileConditions(state) {
   const lines = [];
   if (p.hunger <= 0 || p.thirst <= 0) lines.push({ text: "Regen stopped: eat and drink", color: "#e88a5a" });
   else if (now < p.regenCooldownUntil) lines.push({ text: `Regen in ${Math.ceil((p.regenCooldownUntil - now) / 1000)}s`, color: "#e88a5a" });
-  else lines.push({ text: "Regen active", color: "#7cd68a" });
+  else lines.push(p.hunger <= SURVIVAL_LOW ? { text: "Hungry: regen halved", color: "#e8c97a" } : { text: "Regen active", color: "#7cd68a" });
+  if (p.thirst <= SURVIVAL_LOW) lines.push({ text: `Thirsty: ${Math.round(THIRSTY_SLOW * 100)}% slower`, color: "#e8c97a" });
   lines.push({ text: `Dashes ${p.dashCharges}/${DASH_MAX_CHARGES}`, color: p.dashCharges > 0 ? "#7cd68a" : "#e88a5a" });
   if (hasPassive(p, "parry") && now < p.fatalParryUsedAt + FATAL_PARRY_COOLDOWN_MS) {
     lines.push({ text: `Fatal parry in ${Math.ceil((p.fatalParryUsedAt + FATAL_PARRY_COOLDOWN_MS - now) / 1000)}s`, color: "#e88a5a" });

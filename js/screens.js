@@ -751,8 +751,8 @@ GameEvents.on("playerDied", (state, { source }) => {
 function deathTip(state, source) {
   const p = state.player, points = p.statPoints + p.talentPoints;
   if (points > 0) return `You have ${points} unspent point${points > 1 ? "s" : ""}. Press I to spend ${points > 1 ? "them" : "it"}.`;
-  if (p.thirst <= 0) return "Stand beside water and press Enter to drink.";
-  if (p.hunger <= 0) return "Old Wren sells food in the hamlet, and berries grow on the bushes.";
+  if (p.thirst <= 0) return "Drink at the hamlet well, or stand in the rain and press Enter. Lakes work too, but can make you sick.";
+  if (p.hunger <= 0) return "Old Wren sells food in the hamlet, berries grow on the bushes, and a Hoe and some seeds will feed you for good.";
   if (!p.inventory.some((e) => (ITEMS[e.item] || {}).heal)) return "Pell sells potions in the hamlet. One on your hotbar can save you.";
   if (source && source.enemy && source.enemy.level > p.level + 1) return `That was level ${source.enemy.level} and you are level ${p.level}. Come back stronger.`;
   return "Glowing ground shows where an attack will land. Dash through it with Q.";

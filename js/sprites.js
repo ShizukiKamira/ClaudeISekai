@@ -556,7 +556,7 @@ function drawCharacterPortrait(ctx, x, y, size, color, isPlayer = true, opts = {
 const WEAPON_GRID = 56, WEAPON_PIVOT = 28;
 const WEAPON_TURNS = 32; // distinct angles kept per weapon
 
-const HELD_TOOLS = { axe: "axe", pickaxe: "pickaxe", fishing_rod: "rod" };
+const HELD_TOOLS = { axe: "axe", pickaxe: "pickaxe", fishing_rod: "rod", hoe: "hoe", watering_can: "can" };
 
 // Colours for an item in the hand: its own tint, else a guess by name.
 function weaponLook(id) {
@@ -658,6 +658,23 @@ const WEAPON_PAINTERS = {
       g.px(x + 1, c + i, STEEL[4]);
     }
   },
+  hoe(g, c) {
+    const w = rampFrom("#8a5a38", 5);
+    g.rect(c - 4, c - 1, 18, 1, w[3]);
+    g.rect(c - 4, c, 18, 1, w[1]);
+    g.rect(c + 12, c - 1, 3, 7, STEEL[2]);
+    g.rect(c + 14, c - 1, 1, 7, STEEL[4]);
+  },
+  can(g, c) {
+    const m = rampFrom("#c98a4a", 5);
+    g.rect(c + 1, c - 1, 8, 8, m[2]);
+    g.rect(c + 1, c - 1, 8, 2, m[4]);
+    g.rect(c + 1, c + 5, 8, 2, m[0]);
+    g.line(c + 9, c + 4, c + 14, c - 1, m[3]);
+    g.rect(c + 13, c - 3, 2, 4, m[4]);
+    g.line(c, c + 1, c + 3, c - 4, m[1]);
+    g.line(c + 3, c - 4, c + 7, c - 2, m[1]);
+  },
   rod(g, c) {
     const w = rampFrom("#a9793f", 5);
     g.line(c - 4, c, c + 20, c - 1, w[3]);
@@ -744,6 +761,16 @@ function stoneFace(g, x, y, w, h, r = STONE_RAMP) {
 
 // type -> { w, h, ax, ay, frames?, light?, flat?, paint(g, n, obj) }. Frames
 // cycle at 120 ms; `flat` objects lie on the ground under everyone's feet.
+// The open mouth of a bucket or barrel. level: 0 dry to 3 full.
+function paintWaterTop(g, cx, cy, rx, ry, level) {
+  g.ellipse(cx, cy, rx, ry, OBJECT_WOOD[4]);
+  g.ellipse(cx, cy + 0.4, rx - 1.2, ry - 0.8, col("#20161a"));
+  if (!level) return;
+  g.ellipse(cx, cy + 1.4 - level * 0.45, rx - 1.4 - (3 - level) * 0.6, ry - 0.9, col("#3f86b8"));
+  g.rect(cx - 3, Math.round(cy + 1 - level * 0.45), 4, 1, col("#a8dcf4"));
+}
+
+// variant(obj): whatever else changes how the object looks, passed on to paint.
 const OBJECT_SPRITES = {
   campfire: {
     w: 26, h: 30, ax: 13, ay: 26, frames: 4, light: { radius: 190, color: "#ffb066", power: 1, dy: -8, flicker: true },
@@ -894,6 +921,104 @@ const OBJECT_SPRITES = {
       g.ball(28, 10, 2, 2, GOLD);
     },
   },
+  bench: {
+    w: 30, h: 20, ax: 15, ay: 17,
+    paint(g) {
+      for (const x of [4, 24]) g.rect(x, 9, 2, 8, OBJECT_WOOD[1]);
+      plankFace(g, 2, 3, 26, 5);
+      g.rect(2, 8, 26, 2, OBJECT_WOOD[1]);
+      g.rect(6, 13, 18, 1, OBJECT_WOOD[0]);
+    },
+  },
+  lantern_post: {
+    w: 18, h: 42, ax: 7, ay: 39, light: { radius: 210, color: "#ffc27a", power: 1, dy: -52, flicker: true },
+    paint(g) {
+      plankFace(g, 6, 4, 3, 35, OBJECT_WOOD, true);
+      g.rect(4, 37, 7, 2, OBJECT_WOOD[1]);
+      g.rect(6, 5, 9, 2, OBJECT_WOOD[3]);
+      g.line(8, 11, 12, 7, OBJECT_WOOD[1]);
+      g.rect(13, 7, 1, 2, STEEL[1]);
+      g.rect(11, 9, 5, 1, STEEL[2]);
+      g.rect(11, 10, 5, 6, col("#ffcf6a"));
+      g.rect(12, 11, 3, 4, col("#fff2c0"));
+      for (const x of [11, 15]) g.rect(x, 10, 1, 6, STEEL[1]);
+      g.rect(11, 16, 5, 1, STEEL[2]);
+    },
+  },
+  woven_rug: {
+    w: 20, h: 20, ax: 10, ay: 19, flat: true,
+    paint(g) {
+      const r = ramp("#4a2740", "#8f3f52", "#c4606a"), cream = col("#e8d6ae"), gold = GOLD[2];
+      g.rect(0, 3, 20, 14, r[1]);
+      g.rect(1, 4, 18, 12, cream);
+      g.rect(2, 5, 16, 10, r[1]);
+      for (let y = 6; y < 14; y++) for (let x = 3; x < 17; x++) if ((Math.abs(x - 9.5) + Math.abs(y - 9.5)) % 4 < 1) g.px(x, y, r[2]);
+      for (const x of [6, 10, 13]) g.px(x, 10, gold);
+      for (let y = 3; y < 17; y += 2) {
+        g.px(0, y, cream);
+        g.px(19, y, cream);
+      }
+      g.rect(0, 16, 20, 1, r[0]);
+    },
+  },
+  potted_plant: {
+    w: 20, h: 32, ax: 10, ay: 29,
+    paint(g) {
+      const clay = ramp("#7a3a2a", "#a8553a", "#cf7a50", "#ec9f70"), leaf = ramp("#1f4a34", "#2f7040", "#4f9a48", "#86c456");
+      for (const [x, y] of [[4, 8], [15, 7], [7, 3], [13, 2], [3, 14], [17, 13]]) {
+        g.line(10, 19, x, y, leaf[1]);
+        g.ball(x, y, 2.8, 2.2, leaf);
+      }
+      g.ball(10, 9, 3.6, 4, leaf);
+      g.rect(9, 6, 2, 2, col("#f4b8c8"));
+      g.rect(4, 18, 12, 3, clay[3]);
+      for (let y = 21; y < 29; y++) g.rect(5 + ((y - 21) >> 2), y, 10 - 2 * ((y - 21) >> 2), 1, clay[2]);
+      g.rect(5, 21, 2, 6, clay[3]);
+      g.rect(12, 21, 2, 8, clay[1]);
+      g.rect(5, 21, 10, 1, clay[0]);
+    },
+  },
+  wood_fence: {
+    w: 28, h: 28, ax: 14, ay: 26, outlined: true,
+    variant: (obj) => joinMask(obj.x, obj.y, (x, y) => (placedObjectAt(state, x, y) || {}).type === "wood_fence"),
+    paint: (g, n, obj, mask) => g.blit(paintFence(mask), 0, 0),
+  },
+  empty_flask: {
+    w: 12, h: 16, ax: 6, ay: 14, variant: (obj) => waterIn(obj) > 0,
+    paint(g, n, obj, full) {
+      const glass = ramp("#8fb0b8", "#c4dde2", "#f2fbfc"), water = ramp("#2f6a94", "#4f9dc8", "#a8dcf4");
+      g.ball(6, 10, 4.2, 4.2, full ? water : glass);
+      g.rect(5, 2, 3, 5, glass[1]);
+      g.rect(5, 2, 1, 5, glass[2]);
+      g.rect(4, 1, 5, 1, glass[0]);
+      g.rect(3, 8, 1, 3, glass[2]);
+    },
+  },
+  wooden_bucket: {
+    w: 20, h: 22, ax: 10, ay: 19, variant: (obj) => Math.min(3, Math.ceil((waterIn(obj) / WATER_HOLDERS.wooden_bucket.cap) * 3)),
+    paint(g, n, obj, level) {
+      g.line(3, 7, 6, 1, STEEL[2]);
+      g.line(16, 7, 13, 1, STEEL[2]);
+      g.rect(6, 1, 8, 1, STEEL[3]);
+      for (let y = 7; y < 19; y++) {
+        const inset = (y - 7) >> 2;
+        for (let x = 3 + inset; x < 17 - inset; x++) g.px(x, y, OBJECT_WOOD[x < 6 ? 4 : (x + inset) % 4 === 0 ? 1 : x > 13 ? 2 : 3]);
+      }
+      for (const y of [10, 15]) g.rect(3 + ((y - 7) >> 2), y, 14 - 2 * ((y - 7) >> 2), 1, STEEL[2]);
+      paintWaterTop(g, 10, 7, 7, 2.4, level);
+    },
+  },
+  rain_barrel: {
+    w: 24, h: 32, ax: 12, ay: 29, variant: (obj) => Math.min(3, Math.ceil((waterIn(obj) / WATER_HOLDERS.rain_barrel.cap) * 3)),
+    paint(g, n, obj, level) {
+      for (let y = 5; y < 29; y++) {
+        const half = 8 + Math.round(Math.sin(((y - 5) / 24) * Math.PI) * 2);
+        for (let x = 12 - half; x < 12 + half; x++) g.px(x, y, OBJECT_WOOD[x < 12 - half + 2 ? 4 : (x + 1) % 4 === 0 ? 1 : x > 12 + half - 4 ? 2 : 3]);
+        if ([9, 10, 22, 23].includes(y)) g.rect(12 - half, y, half * 2, 1, STEEL[y % 2 ? 3 : 1]);
+      }
+      paintWaterTop(g, 12, 5, 8, 3, level);
+    },
+  },
   basic_trap: {
     w: 24, h: 18, ax: 12, ay: 14,
     paint(g, n, obj) {
@@ -959,10 +1084,11 @@ function paintChest(g, wood, metal, open) {
 function objectFrame(obj) {
   const def = OBJECT_SPRITES[obj.type];
   const n = def.frames ? Math.floor(gameNow() / 120 + obj.x * 1.7) % def.frames : 0;
-  return cachedFrame(`obj:${obj.type}:${n}:${!!obj.loaded}`, () => {
+  const variant = def.variant ? def.variant(obj) : !!obj.loaded;
+  return cachedFrame(`obj:${obj.type}:${n}:${variant}`, () => {
     const g = new PixelGrid(def.w, def.h);
-    def.paint(g, n, obj);
-    return bakeFrame(g.outline(), def.ax, def.ay);
+    def.paint(g, n, obj, variant);
+    return bakeFrame(def.outlined ? g : g.outline(), def.ax, def.ay);
   });
 }
 

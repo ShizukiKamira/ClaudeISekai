@@ -82,6 +82,7 @@ function itemActionLabel(player, itemId) {
   const data = ITEMS[itemId];
   if (equipSlotOf(itemId)) return isEquipped(player, itemId) ? "Unequip" : "Equip";
   if (data.type === "consumable") return data.restoreHunger ? "Eat" : data.buff ? "Use" : "Drink";
+  if (AIMED_ITEMS[itemId]) return AIMED_ITEMS[itemId].verb;
   return data.type === "placeable" ? "Place" : null;
 }
 
@@ -98,9 +99,8 @@ function useOrEquipItem(state, itemId) {
   } else if (slot) {
     equipItem(state, itemId);
     flashMenu(state, `Equipped ${data.name}.`);
-  } else if (data.type === "placeable") {
-    state.mode = "OVERWORLD";
-    state.placingItem = itemId;
+  } else if (data.type === "placeable" || AIMED_ITEMS[itemId]) {
+    startPlacing(state, itemId);
   }
 }
 
@@ -130,7 +130,7 @@ function openInventoryItemContextMenu(state, itemId, x, y) {
   const options = [];
   const action = itemActionLabel(p, itemId);
   if (action) options.push({ label: action, onSelect: () => useOrEquipItem(state, itemId) });
-  if (ITEMS[itemId].type === "consumable") {
+  if (fitsHotbar(itemId)) {
     const slotIdx = getLowestEmptyHotbarSlot(state);
     options.push(
       slotIdx >= 0
@@ -913,6 +913,12 @@ function drawBerryIcon(ctx, cx, cy, s) {
 // itemId -> fn(ctx, cx, cy, size), for items whose module draws its own icon.
 const ITEM_ICONS = {};
 
+// Shown in the bag as they look in the world.
+const SPRITE_ICONS = new Set([
+  "chair", "bench", "table", "bed", "cabinet", "bookshelf", "weapon_rack", "lantern_post", "woven_rug", "potted_plant", "wood_fence",
+  "wooden_bucket", "rain_barrel",
+]);
+
 function drawItemIcon(ctx, itemId, cx, cy, s) {
   if (ITEM_ICONS[itemId]) {
     ITEM_ICONS[itemId](ctx, cx, cy, s);
@@ -920,6 +926,15 @@ function drawItemIcon(ctx, itemId, cx, cy, s) {
   }
   if (equipSlotOf(itemId)) {
     drawGearIcon(ctx, itemId, cx, cy, s);
+    return;
+  }
+  if (SPRITE_ICONS.has(itemId)) {
+    const frame = objectFrame({ type: itemId, x: -9, y: -9 });
+    const k = s / Math.max(frame.w, frame.h), w = frame.w * k, h = frame.h * k;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(frame.cv, cx - w / 2, cy - h / 2, w, h);
+    ctx.restore();
     return;
   }
   ctx.save();

@@ -31,7 +31,8 @@ function setGameClock(ms) {
 // playerHit {dmg, source}          playerDied {source}
 // monsterHit {monster, dmg, crit}  bossDefeated {monster, enemy}
 // newGame {}                       gameLoaded {}
-// slept {}
+// slept {}                         clockStep {step} for each turnCount step
+// cropHarvested {crop, qty}
 
 const GameEvents = {
   handlers: {},
@@ -75,6 +76,23 @@ function registerMode(name, def) {
 
 // placedObject type -> fn(state, obj), run when the player interacts with one.
 const OBJECT_INTERACTIONS = {};
+
+// itemId -> { verb, doing(state): what the bar at the bottom says,
+// refusal(state, x, y): why not, or null, use(state, x, y) }, for things used on a tile picked with the mouse, again and again until the
+// player stops (a hoe, seeds). Started with startPlacing, like placing objects.
+const AIMED_ITEMS = {};
+
+// placedObject type -> fn(state, obj): whether it has anything to do right now.
+// Clicks and Enter pass over one that hasn't. Types left out always do.
+const OBJECT_READY = {};
+
+// placedObject type -> fn(state, obj): the right-click menu's options, for
+// objects that offer more than being packed up.
+const OBJECT_MENUS = {};
+
+// placedObject type -> fn(ctx, state, obj), for objects that are more than one
+// sprite. Everything else is drawn from OBJECT_SPRITES.
+const OBJECT_DRAWERS = {};
 
 // fn(ctx, state), drawn in screen space after the built-in HUD.
 const HUD_WIDGETS = [];

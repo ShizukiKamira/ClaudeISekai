@@ -49,8 +49,12 @@ restless dead, lie between you and an answer.
 - An eight-part main story, ten side quests and daily bounties
 - Six equipment slots, five rarities, nine named legendaries, upgrades and
   salvage; a Loot rarity setting makes good drops more likely and shows the odds
-- Crafting, cooking, fishing, gathering, hunger and thirst, and a day/night
-  cycle
+- Hunger and thirst that weaken you when they run low, and rain and storms to
+  drink from or catch in flasks, buckets and barrels
+- Farming: till grass with a hoe, plant seeds from bushes and earth monsters,
+  keep the soil wet, and cook what grows
+- Furniture and fences to build and place, indoors or out
+- Crafting, cooking, fishing, gathering and a day/night cycle
 - Fog-of-war map, quest tracker, event log and synthesised sound and music
 - A manual save, an autosave and the autosave of the run before it, all in `localStorage`
 
@@ -63,7 +67,7 @@ order listed in `index.html`.
 |---|---|
 | Core | `core.js` (clock, events, registries), `main.js` (loop, modes), `input.js`, `save.js` |
 | Data | `data.js`, `items.js`, `classes.js`, `story.js`, `questdata.js` |
-| World | `world.js`, `locations.js`, `zones.js`, `terrain.js`, `dungeon.js`, `wildlife.js`, `survival.js` |
+| World | `world.js`, `locations.js`, `zones.js`, `terrain.js`, `dungeon.js`, `wildlife.js`, `survival.js`, `weather.js`, `farming.js` |
 | Combat | `player.js`, `combat.js`, `status.js`, `monsters.js`, `bosses.js`, `telegraph.js`, `skills.js`, `classskills.js`, `talents.js` |
 | Items | `gear.js`, `consumables.js`, `inventory.js`, `shop.js`, `crafting.js`, `furnace.js`, `chest.js`, `loot.js`, `gathering.js`, `fishing.js` |
 | Quests | `quests.js`, `questui.js`, `dialogue.js` |

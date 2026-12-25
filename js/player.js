@@ -512,6 +512,7 @@ function isPassable(state, x, y) {
 function canPlaceAt(state, x, y) {
   if (!isWalkable(state.map, x, y)) return false;
   if (isBlockedByEntity(state, x, y) || findPortalAt(state, x, y)) return false;
+  if (state.placedObjects.some((o) => o.x === x && o.y === y)) return false; // a rug or a plot has the tile to itself
   if (state.animals.some((a) => a.tileX === x && a.tileY === y)) return false;
   // Not just the player's own tile: an object also collides with someone
   // standing part-way onto its tile.

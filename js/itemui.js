@@ -519,7 +519,7 @@ function itemTypeLabel(itemId) {
     const style = data.style && data.style !== "plate" ? `${data.style[0].toUpperCase()}${data.style.slice(1)} ` : "";
     return `${rarityOf(itemId).label} ${style}${kind}`;
   }
-  const names = { consumable: data.restoreHunger ? "Food" : data.buff ? "Supply" : "Drink", placeable: "Placeable", tool: "Tool", material: "Material", currency: "Currency", forge: "Random gear" };
+  const names = { consumable: data.restoreHunger ? "Food" : data.buff ? "Supply" : "Drink", placeable: "Placeable", tool: "Tool", seed: "Seeds", material: "Material", currency: "Currency", forge: "Random gear" };
   const base = names[data.type] || "Keepsake";
   return rarityOf(itemId).rank > 0 ? `${rarityOf(itemId).label} ${base}` : base;
 }
@@ -554,8 +554,10 @@ function itemTooltipLines(state, itemId, tip = {}) {
   if (data.type === "consumable") {
     describeConsumable(p, itemId).forEach((text, i) => lines.push({ text, color: "#8fe0a0", px: 12, gap: i === 0 ? 6 : 0 }));
   }
+  const farming = farmItemLine(state, itemId);
+  if (farming) lines.push({ text: farming, color: "#8fe0a0", px: 12, gap: 6 });
   if (data.desc) lines.push({ text: data.desc, color: "#a8b4a8", px: 11, gap: 6, wrap: true });
-  if (data.type === "material" || itemId === "empty_flask" || itemId === "old_locket") {
+  if (data.type === "material" || CROPS[itemId] || itemId === "empty_flask" || itemId === "old_locket") {
     const uses = itemRecipeUses(itemId);
     if (uses.length) lines.push({ text: `Used in: ${uses.slice(0, 5).join(", ")}${uses.length > 5 ? "..." : ""}`, color: "#c8b27a", px: 11, gap: 5, wrap: true });
   }

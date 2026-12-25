@@ -93,6 +93,9 @@ function rollMonsterLoot(state, monster) {
     else drops.push({ item: d.item, qty });
   }
 
+  const seeds = rollMonsterSeeds(enemy);
+  if (seeds) drops.push(seeds);
+
   const table = gearOdds(rank);
   const pieces = Math.random() < table.chance ? 1 + (Math.random() < table.second ? 1 : 0) : 0;
   for (let i = 0; i < pieces; i++) {
@@ -297,7 +300,7 @@ function overlapsTile(entity, x, y, radius) {
 
 // Why an object can't be packed up right now, or null.
 function storeRefusal(state, obj) {
-  if (obj.type === "chest" && obj.contents && obj.contents.length > 0) return "Empty the chest before storing it.";
+  if (obj.contents && obj.contents.length > 0) return `Empty the ${ITEMS[obj.type].name.toLowerCase()} before storing it.`;
   if (obj.type !== "bridge") return null;
   if (overlapsTile(state.player, obj.x, obj.y, PLAYER_RADIUS)) return "Step off the bridge before storing it.";
   const others = [...state.monsters, ...state.animals];

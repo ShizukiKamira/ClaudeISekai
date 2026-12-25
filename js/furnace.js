@@ -4,6 +4,11 @@
 // one (with a Pickaxe) breaks a furnace back down into the inventory.
 // ---------------------------------------------------------------------------
 
+// Rain and well water cook as well as boiled lake water does.
+function withCleanWater(ingredients) {
+  return ["fresh_water", "purified_water"].map((item) => [...ingredients, { item, qty: 1 }]);
+}
+
 // Recipes marked cook also work at a campfire. verb is the past tense shown
 // when one is made.
 const STATION_RECIPES = [
@@ -23,7 +28,17 @@ const STATION_RECIPES = [
   },
   {
     id: "berry_tea", name: "Berry Tea", result: "berry_tea", resultQty: 1, cook: true, verb: "Brewed",
-    ingredients: [{ item: "berry", qty: 2 }, { item: "moonleaf", qty: 1 }, { item: "purified_water", qty: 1 }],
+    altIngredients: withCleanWater([{ item: "berry", qty: 2 }, { item: "moonleaf", qty: 1 }]),
+  },
+  { id: "bread", name: "Bread", result: "bread", resultQty: 1, cook: true, ingredients: [{ item: "wheat", qty: 3 }], verb: "Baked" },
+  { id: "baked_potato", name: "Baked Potato", result: "baked_potato", resultQty: 1, cook: true, ingredients: [{ item: "potato", qty: 1 }], verb: "Baked" },
+  {
+    id: "vegetable_stew", name: "Vegetable Stew", result: "vegetable_stew", resultQty: 1, cook: true, verb: "Cooked",
+    altIngredients: withCleanWater([{ item: "carrot", qty: 2 }, { item: "potato", qty: 1 }]),
+  },
+  {
+    id: "pumpkin_soup", name: "Pumpkin Soup", result: "pumpkin_soup", resultQty: 1, cook: true, verb: "Cooked",
+    altIngredients: withCleanWater([{ item: "pumpkin", qty: 1 }]),
   },
   {
     id: "hunters_feast", name: "Hunter's Feast", result: "hunters_feast", resultQty: 1, cook: true, verb: "Cooked",

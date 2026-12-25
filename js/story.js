@@ -168,5 +168,7 @@ const HOW_TO_PLAY_TEXT = [
   "Monsters roam the forest in real time - press F or click to attack toward the mouse (hold to keep going), or move away to flee.",
   "Skills are cast from the hotbar - assign one to a number key (1-9) from the Skills tab, then press that key to cast it at the mouse. Each level also gives a talent point: press N.",
   "A gold ! over someone's head means they have a quest for you, and a gold ? means you can hand one in. Press J for your quest log.",
+  "Hunger and thirst fall as you go; let either run low and you weaken. Drink at a well or in the rain with Enter, or put out flasks, buckets and barrels to catch it.",
+  "To farm, craft a Hoe and use it on grass, plant seeds from bushes and earth monsters, and keep the soil wet. Furniture is under Home in the Crafting tab.",
   "If you fall you wake up at home, a little poorer. Find the Ancient Shrine to the north-east to face the Guardian and complete your story.",
 ];

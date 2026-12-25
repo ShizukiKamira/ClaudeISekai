@@ -87,7 +87,15 @@ function activateHotbarSlot(state, slotIndex) {
     castSkill(state, skill, slotIndex);
   } else if (ITEMS[val] && ITEMS[val].type === "consumable") {
     useHotbarItem(state, slotIndex);
+  } else if (fitsHotbar(val)) {
+    if (hasItem(state, val)) startPlacing(state, val);
+    else reportCastFail(state, slotIndex, `Out of ${ITEMS[val].name}.`);
   }
+}
+
+// Things to eat, drink, place or use on the ground.
+function fitsHotbar(itemId) {
+  return !!ITEMS[itemId] && (["consumable", "placeable"].includes(ITEMS[itemId].type) || !!AIMED_ITEMS[itemId]);
 }
 
 function castSkill(state, skill, slotIndex) {
@@ -434,7 +442,7 @@ function trackHotbarDrag(state, cards, hotbarHitboxKey) {
 
 function updateHotbarDrag(state, invItems, invHitboxKey, hotbarHitboxKey) {
   const cards = (state.uiHitboxes[invHitboxKey] || [])
-    .filter((box) => invItems[box.idx] && ITEMS[invItems[box.idx].item].type === "consumable")
+    .filter((box) => invItems[box.idx] && fitsHotbar(invItems[box.idx].item))
     .map((box) => ({ from: "inv", idx: box.idx, itemId: invItems[box.idx].item, box }));
   trackHotbarDrag(state, cards, hotbarHitboxKey);
 }

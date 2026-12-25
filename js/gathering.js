@@ -107,7 +107,7 @@ function handleGatherMoonleaf(state, x, y) {
 // the facing+Enter interact chain, or by clicking the "Forage" popup drawn
 // near the player.
 function handleForage(state, x, y) {
-  const source = FORAGE_SOURCES[state.map[y][x]];
+  const foraged = state.map[y][x], source = FORAGE_SOURCES[foraged];
   if (!source) return;
   state.map[y][x] = TILE.GRASS;
 
@@ -117,6 +117,12 @@ function handleForage(state, x, y) {
     const itemId = source.table[Math.floor(Math.random() * source.table.length)];
     addItem(state, itemId, 1);
     gained.push(ITEMS[itemId].name);
+  }
+
+  const seed = rollForagedSeed(foraged);
+  if (seed) {
+    addItem(state, seed, 1);
+    gained.push(ITEMS[seed].name);
   }
 
   const bonuses = [];

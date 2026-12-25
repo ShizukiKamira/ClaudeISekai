@@ -298,6 +298,20 @@ const SOUND_EFFECTS = {
     synthTone(o, t, { from: 540 * r, dur: 0.06, vol: 0.16, attack: 0.002 });
     synthTone(o, t + 0.05, { from: 810 * r, dur: 0.1, vol: 0.14, attack: 0.002 });
   },
+  place: (o, t, r) => {
+    synthNoise(o, t, { filter: "lowpass", from: 700 * r, to: 180, dur: 0.12, vol: 0.4 });
+    synthTone(o, t, { type: "sine", from: 150 * r, to: 80, dur: 0.12, vol: 0.3 });
+  },
+  till: (o, t, r) => [0, 0.09].forEach((d, i) => synthNoise(o, t + d, { from: (900 - i * 350) * r, to: 260, q: 0.9, dur: 0.13, vol: 0.34 })),
+  plant: (o, t, r) => [0, 0.06].forEach((d) => synthNoise(o, t + d, { from: 1500 * r, to: 700, q: 1.6, dur: 0.07, vol: 0.22 })),
+  pour: (o, t, r) => {
+    synthNoise(o, t, { from: 1900 * r, to: 900, q: 1.2, dur: 0.34, vol: 0.2, attack: 0.05 });
+    [0, 0.1, 0.19].forEach((d, i) => synthTone(o, t + d, { type: "sine", from: (420 + i * 90) * r, to: 640 * r, dur: 0.09, vol: 0.08 }));
+  },
+  thunder: (o, t, r) => {
+    synthNoise(o, t, { filter: "lowpass", from: 420 * r, to: 60, dur: 2.6, vol: 0.5, attack: 0.18 });
+    synthNoise(o, t + 0.5, { filter: "lowpass", from: 200 * r, to: 45, dur: 2.4, vol: 0.4, attack: 0.4 });
+  },
   error: (o, t) => {
     synthTone(o, t, { type: "square", from: 208, dur: 0.09, vol: 0.08 });
     synthTone(o, t + 0.1, { type: "square", from: 165, dur: 0.15, vol: 0.08 });
@@ -309,7 +323,7 @@ const SOUND_EFFECTS = {
 // is thinned out and turned down rather than stacked.
 const SOUND_GAP_MS = 55;
 const SOUND_GAPS = {
-  boss_roar: 2500, death: 1500, levelup: 700, quest_complete: 700, quest_accept: 500, loot_rare: 350,
+  boss_roar: 2500, thunder: 3000, death: 1500, levelup: 700, quest_complete: 700, quest_accept: 500, loot_rare: 350,
   explosion: 120, kill: 80, coin: 90, loot: 110, door: 300, error: 180, quest_progress: 200, open: 150,
 };
 const SOUND_CROWD_MS = 70;
@@ -654,6 +668,35 @@ GameEvents.on("itemGained", (state, { item }) => {
 GameEvents.on("questAccepted", () => playSound("quest_accept"));
 GameEvents.on("questCompleted", () => playSound("quest_complete"));
 
+// --- rain: two loops of the shared noise at different speeds, so neither is
+// heard repeating. Indoors it is a murmur on the roof, underground nothing.
+let rainVoice = null; // { gain, tone }
+
+function updateRainSound(state) {
+  const loc = currentLocation(state);
+  const playing = !["TITLE", "CLASS_SELECT", "INTRO"].includes(state.mode) && !loc.dark && isRaining(state);
+  if (!playing && !rainVoice) return;
+  const ac = AudioSys.ac;
+  if (!rainVoice) {
+    const tone = ac.createBiquadFilter(), gain = ac.createGain();
+    tone.type = "lowpass";
+    gain.gain.value = 0;
+    for (const rate of [0.83, 1.19]) {
+      const src = ac.createBufferSource();
+      src.buffer = AudioSys.noise;
+      src.loop = true;
+      src.playbackRate.value = rate;
+      src.connect(tone);
+      src.start();
+    }
+    tone.connect(gain).connect(AudioSys.sfxBus);
+    rainVoice = { gain, tone };
+  }
+  const outside = state.location === "overworld", storm = weatherOf(state).kind === "storm";
+  rainVoice.tone.frequency.setTargetAtTime(outside ? 3200 : 520, ac.currentTime, 0.2);
+  rainVoice.gain.gain.setTargetAtTime(!playing ? 0 : (outside ? 0.055 : 0.07) * (storm ? 1.5 : 1), ac.currentTime, 0.8);
+}
+
 function audioFrame() {
   requestAnimationFrame(audioFrame);
   if (typeof state === "undefined") return; // main.js is still loading
@@ -661,6 +704,7 @@ function audioFrame() {
   if (!AudioSys.ac || AudioSys.failed || AudioSys.ac.state !== "running") return;
   try {
     setMusicMood(pickMusicMood(state));
+    updateRainSound(state);
     if (musicTrack) scheduleMusic(AudioSys.ac.currentTime + MUSIC_LOOKAHEAD_S);
   } catch (e) {
     disableAudio(e);

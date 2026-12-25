@@ -46,11 +46,11 @@ function ambientFor(state) {
   if (loc.lit) return [255, 255, 255];
   if (loc.dark) return AMBIENT_CRYPT;
   const phase = state.turnCount % CYCLE_LENGTH;
-  if (phase < DAY_LENGTH) return mixTriplet([255, 255, 255], AMBIENT_DUSK[0][1], Math.max(0, 1 - (DAY_LENGTH - phase) / GOLDEN_HOUR));
+  if (phase < DAY_LENGTH) return weatherTint(mixTriplet([255, 255, 255], AMBIENT_DUSK[0][1], Math.max(0, 1 - (DAY_LENGTH - phase) / GOLDEN_HOUR)));
   const d = getDaylightFactor(state.turnCount);
   const keys = phase - DAY_LENGTH < NIGHT_LENGTH / 2 ? AMBIENT_DUSK : AMBIENT_DAWN;
   const i = keys.findIndex((k, n) => n > 0 && d >= k[0]);
-  return mixTriplet(keys[i][1], keys[i - 1][1], (d - keys[i][0]) / (keys[i - 1][0] - keys[i][0]));
+  return weatherTint(mixTriplet(keys[i][1], keys[i - 1][1], (d - keys[i][0]) / (keys[i - 1][0] - keys[i][0])));
 }
 
 const Mood = { rgb: [255, 255, 255], turn: -1, location: null };
@@ -154,13 +154,14 @@ function renderNightOverlay(state) {
 
   ctx.imageSmoothingEnabled = false;
   ctx.translate(-Camera.x, -Camera.y);
-  if (dark > 0.2 && !loc.dark && !loc.lit) drawFireflies(ctx, state, Math.min(1, (dark - 0.2) * 1.6));
+  if (dark > 0.2 && !loc.dark && !loc.lit && !isRaining(state)) drawFireflies(ctx, state, Math.min(1, (dark - 0.2) * 1.6));
   drawFx(ctx, "glow");
   renderParticles(ctx, state, true);
   for (const draw of overheadDraws) draw(ctx);
   drawFloaters(ctx);
   ctx.restore();
   overheadDraws = [];
+  drawLightning(ctx);
 
   const sinceHurt = gameNow() - playerHurtAt;
   if (sinceHurt >= 0 && sinceHurt < 380) {

@@ -120,6 +120,9 @@ const HOME_FURNITURE = [
 
 // Flavor text for a facing-and-confirm interaction with home furniture that
 // isn't otherwise functional (the bed is handled separately, for sleep).
+// Furniture the player builds that is there to be looked at.
+const HOMEMADE = new Set(["chair", "bench", "table", "bookshelf", "weapon_rack", "lantern_post", "potted_plant"]);
+
 const HOME_FLAVOR_TEXT = {
   bookshelf: "Dust-covered books on the flora and fauna of the Whispering Wood.",
   weapon_rack: "A rack for your weapons and gear, though it's still mostly bare.",
@@ -176,7 +179,7 @@ const ENEMIES = {
   slime: {
     name: "Bog Slime", color: "#59c46b", role: "melee",
     hits: 3.2, dmg: 0.075, armour: 0.5, exp: 0.9, gold: 0.8, speed: 72, vision: 4, windup: 520, verb: "slaps at you!",
-    drops: [{ item: "slime_gel", chance: 0.5 }],
+    drops: [{ item: "slime_gel", chance: 0.5 }], seeds: 0.25,
   },
   goblin: {
     name: "Thornback Goblin", color: "#9c7a4a", role: "melee",
@@ -191,7 +194,7 @@ const ENEMIES = {
   boar: {
     name: "Bristleback Boar", color: "#8a5a3c", role: "charge",
     hits: 5, dmg: 0.1, armour: 1.6, exp: 1.3, gold: 0.8, speed: 84, vision: 4, windup: 460, verb: "gores you!",
-    drops: [{ item: "boar_hide", chance: 0.5 }, { item: "venison", chance: 0.3 }],
+    drops: [{ item: "boar_hide", chance: 0.5 }, { item: "venison", chance: 0.3 }], seeds: 0.35,
   },
   spider: {
     name: "Webweaver", color: "#6a4a7a", role: "venom",
@@ -211,7 +214,7 @@ const ENEMIES = {
   treant: {
     name: "Rotwood Treant", color: "#5f4a2c", role: "slam",
     hits: 8, dmg: 0.17, armour: 2, exp: 2, gold: 1.6, speed: 46, vision: 4, windup: 900, verb: "brings its limbs down!", radius: 17,
-    drops: [{ item: "log", chance: 0.8, min: 1, max: 2 }, { item: "rotwood_heart", chance: 0.35 }],
+    drops: [{ item: "log", chance: 0.8, min: 1, max: 2 }, { item: "rotwood_heart", chance: 0.35 }], seeds: 0.8,
   },
   skeleton: {
     name: "Hollow Soldier", color: "#cfc8b0", role: "melee",
@@ -233,7 +236,7 @@ const BOSSES = {
   king_slime: {
     name: "King Slime", color: "#3fae6a", level: 6, radius: 30, speed: 62, role: "boss",
     hits: 140, dmg: 0.095, armour: 1.2, exp: 9, gold: 16, wake: 230, leash: 520,
-    drops: [{ item: "slime_gel", chance: 1, min: 4, max: 7 }, { item: "hi_potion", chance: 1 }],
+    drops: [{ item: "slime_gel", chance: 1, min: 4, max: 7 }, { item: "hi_potion", chance: 1 }], seeds: 1,
   },
   hollow_king: {
     name: "The Hollow King", color: "#b9a7e0", level: 9, radius: 21, speed: 84, role: "boss",

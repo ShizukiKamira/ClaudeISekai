@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 
 const HUD_PANEL = "rgba(10,14,12,0.82)";
-const STATUS_BOX = { x: 8, y: 8, w: 222, h: 74 };
+const STATUS_BOX = { x: 8, y: 8, w: 222, h: 110 };
 
 // Time as the HUD sees it. The game clock stops while a textbox is up, which
 // would freeze a banner on screen; this one keeps going, but holds while some
@@ -37,7 +37,6 @@ function renderHud() {
     else {
       renderStarterHint(ctx, state);
       renderExpBar(ctx, state);
-      renderSurvivalMeters(ctx, state);
     }
   }
   renderStorePrompt(ctx, state, canvas.width, canvas.height);
@@ -112,6 +111,43 @@ function unspentPointsHint(player) {
   return null;
 }
 
+// Hunger and thirst. `effect` is what a low bar costs, `empty` an empty one.
+const NEEDS = [
+  {
+    key: "hunger", label: "Hunger", max: HUNGER_MAX, color: "#c9853a", sprite: "meat", palette: { c: "#b5643a", l: "#e8a878", d: "#7a3f24", w: "#f2ead8" },
+    effect: "HP and MP recover at half speed", empty: "you are starving and losing HP",
+  },
+  {
+    key: "thirst", label: "Thirst", max: THIRST_MAX, color: "#4f9dc8", sprite: "drop", palette: { c: "#4f9dc8", l: "#d8f0fa", d: "#2f6a94" },
+    effect: "you move more slowly", empty: "you are dehydrated and losing HP",
+  },
+];
+let needsTip = null; // drawn with the status effects, over the log
+
+function renderNeeds(ctx, state, x, y, w) {
+  needsTip = null;
+  NEEDS.forEach((need, i) => {
+    const value = state.player[need.key], ry = y + i * 16;
+    const low = value <= SURVIVAL_LOW, beat = low && Math.floor(performance.now() / 320) % 2 === 0;
+    drawPixelSprite(ctx, UI_SPRITES[need.sprite], need.palette, x, ry - 2 - (beat ? 1 : 0), 2);
+    ctx.textAlign = "left";
+    ctx.font = `bold 10px ${UI_FONT}`;
+    drawHudText(ctx, need.label, x + 21, ry + 10, low ? "#ffb39a" : "#cfd8cf");
+    const bx = x + 60, bw = w - 60;
+    drawMeter(ctx, bx, ry, bw, 13, easeMeter(need.key, state, value / need.max), beat ? "#d9483a" : need.color, null);
+    if (low) {
+      ctx.strokeStyle = beat ? "#ff8a70" : "#8a3a30";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 0.5, ry + 0.5, bw - 1, 12);
+    }
+    ctx.textAlign = "center";
+    drawHudText(ctx, `${Math.ceil(value)} / ${need.max}`, bx + bw / 2, ry + 10);
+    if (pointInRect(Input.mousePos.x, Input.mousePos.y, { x, y: ry - 1, w, h: 15 })) {
+      needsTip = value <= 0 ? `${need.label}: ${need.empty}` : low ? `${need.label} is low: ${need.effect}` : `${need.label}: below ${SURVIVAL_LOW}, ${need.effect}`;
+    }
+  });
+}
+
 function renderStatusBox(ctx, state) {
   const p = state.player;
   const { x, y, w, h } = STATUS_BOX;
@@ -153,6 +189,7 @@ function renderStatusBox(ctx, state) {
   drawHudText(ctx, `${p.mp} / ${p.maxMp}`, bx + bw / 2, y + 49.5);
 
   renderDashPips(ctx, p, bx, y + 57);
+  renderNeeds(ctx, state, x + 8, y + 74, w - 16);
   if (hint) {
     const pulse = 0.55 + Math.sin(performance.now() / 260) * 0.25;
     ctx.font = `bold 11px ${UI_FONT}`;
@@ -281,6 +318,7 @@ function renderStatusEffects(ctx, state) {
     }
     if (pointInRect(Input.mousePos.x, Input.mousePos.y, { x, y, w: size, h: size })) hovered = { x, def, left };
   });
+  if (needsTip) drawHudTooltip(ctx, needsTip, STATUS_BOX.x, y);
   if (hovered) {
     const text = hovered.left === null ? hovered.def.label : `${hovered.def.label} - ${statusTimeLabel(hovered.left)} left`;
     drawHudTooltip(ctx, text, hovered.x, y + size + 14);
@@ -551,47 +589,12 @@ function renderPlacingBar(ctx, state) {
   ctx.font = `bold 13px ${UI_FONT}`;
   ctx.textAlign = "center";
   ctx.fillText(
-    `Placing ${ITEMS[state.placingItem].name} - click (within ${PLACEMENT_RANGE} tiles) or Enter to place, Esc to cancel`,
+    AIMED_ITEMS[state.placingItem]
+      ? `${AIMED_ITEMS[state.placingItem].doing(state)} - click near you (hold for several) or press Enter, Esc to stop`
+      : `Placing ${ITEMS[state.placingItem].name} - click (within ${PLACEMENT_RANGE} tiles) or Enter to place, Esc to cancel`,
     canvas.width / 2,
     canvas.height - 10
   );
-  ctx.restore();
-}
-
-const SURVIVAL_LOW = 25;
-
-// Hunger and thirst as two slim meters tucked under the hotbar, lined up
-// with its edges.
-function renderSurvivalMeters(ctx, state) {
-  const p = state.player;
-  const hotbarW = HOTBAR_SIZE * 34 + (HOTBAR_SIZE - 1) * 6;
-  const left = (canvas.width - hotbarW) / 2, y = canvas.height - 31;
-  const half = (hotbarW - 14) / 2;
-  const meters = [
-    { key: "hunger", label: "Hunger", empty: "Starving", value: p.hunger, max: HUNGER_MAX, color: "#c9853a", sprite: UI_SPRITES.meat, palette: { c: "#b5643a", l: "#e8a878", d: "#7a3f24", w: "#f2ead8" } },
-    { key: "thirst", label: "Thirst", empty: "Dehydrated", value: p.thirst, max: THIRST_MAX, color: "#4f9dc8", sprite: UI_SPRITES.drop, palette: { c: "#4f9dc8", l: "#d8f0fa", d: "#2f6a94" } },
-  ];
-  ctx.save();
-  meters.forEach((m, i) => {
-    const x = left + i * (half + 14);
-    const low = m.value <= SURVIVAL_LOW;
-    const beat = low && Math.floor(performance.now() / 320) % 2 === 0;
-    ctx.fillStyle = "rgba(10,14,12,0.7)";
-    ctx.fillRect(x, y, half, 15);
-    drawPixelSprite(ctx, m.sprite, m.palette, x + 3, y - 1 - (beat ? 1 : 0), 2);
-    drawMeter(ctx, x + 22, y + 3, half - 26, 9, easeMeter(m.key, state, m.value / m.max), beat ? "#d9483a" : m.color, null);
-    if (low) {
-      ctx.strokeStyle = beat ? "#ff8a70" : "#8a3a30";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x + 0.5, y + 0.5, half - 1, 14);
-      ctx.font = `bold 10px ${UI_FONT}`;
-      ctx.textAlign = "center";
-      drawHudText(ctx, m.value <= 0 ? m.empty : `${m.label} low`, x + 22 + (half - 26) / 2, y + 11);
-    }
-    if (pointInRect(Input.mousePos.x, Input.mousePos.y, { x, y, w: half, h: 15 })) {
-      drawHudTooltip(ctx, `${m.label} ${Math.ceil(m.value)} / ${m.max}`, x, y - 60);
-    }
-  });
   ctx.restore();
 }
 
@@ -841,6 +844,8 @@ registerSaveSection("eventLog", {
   load: (state, data) => {
     if (!data) return;
     state.eventLogRect = { ...state.eventLogRect, ...data.rect };
+    // Where the log used to start, now under the taller status box.
+    if (state.eventLogRect.x === 8 && state.eventLogRect.y === 128) state.eventLogRect.y = 160;
     state.eventLogMinimized = !!data.minimized;
   },
 });

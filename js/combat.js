@@ -524,6 +524,7 @@ function tickOutOfCombatRegen(state) {
   if (gameNow() < p.regenCooldownUntil) return;
   // A starving or dehydrated body doesn't mend itself passively.
   if (p.hunger <= 0 || p.thirst <= 0) return;
+  if (p.hunger <= SURVIVAL_LOW && state.ticks % 2) return;
 
   const now = gameNow();
   if (p.hp < p.maxHp) {

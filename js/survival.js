@@ -21,14 +21,26 @@ function tickHungerThirst(state) {
   }
 }
 
+// A night's sleep takes something out of a body, but never the last of it.
+const SLEEP_HUNGER = 15, SLEEP_THIRST = 20, SLEEP_FLOOR = 10;
+
+GameEvents.on("slept", (state) => {
+  const p = state.player;
+  p.hunger = Math.max(Math.min(p.hunger, SLEEP_FLOOR), p.hunger - SLEEP_HUNGER);
+  p.thirst = Math.max(Math.min(p.thirst, SLEEP_FLOOR), p.thirst - SLEEP_THIRST);
+});
+
+// At or below this, hunger halves passive healing and thirst slows the legs.
+const SURVIVAL_LOW = 25;
+const THIRSTY_SLOW = 0.12;
+
+registerStatSource((player) => (player.thirst <= SURVIVAL_LOW ? { moveSpeed: -THIRSTY_SLOW } : null));
+
 // Enter at the water's edge drinks when thirsty, and otherwise fills an Empty
 // Flask if there is one.
 function handleDrinkWater(state) {
-  if (state.player.thirst >= THIRST_MAX * 0.9 && hasItem(state, "empty_flask")) {
-    fillFlaskWithDirtyWater(state);
-    return;
-  }
-  drinkWaterDirectly(state);
+  if (!isThirsty(state.player) && hasItem(state, "empty_flask")) fillFlaskWithDirtyWater(state);
+  else drinkWaterDirectly(state);
 }
 
 // Also the water context menu's "Drink" option.
@@ -39,11 +51,18 @@ function drinkWaterDirectly(state) {
     return;
   }
   p.thirst = THIRST_MAX;
-  Dialogue.show(["You cup your hands and drink from the water. Thirst restored."]);
-  logEvent(state, "Drank water. Thirst restored.", "heal");
+  playSound("drink");
+  const lines = ["You cup your hands and drink from the water. Thirst restored."];
+  logEvent(state, "Drank lake water. Thirst restored.", "heal");
+  if (Math.random() < LAKE_SICK_CHANCE) {
+    applyPoison(state);
+    lines.push("It was foul, and your stomach turns. Rain, a well or boiled water would have been safe.");
+    logEvent(state, "The lake water made you sick.", "damage");
+  }
+  Dialogue.show(lines);
 }
 
-// Right-clicking a water tile opens this instead of requiring the player
+// Right-clicking a lake or a well opens this instead of requiring the player
 // to face it and press Enter - a quick menu of every water-related action
 // available from here.
 function openWaterContextMenu(state, tileX, tileY, screenX, screenY) {
@@ -51,47 +70,50 @@ function openWaterContextMenu(state, tileX, tileY, screenX, screenY) {
   // The range is checked again on the click: the player may have walked off
   // between opening the menu and picking from it.
   const ifInReach = (fn) => () => {
-    if (isWaterInReach(state, tileX, tileY)) fn();
+    if (isTileInReach(state, tileX, tileY)) fn();
   };
 
-  const hasRod = hasItem(state, "fishing_rod");
-  options.push({
-    label: hasRod ? "Fish" : "Fish (Requires Fishing Rod)",
-    disabled: !hasRod,
-    onSelect: ifInReach(() => startFishing(state, tileX, tileY)),
-  });
-
+  const well = state.map[tileY][tileX] === TILE.WELL;
+  if (!well) {
+    const hasRod = hasItem(state, "fishing_rod");
+    options.push({
+      label: hasRod ? "Fish" : "Fish (Requires Fishing Rod)",
+      disabled: !hasRod,
+      onSelect: ifInReach(() => startFishing(state, tileX, tileY)),
+    });
+  }
   if (hasItem(state, "empty_flask")) {
     options.push({
       label: "Fill Empty Bottle",
-      onSelect: ifInReach(() => fillFlaskWithDirtyWater(state)),
+      onSelect: ifInReach(() => (well ? fillFlask(state, "fresh_water", "You fill a flask at the well.") : fillFlaskWithDirtyWater(state))),
     });
   }
-
+  if (canFillCan(state)) options.push({ label: "Fill watering can", onSelect: ifInReach(() => fillWateringCan(state)) });
   options.push({
     label: "Drink",
-    onSelect: ifInReach(() => drinkWaterDirectly(state)),
+    disabled: well && state.player.thirst >= THIRST_MAX,
+    onSelect: ifInReach(() => (well ? quenchThirst(state, THIRST_MAX, "You drink from the well.") : drinkWaterDirectly(state))),
   });
 
   openContextMenu(state, screenX, screenY, options);
-  state.contextMenu.waterTile = { x: tileX, y: tileY };
+  state.contextMenu.tile = { x: tileX, y: tileY };
 }
 
-function isWaterInReach(state, tileX, tileY) {
+function isTileInReach(state, tileX, tileY) {
   const p = state.player;
   return chebyshevDist(tileX, tileY, p.tileX, p.tileY) <= INTERACT_CLICK_RANGE;
 }
 
 // Runs before any key this frame can open a screen or talk to someone, so the
 // menu is gone by the time the mode changes rather than drawn over it.
-function updateWaterMenu(state) {
-  const water = state.contextMenu && state.contextMenu.waterTile;
-  if (!water) return;
+function updateTileMenu(state) {
+  const tile = state.contextMenu && state.contextMenu.tile;
+  if (!tile) return;
   const leavingWorld = Input.menuPressed() || Input.confirmPressed() || MENU_TAB_DEFS.some((t) => t.hotkey && Input.wasPressed(t.hotkey));
-  if (leavingWorld || !isWaterInReach(state, water.x, water.y)) closeContextMenu(state);
+  if (leavingWorld || !isTileInReach(state, tile.x, tile.y)) closeContextMenu(state);
 }
 
-registerUpdater(updateWaterMenu);
+registerUpdater(updateTileMenu);
 
 function fillFlaskWithDirtyWater(state) {
   removeItem(state, "empty_flask", 1);

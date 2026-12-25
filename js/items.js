@@ -348,8 +348,8 @@ const ITEMS = {
   },
   empty_flask: {
     name: "Empty Flask",
-    desc: "Fill it at any lake or pond, or brew a potion into it at a Crafting Table.",
-    type: "tool",
+    desc: "Fill it at a well or a lake, stand it out in the rain, or brew a potion into it at a Crafting Table.",
+    type: "placeable",
     category: "misc",
     value: 10,
   },
@@ -379,6 +379,73 @@ const ITEMS = {
     leavesFlask: true,
     value: 16,
   },
+  fresh_water: {
+    name: "Fresh Water", desc: "Rain or well water. Safe to drink as it is.",
+    type: "consumable", category: "items", restoreThirst: 50, leavesFlask: true, value: 14,
+  },
+  wooden_bucket: {
+    name: "Wooden Bucket", desc: "Place it under the open sky. It holds 4 drinks of rainwater.",
+    type: "placeable", category: "misc", value: 12,
+  },
+  rain_barrel: {
+    name: "Rain Barrel", desc: "Place it under the open sky. It holds 12 drinks of rainwater, about one good shower.",
+    type: "placeable", category: "misc", value: 32,
+  },
+
+  // --- farming ---
+  hoe: {
+    name: "Hoe", desc: "Turns grass into soil you can plant in. Use it, then click the ground near you.",
+    type: "tool", category: "misc", value: 14,
+  },
+  watering_can: {
+    name: "Watering Can", desc: "Waters 8 plots. Fill it at a well, a lake or a barrel, or hold it out in the rain.",
+    type: "tool", category: "misc", value: 30,
+  },
+  carrot_seeds: {
+    name: "Carrot Seeds", desc: "Quick to grow. Found in bushes, and on monsters of the earth.",
+    type: "seed", category: "ingredients", value: 4,
+  },
+  wheat_seeds: {
+    name: "Wheat Seeds", desc: "Three sheaves make a loaf. Found in bushes, and on monsters of the earth.",
+    type: "seed", category: "ingredients", value: 4,
+  },
+  potato_seeds: {
+    name: "Seed Potatoes", desc: "Slow, dull and filling. Found in bushes, and on monsters of the earth.",
+    type: "seed", category: "ingredients", value: 5,
+  },
+  pumpkin_seeds: {
+    name: "Pumpkin Seeds", desc: "They take their time. Rare in bushes, less so on monsters of the earth.",
+    type: "seed", category: "ingredients", rarity: "uncommon", value: 14,
+  },
+  carrot: {
+    name: "Carrot", desc: "Pulled this morning, still muddy.",
+    type: "consumable", category: "items", restoreHunger: 18, restoreThirst: 4, value: 8,
+  },
+  wheat: {
+    name: "Wheat", desc: "A golden sheaf. Three of them bake into a loaf of bread.",
+    type: "material", category: "ingredients", value: 6,
+  },
+  potato: {
+    name: "Potato", desc: "Edible raw, if nobody is looking. Better baked.",
+    type: "consumable", category: "items", restoreHunger: 12, value: 9,
+  },
+  pumpkin: {
+    name: "Pumpkin", desc: "Heavier than it looks, and it looks heavy.",
+    type: "consumable", category: "items", restoreHunger: 30, restoreThirst: 10, value: 28,
+  },
+
+  // --- furniture ---
+  chair: { name: "Chair", desc: "Somewhere to sit that isn't the floor.", type: "placeable", category: "misc", value: 10 },
+  bench: { name: "Bench", desc: "Room for two, or for one with a long day behind them.", type: "placeable", category: "misc", value: 14 },
+  table: { name: "Table", desc: "Comes with a candle. Lights up the room a little.", type: "placeable", category: "misc", value: 18 },
+  bed: { name: "Bed", desc: "Sleep in it at night, wherever you put it, and wake in the morning.", type: "placeable", category: "misc", value: 44 },
+  cabinet: { name: "Cabinet", desc: "Stores items, like a chest with better manners.", type: "placeable", category: "misc", value: 36 },
+  bookshelf: { name: "Bookshelf", desc: "Mostly field guides. One of them is upside down.", type: "placeable", category: "misc", value: 26 },
+  weapon_rack: { name: "Weapon Rack", desc: "For the ones you can't bear to sell.", type: "placeable", category: "misc", value: 26 },
+  lantern_post: { name: "Lantern Post", desc: "Burns all night, indoors or out.", type: "placeable", category: "misc", value: 26 },
+  woven_rug: { name: "Woven Rug", desc: "Lies flat, so you can walk over it.", type: "placeable", category: "misc", passable: true, placeMany: true, value: 20 },
+  potted_plant: { name: "Potted Plant", desc: "It leans toward the light, and a little toward you.", type: "placeable", category: "misc", value: 14 },
+  wood_fence: { name: "Wooden Fence", desc: "Joins up with its neighbours. Keeps things in, or out.", type: "placeable", category: "misc", placeMany: true, value: 4 },
 
   // --- crafted equipment ---
   leather_cap: {
@@ -525,6 +592,22 @@ const ITEMS = {
     name: "Hunter's Feast", desc: "Fish, rabbit and berries on one plate. A meal worth fighting for.",
     type: "consumable", category: "items", restoreHunger: 100, restoreThirst: 20, buff: { id: "feasted", ms: 420000 }, rarity: "rare", value: 190,
   },
+  bread: {
+    name: "Bread", desc: "Your own wheat, your own fire. It tastes like it.",
+    type: "consumable", category: "items", restoreHunger: 55, value: 24,
+  },
+  baked_potato: {
+    name: "Baked Potato", desc: "Too hot to hold, too good to put down.",
+    type: "consumable", category: "items", restoreHunger: 45, buff: { id: "hearty", ms: 300000 }, value: 18,
+  },
+  vegetable_stew: {
+    name: "Vegetable Stew", desc: "Everything the garden had, in one pot.",
+    type: "consumable", category: "items", restoreHunger: 80, restoreThirst: 40, leavesFlask: true, buff: { id: "stalwart", ms: 300000 }, value: 60,
+  },
+  pumpkin_soup: {
+    name: "Pumpkin Soup", desc: "Thick, orange and worth the wait.",
+    type: "consumable", category: "items", restoreHunger: 90, restoreThirst: 50, leavesFlask: true, buff: { id: "feasted", ms: 420000 }, rarity: "uncommon", value: 80,
+  },
   berry_tea: {
     name: "Berry Tea", desc: "Tart and bright. The mind settles as it cools.",
     type: "consumable", category: "items", restoreHunger: 10, restoreThirst: 60, leavesFlask: true, verb: "drink", buff: { id: "lucid", ms: 300000 }, value: 46,
@@ -562,12 +645,29 @@ const CRAFTING_RECIPES = [
   { id: "furnace", group: "tools", name: "Furnace", result: "furnace", resultQty: 1, ingredients: [{ item: "stone", qty: 5 }] },
   { id: "chest_crafted", group: "tools", name: "Chest", result: "chest", resultQty: 1, ingredients: [{ item: "log", qty: 2 }] },
   { id: "bridge", group: "tools", name: "Bridge", result: "bridge", resultQty: 1, ingredients: [{ item: "log", qty: 2 }] },
+  { id: "hoe", group: "tools", name: "Hoe", result: "hoe", resultQty: 1, ingredients: [{ item: "stick", qty: 2 }, { item: "stone", qty: 1 }] },
+  { id: "wooden_bucket", group: "tools", name: "Wooden Bucket", result: "wooden_bucket", resultQty: 1, ingredients: [{ item: "log", qty: 1 }, { item: "stick", qty: 1 }] },
+  { id: "rain_barrel", group: "tools", name: "Rain Barrel", result: "rain_barrel", resultQty: 1, requiresTable: true, ingredients: [{ item: "log", qty: 3 }, { item: "copper_ingot", qty: 1 }] },
+  { id: "watering_can", group: "tools", name: "Watering Can", result: "watering_can", resultQty: 1, requiresTable: true, ingredients: [{ item: "copper_ingot", qty: 2 }] },
   { id: "whetstone", group: "tools", name: "Whetstone", result: "whetstone", resultQty: 1, ingredients: [{ item: "stone", qty: 3 }, { item: "flint", qty: 1 }] },
   { id: "basic_trap_crafted", group: "tools", name: "Basic Trap", result: "basic_trap", resultQty: 1, requiresTable: true, ingredients: [{ item: "stick", qty: 4 }, { item: "log", qty: 1 }] },
   {
     id: "fishing_rod_crafted", group: "tools", name: "Fishing Rod", result: "fishing_rod", resultQty: 1, requiresTable: true,
     ingredients: [{ item: "stick", qty: 3 }, { item: "log", qty: 1 }, { item: "flint", qty: 1 }],
   },
+
+  // --- furniture ---
+  { id: "chair", group: "home", name: "Chair", result: "chair", resultQty: 1, ingredients: [{ item: "log", qty: 1 }, { item: "stick", qty: 2 }] },
+  { id: "bench", group: "home", name: "Bench", result: "bench", resultQty: 1, ingredients: [{ item: "log", qty: 2 }] },
+  { id: "table", group: "home", name: "Table", result: "table", resultQty: 1, ingredients: [{ item: "log", qty: 2 }, { item: "stick", qty: 2 }] },
+  { id: "wood_fence", group: "home", name: "Wooden Fence", result: "wood_fence", resultQty: 3, ingredients: [{ item: "log", qty: 1 }, { item: "stick", qty: 1 }] },
+  { id: "potted_plant", group: "home", name: "Potted Plant", result: "potted_plant", resultQty: 1, ingredients: [{ item: "stone", qty: 2 }, { item: "healing_herb", qty: 1 }] },
+  { id: "bed", group: "home", name: "Bed", result: "bed", resultQty: 1, requiresTable: true, ingredients: [{ item: "log", qty: 3 }, { item: "boar_hide", qty: 2 }] },
+  { id: "cabinet", group: "home", name: "Cabinet", result: "cabinet", resultQty: 1, requiresTable: true, ingredients: [{ item: "log", qty: 3 }, { item: "copper_ingot", qty: 1 }] },
+  { id: "bookshelf", group: "home", name: "Bookshelf", result: "bookshelf", resultQty: 1, requiresTable: true, ingredients: [{ item: "log", qty: 4 }] },
+  { id: "weapon_rack", group: "home", name: "Weapon Rack", result: "weapon_rack", resultQty: 1, requiresTable: true, ingredients: [{ item: "log", qty: 2 }, { item: "iron_ingot", qty: 1 }] },
+  { id: "lantern_post", group: "home", name: "Lantern Post", result: "lantern_post", resultQty: 1, requiresTable: true, ingredients: [{ item: "log", qty: 1 }, { item: "copper_ingot", qty: 1 }, { item: "flint", qty: 1 }] },
+  { id: "woven_rug", group: "home", name: "Woven Rug", result: "woven_rug", resultQty: 1, requiresTable: true, altIngredients: [[{ item: "boar_hide", qty: 1 }], [{ item: "spider_silk", qty: 2 }]] },
 
   // --- gear ---
   { id: "bronze_sword_crafted", group: "gear", name: "Bronze Sword", result: "bronze_sword", resultQty: 1, requiresTable: true, ingredients: [{ item: "copper_ingot", qty: 2 }, { item: "log", qty: 1 }] },

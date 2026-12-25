@@ -364,7 +364,7 @@ function updateControlsPanel(state) {
 }
 
 function renderControlsPanel(ctx, state) {
-  const w = 600, h = 480;
+  const w = 600, h = 520;
   const x = (canvas.width - w) / 2, y = (canvas.height - h) / 2;
   drawUiPanel(ctx, x, y, w, h);
   state.uiHitboxes.controlsButtons = [];
@@ -395,17 +395,17 @@ function renderControlsPanel(ctx, state) {
       ctx.fillText(c.text, x + 220, ry + 20);
     });
   } else {
-    ctx.font = `14px ${UI_FONT}`;
-    let ty = y + 84;
+    ctx.font = `13px ${UI_FONT}`;
+    let ty = y + 78;
     for (const para of HOW_TO_PLAY_TEXT) {
       ctx.fillStyle = UI_GOLD;
       ctx.fillRect(x + 32, ty - 8, 6, 6);
       ctx.fillStyle = UI_TEXT;
       for (const line of uiWrapLines(ctx, para, w - 90)) {
         ctx.fillText(line, x + 50, ty);
-        ty += 19;
+        ty += 17;
       }
-      ty += 12;
+      ty += 10;
     }
   }
   ctx.restore();

@@ -30,6 +30,7 @@ const CRAFT_GROUPS = [
   { id: "all", label: "All" },
   { id: "tools", label: "Tools" },
   { id: "gear", label: "Gear" },
+  { id: "home", label: "Home" },
   { id: "alchemy", label: "Alchemy" },
   { id: "ready", label: "Can make" },
 ];

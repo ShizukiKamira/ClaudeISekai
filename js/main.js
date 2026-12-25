@@ -14,7 +14,7 @@ function createInitialState() {
     dragging: null, // { from: "inv"|"hotbar", idx, itemId } while the inventory/hotbar drag is in progress
     eventLog: [], // { text, kind, at } - a running record of loot/damage/kills/etc, shown top-left
     eventLogMinimized: false,
-    eventLogRect: { x: 8, y: 128, w: 218, h: 88 }, // player-adjustable position/size
+    eventLogRect: { x: 8, y: 160, w: 218, h: 88 }, // player-adjustable position/size
     eventLogDrag: null, // { offsetX, offsetY } while the panel is being dragged by its header
     eventLogResize: null, // { startW, startH, startMouseX, startMouseY } while the panel is being resized
     contextMenu: null, // { x, y, w, rowH, pad, options: [{ label, disabled, onSelect }] } - right-click popup
@@ -233,8 +233,8 @@ function findInteractableAt(state, x, y) {
   const npc = findNpcAt(state, x, y);
   if (npc) return { npc };
   const obj = state.placedObjects.find((o) => o.x === x && o.y === y);
-  if (obj) return { obj };
-  return null;
+  if (!obj || (obj.passable && !OBJECT_INTERACTIONS[obj.type])) return null;
+  return !OBJECT_READY[obj.type] || OBJECT_READY[obj.type](state, obj) ? { obj } : null;
 }
 
 // An NPC with its own onTalk handles the whole conversation; otherwise it
@@ -261,7 +261,7 @@ function talkToNpc(state, npc) {
 // OBJECT_INTERACTIONS (core.js).
 // Prompts show for anything next to the player, so Enter has to reach it
 // whichever way they happen to face. Whatever is straight ahead still wins.
-const ENTER_TILES = new Set([...CHOPPABLE_TILES, TILE.ROCK, TILE.HERB, TILE.MOONLEAF, TILE.WATER, ...Object.keys(FORAGE_SOURCES).map(Number)]);
+const ENTER_TILES = new Set([...CHOPPABLE_TILES, TILE.ROCK, TILE.HERB, TILE.MOONLEAF, TILE.WATER, TILE.WELL, ...Object.keys(FORAGE_SOURCES).map(Number)]);
 
 function turnToNearbyInteractable(state) {
   const p = state.player;
@@ -288,8 +288,7 @@ function performInteraction(state, target) {
 
   const obj = target.obj;
   if (OBJECT_INTERACTIONS[obj.type]) {
-    OBJECT_INTERACTIONS[obj.type](state, obj);
-    return true;
+    return OBJECT_INTERACTIONS[obj.type](state, obj) !== false;
   }
   if (obj.type === "campfire") {
     handleCampfireInteract(state);
@@ -308,7 +307,7 @@ function performInteraction(state, target) {
     handleTrapInteract(state, obj);
     return true;
   }
-  if (obj.type === "chest" && obj.contents) {
+  if (obj.contents) {
     state.mode = "CHEST";
     state.chestTarget = { x: obj.x, y: obj.y };
     state.chestSelected = null;
@@ -322,11 +321,23 @@ function performInteraction(state, target) {
     openFurnace(state, obj);
     return true;
   }
-  if (HOME_FLAVOR_TEXT[obj.type]) {
-    Dialogue.show([HOME_FLAVOR_TEXT[obj.type]]);
+  // The cabin's own furniture has its own words; the player's has its description.
+  const words = obj.fixed ? HOME_FLAVOR_TEXT[obj.type] : HOMEMADE.has(obj.type) && ITEMS[obj.type].desc;
+  if (words) {
+    Dialogue.show([words]);
     return true;
   }
   return false;
+}
+
+function openObjectMenu(state, obj, pos) {
+  const options = OBJECT_MENUS[obj.type](state, obj).map((o) => ({
+    ...o,
+    // The world runs on under the menu: the object may be gone or out of reach.
+    onSelect: () => { if (state.placedObjects.includes(obj) && isTileInReach(state, obj.x, obj.y)) o.onSelect(); },
+  }));
+  openContextMenu(state, pos.x, pos.y, options);
+  state.contextMenu.tile = { x: obj.x, y: obj.y };
 }
 
 function monsterInReach(state) {
@@ -374,6 +385,7 @@ function updateOverworld(dt) {
   // aimed at it by nulling Input.clickPos/rightClickPos below, so the world
   // click-dispatch further down simply never sees it.
   updateContextMenu(state);
+  swallowPlacingPress(state);
 
   // Danger keeps running while the player is busy placing something or
   // fishing - neither one is a safe spot to hide from a monster.
@@ -479,10 +491,13 @@ function updateOverworld(dt) {
     const obj = state.placedObjects.find((o) => o.x === clicked.x && o.y === clicked.y);
     const tileType = state.map[clicked.y] && state.map[clicked.y][clicked.x];
     const storable = obj && !obj.fixed && ITEMS[obj.type] && ITEMS[obj.type].type === "placeable";
-    if (withinRange && storable) {
+    if (withinRange && obj && OBJECT_MENUS[obj.type]) {
+      openObjectMenu(state, obj, Input.rightClickPos);
+      Input.rightClickPos = null;
+    } else if (withinRange && storable) {
       openStorePrompt(state, obj);
       Input.rightClickPos = null;
-    } else if (withinRange && tileType === TILE.WATER) {
+    } else if (withinRange && (tileType === TILE.WATER || tileType === TILE.WELL)) {
       openWaterContextMenu(state, clicked.x, clicked.y, Input.rightClickPos.x, Input.rightClickPos.y);
       Input.rightClickPos = null;
     }
@@ -547,8 +562,12 @@ function updateOverworld(dt) {
         handleForage(state, target.x, target.y);
       } else if (tile === TILE.WATER) {
         handleDrinkWater(state);
+      } else if (tile === TILE.WELL) {
+        handleWell(state);
       } else if (shrineAwaits(state)) {
         triggerShrineEvent(state);
+      } else if (isRainedOn(state)) {
+        handleRain(state);
       }
     }
   }
@@ -575,39 +594,96 @@ function updateOverworld(dt) {
   }
 }
 
-// The target tile follows the mouse cursor (rather than only the tile the
-// player is facing), clamped to within PLACEMENT_RANGE tiles of the player -
-// state.placeHoverTile is read back by renderMap for the ghost preview.
+function startPlacing(state, itemId) {
+  state.mode = "OVERWORLD";
+  state.placingItem = itemId;
+  state.placeHoverTile = null;
+}
+
+function stopPlacing(state) {
+  state.placingItem = null;
+  state.placeHoverTile = null;
+}
+
+function inPlacingRange(state, tile) {
+  return chebyshevDist(tile.x, tile.y, state.player.tileX, state.player.tileY) <= PLACEMENT_RANGE;
+}
+
+// Why the item in hand can't go on that tile, or null.
+function placingRefusal(state, x, y) {
+  const aimed = AIMED_ITEMS[state.placingItem];
+  if (aimed) return aimed.refusal(state, x, y);
+  return canPlaceItemAt(state, state.placingItem, x, y) ? null : "Can't place it there.";
+}
+
+function usePlacingItem(state, x, y) {
+  const itemId = state.placingItem;
+  if (AIMED_ITEMS[itemId]) {
+    AIMED_ITEMS[itemId].use(state, x, y);
+    if (!hasItem(state, itemId)) stopPlacing(state);
+    return;
+  }
+  const placed = { type: itemId, x, y };
+  if (STORAGE_OBJECTS.has(itemId)) placed.contents = [];
+  if (ITEMS[itemId].passable) placed.passable = true;
+  state.placedObjects.push(placed);
+  removeItem(state, itemId, 1);
+  playSound("place");
+  if (!ITEMS[itemId].placeMany || !hasItem(state, itemId)) stopPlacing(state);
+}
+
+let placingSweep = false; // the held mouse button has already used the item
+const AIMED_GAP_MS = 170; // between tiles while the button is held
+let aimedReadyAt = 0;
+
+// The press that used up the last seed must not swing a weapon on release.
+function swallowPlacingPress(state) {
+  if (!placingSweep || state.placingItem) return;
+  if (!Input.mouseIsDown) placingSweep = false;
+  Input.clickPos = null;
+}
+
+// The target tile follows the mouse cursor while that is within PLACEMENT_RANGE
+// tiles, and is otherwise the one the player faces - state.placeHoverTile is
+// read back by renderMap for the ghost preview.
 function updatePlacing(dt) {
   tryMovePlayer(state, dt);
-  if (Input.cancelPressed()) {
-    state.placingItem = null;
-    state.placeHoverTile = null;
+
+  // The hotbar and the attack key put the item away and do their usual thing.
+  let slot = Array.from({ length: HOTBAR_SIZE }, (_, i) => i).find((i) => Input.wasPressed(`Digit${i + 1}`)) ?? -1;
+  const clickedSlot = Input.clickPos && (state.uiHitboxes.hotbar || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
+  if (clickedSlot) {
+    slot = clickedSlot.idx;
+    Input.clickPos = null;
+  }
+  if (Input.cancelPressed() || slot >= 0 || Input.wasPressed("KeyF")) {
+    const inHand = state.placingItem;
+    stopPlacing(state);
+    if (slot >= 0 && state.player.hotbar[slot] !== inHand) activateHotbarSlot(state, slot);
+    if (Input.wasPressed("KeyF")) tryPlayerAttack(state);
     return;
   }
 
   const hover = screenToTile(Input.mousePos);
-  state.placeHoverTile = hover;
-  const inRange = chebyshevDist(hover.x, hover.y, state.player.tileX, state.player.tileY) <= PLACEMENT_RANGE;
+  const inRange = inPlacingRange(state, hover);
+  const target = inRange ? hover : facingTile(state.player);
+  state.placeHoverTile = target;
 
-  const wantsConfirm = Input.confirmPressed() || !!Input.clickPos;
-  if (wantsConfirm) {
-    if (!inRange) {
-      state.worldFlashMessage = "Too far away to place it there.";
-      state.worldFlashUntil = gameNow() + 1200;
-    } else if (canPlaceItemAt(state, state.placingItem, hover.x, hover.y)) {
-      const placed = { type: state.placingItem, x: hover.x, y: hover.y };
-      if (state.placingItem === "chest") placed.contents = [];
-      state.placedObjects.push(placed);
-      removeItem(state, state.placingItem, 1);
-      state.placingItem = null;
-      state.placeHoverTile = null;
-    } else {
-      state.worldFlashMessage = "Can't place it there.";
-      state.worldFlashUntil = gameNow() + 1200;
-    }
-    Input.clickPos = null;
+  // Holding the button down works a whole row in one sweep.
+  if (!Input.mouseIsDown && !Input.clickPos) placingSweep = false;
+  if (AIMED_ITEMS[state.placingItem] && Input.mouseIsDown && inRange && !placingRefusal(state, target.x, target.y)) {
+    if (gameNow() < aimedReadyAt) return;
+    usePlacingItem(state, target.x, target.y);
+    placingSweep = true;
+    aimedReadyAt = gameNow() + AIMED_GAP_MS;
+    return;
   }
+  const clicked = !!Input.clickPos && !placingSweep;
+  Input.clickPos = null;
+  if (!clicked && !Input.confirmPressed()) return;
+  const refusal = clicked && !inRange ? "That is too far away." : placingRefusal(state, target.x, target.y);
+  if (refusal) flashWorld(state, refusal, 1200);
+  else usePlacingItem(state, target.x, target.y);
 }
 
 function updateMenu() {

@@ -10,10 +10,12 @@ const CHEST_SIDES = {
   box: { key: "chestBoxSlots", x: 415, y: 116, cols: 5, rows: 6, size: 52, gap: 6 },
 };
 
+const STORAGE_OBJECTS = new Set(["chest", "cabinet"]);
+
 function getChestObject(state) {
   if (!state.chestTarget) return null;
   return state.placedObjects.find(
-    (o) => o.type === "chest" && o.x === state.chestTarget.x && o.y === state.chestTarget.y && o.contents
+    (o) => o.x === state.chestTarget.x && o.y === state.chestTarget.y && o.contents
   ) || null;
 }
 
