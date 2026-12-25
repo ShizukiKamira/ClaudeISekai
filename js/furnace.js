@@ -142,7 +142,9 @@ function updateFurnaceHold(state, furnaceObj) {
     fh.longFired = false;
   }
   if (!fh.active) return;
-  if (!Input.confirmDown()) {
+  if (Input.lostFocus) {
+    fh.active = false;
+  } else if (!Input.confirmDown()) {
     fh.active = false;
     if (!fh.longFired) openFurnace(state, furnaceObj);
     fh.longFired = false;

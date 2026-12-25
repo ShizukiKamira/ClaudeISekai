@@ -186,7 +186,7 @@ const LEGENDARIES = {
     effect: "Hits have a 25% chance to chill the target, slowing it for 3 seconds.",
     on: {
       monsterHit: (state, { monster, periodic }) => {
-        if (!periodic && Math.random() < 0.25) applyStatus(state, monster, "slow", { ms: 3000 });
+        if (!periodic && Math.random() < 0.25) applyCrowdControl(state, monster, "slow", 3000);
       },
     },
   },
@@ -242,9 +242,9 @@ const LEGENDARIES = {
     desc: "Warm, as if someone had only just taken it off.",
     effect: "Once every 90 seconds, a blow that would kill you leaves you at 25% HP instead.",
     on: {
-      playerHit: (state) => {
+      playerDying: (state) => {
         const p = state.player;
-        if (p.hp > 0 || gameNow() < p.secondBreathReadyAt) return;
+        if (gameNow() < p.secondBreathReadyAt) return;
         p.secondBreathReadyAt = gameNow() + 90000;
         p.hp = Math.ceil(p.maxHp * 0.25);
         p.hpFloatText = { text: "Second Breath!", until: gameNow() + 700 };

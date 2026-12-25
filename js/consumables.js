@@ -85,7 +85,9 @@ function itemUseBlocked(state, itemId) {
 // returned, so callers treat it as not used.
 function applyItemEffect(state, itemId) {
   if (!hasItem(state, itemId)) return null;
-  const blocked = itemUseBlocked(state, itemId);
+  const restores = ITEMS[itemId].heal || ITEMS[itemId].restoreMp;
+  const wait = restores && isInCombat(state) ? itemCooldownLeft(state.player, itemId) : 0;
+  const blocked = wait > 0 ? `${ITEMS[itemId].name} is on cooldown for ${Math.ceil(wait / 1000)} s.` : itemUseBlocked(state, itemId);
   if (blocked) {
     if (state.mode === "MENU") flashMenu(state, blocked, 1800);
     else flashWorld(state, blocked, 1200);
@@ -99,6 +101,7 @@ function applyItemEffect(state, itemId) {
   const verb = data.verb || (data.restoreHunger ? "eat" : data.buff ? "use" : "drink");
 
   removeItem(state, itemId, 1);
+  if (restores) p.itemCooldowns[itemId] = gameNow() + HOTBAR_ITEM_COOLDOWN_MS;
   if (data.leavesFlask) addItem(state, "empty_flask", 1);
   // First, so a meal that raises max HP counts before anything is topped up.
   if (data.buff) applyItemBuff(state, data.buff);

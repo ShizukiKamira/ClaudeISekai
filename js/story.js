@@ -13,7 +13,7 @@ const NPCS = [
     y: 44,
     color: "#e8823c",
     name: "Kiri",
-    where: ", who waits near the cabin where you woke",
+    where: ", near your cabin",
     onTalk: (state, npc) => questConversation(state, npc),
     ambient: {
       0: [

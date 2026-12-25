@@ -128,6 +128,14 @@ function channel(state, statusId, { ms, every, speedMult, tick, draw }) {
   });
 }
 
+// The channel itself is gone after any of these, so what it held must be too.
+for (const event of ["gameLoaded", "locationEntered", "playerDied"]) {
+  GameEvents.on(event, (state) => {
+    state.player.channelUntil = 0;
+    for (const id of ["whirlwind", "rapid_fire"]) consumeStatus(state.player, id);
+  });
+}
+
 // --- mage ------------------------------------------------------------------
 
 function castFireball(state, p, v) {

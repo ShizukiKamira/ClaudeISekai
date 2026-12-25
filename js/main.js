@@ -334,6 +334,16 @@ function monsterInReach(state) {
   return state.monsters.some((m) => dist2D(p.pixelX, p.pixelY, m.pixelX, m.pixelY) <= MELEE_RANGE);
 }
 
+// The water tile F would fish in: straight ahead, with a rod in the bag, and
+// nothing hunting the player or close enough for their weapon.
+function fishingSpotAhead(state) {
+  const p = state.player, spot = facingTile(p);
+  if (!hasItem(state, "fishing_rod") || (state.map[spot.y] || [])[spot.x] !== TILE.WATER) return null;
+  const reach = getWeaponKind(p) === "bow" ? bowRange(p) : MELEE_RANGE;
+  const threat = state.monsters.some((m) => dist2D(p.pixelX, p.pixelY, m.pixelX, m.pixelY) <= (m.alert ? BOW_RANGE : reach));
+  return threat ? null : spot;
+}
+
 // The monster drawn at a canvas position, if any.
 function monsterUnderPoint(state, pos) {
   const wx = pos.x + Camera.x - TILE_SIZE / 2, wy = pos.y + Camera.y - TILE_SIZE / 2;
@@ -399,13 +409,9 @@ function updateOverworld(dt) {
     state.player.crouching = !state.player.crouching;
   }
   if (Input.wasPressed("KeyF")) {
-    const facingWater = facingTile(state.player);
-    const facingTileType = state.map[facingWater.y] && state.map[facingWater.y][facingWater.x];
-    if (facingTileType === TILE.WATER && hasItem(state, "fishing_rod") && !monsterInReach(state)) {
-      startFishing(state, facingWater.x, facingWater.y);
-    } else {
-      tryPlayerAttack(state);
-    }
+    const water = fishingSpotAhead(state);
+    if (water) startFishing(state, water.x, water.y);
+    else tryPlayerAttack(state);
   }
   if (Input.wasPressed("KeyQ")) {
     tryStartDash(state);
@@ -433,15 +439,15 @@ function updateOverworld(dt) {
     }
   }
 
-  // Corpse looting: Space loots the nearest corpse in range all at once;
+  // Corpse looting: Enter or Space loots the nearest corpse in range all at once;
   // clicking its "Loot" popup does the same; clicking the corpse sprite
   // itself instead opens a panel to choose individual items.
-  if (Input.wasPressed("Space")) {
+  if (Input.confirmPressed()) {
     const p = state.player;
     const nearest = findNearestCorpse(state, p.pixelX + TILE_SIZE / 2, p.pixelY + TILE_SIZE / 2, CORPSE_LOOT_RANGE);
     if (nearest) {
       lootCorpseAll(state, nearest);
-      Input.consume("Space"); // so the same press doesn't also talk to or chop whatever is ahead
+      Input.consumeConfirm(); // so the same press doesn't also talk to or chop whatever is ahead
     }
   }
   if (Input.clickPos) {
@@ -541,6 +547,8 @@ function updateOverworld(dt) {
         handleForage(state, target.x, target.y);
       } else if (tile === TILE.WATER) {
         handleDrinkWater(state);
+      } else if (shrineAwaits(state)) {
+        triggerShrineEvent(state);
       }
     }
   }

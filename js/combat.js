@@ -273,14 +273,7 @@ function mousePressStartsAttack(state, pos) {
 
 registerUpdater(function holdToAttack(state) {
   const busy = state.placingItem || state.fishing.active;
-  if (Input.isDown("KeyF") && !Input.wasPressed("KeyF") && !busy) {
-    const spot = facingTile(state.player);
-    const facingWater = state.map[spot.y] && state.map[spot.y][spot.x] === TILE.WATER;
-    const [cx, cy] = entityCenter(state.player);
-    // With a rod in the bag F means fishing, unless something is close enough to hit.
-    const canFish = facingWater && hasItem(state, "fishing_rod") && !monstersInRadius(state, cx, cy, MELEE_RANGE).length;
-    if (!canFish) tryPlayerAttack(state);
-  }
+  if (Input.isDown("KeyF") && !Input.wasPressed("KeyF") && !busy && !fishingSpotAhead(state)) tryPlayerAttack(state);
 
   if (!Input.mouseIsDown) {
     // The release of a held attack isn't also a click on whatever is there.
@@ -446,8 +439,14 @@ function absorbWithBarrier(player, dmg) {
   return absorbed;
 }
 
+function isInCombat(state) {
+  return gameNow() < state.player.regenCooldownUntil || state.monsters.some((m) => m.alert);
+}
+
 function killPlayer(state, source) {
   state.player.hp = 0;
+  GameEvents.emit("playerDying", state);
+  if (state.player.hp > 0) return; // something worn pulled them back
   state.mode = "GAMEOVER";
   Dialogue.reset();
   clearLocationTransients(state);
@@ -485,8 +484,10 @@ function damageMonster(state, monster, dmg, { crit = false, periodic = false, st
   }
   resetOutOfCombat(state);
   if (!light) logEvent(state, `${crit ? "Critical hit on" : "Hit"} ${monster.enemy.name} for ${dmg} damage.`, "damage");
-  const leech = Math.floor(dmg * playerBonus(p, "lifesteal"));
-  if (leech > 0) p.hp = Math.min(p.maxHp, p.hp + leech);
+  // Parts of a point carry over, or a small lifesteal would never heal at all.
+  const leech = dmg * playerBonus(p, "lifesteal") + (p.leechCarry || 0);
+  p.leechCarry = leech % 1;
+  p.hp = Math.min(p.maxHp, p.hp + Math.floor(leech));
   playSound(crit ? "crit" : "hit");
   const push = KNOCKBACK_FORCE_MONSTER * knockback * KNOCKBACK_BY_RANK[combatRank(monster)];
   const [px, py] = from ? [from.x, from.y] : entityCenter(p);

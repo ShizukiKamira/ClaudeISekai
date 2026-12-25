@@ -52,7 +52,7 @@ restless dead, lie between you and an answer.
 - Crafting, cooking, fishing, gathering, hunger and thirst, and a day/night
   cycle
 - Fog-of-war map, quest tracker, event log and synthesised sound and music
-- A manual save and an autosave, both in `localStorage`
+- A manual save, an autosave and the autosave of the run before it, all in `localStorage`
 
 ## Project structure
 

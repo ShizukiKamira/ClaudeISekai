@@ -107,7 +107,7 @@ function castSkill(state, skill, slotIndex) {
 
   const empowered = hasStatus(p, "overload") && skill.type === "active";
   const mpCost = empowered ? 0 : skillMpCost(p, skill);
-  if (p.mp < mpCost) return reportCastFail(state, slotIndex, "Not enough MP!");
+  if (p.mp < mpCost) return reportCastFail(state, slotIndex, getWeaponKind(p) === "staff" ? "Not enough MP! Staff hits restore it." : "Not enough MP!");
 
   aimTowardMouse(state);
   const v = skillParams(p, skill);

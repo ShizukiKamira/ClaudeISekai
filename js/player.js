@@ -465,6 +465,11 @@ function fireGameTick(state) {
   updateTraps(state);
 }
 
+function shrineAwaits(state) {
+  const p = state.player, tile = (state.map[p.tileY] || [])[p.tileX];
+  return tile === TILE.SHRINE && !state.flags.bossDefeated && !state.monsters.some((m) => m.enemy.finalBoss);
+}
+
 // Continuous-movement replacement for onPlayerArrivedTile's per-tile
 // checks - item pickup and monster-collision-aggro run every frame (both are
 // idempotent), while door/shrine triggers fire only on an actual tile
@@ -478,8 +483,7 @@ function updatePlayerTileEffects(state) {
   p._lastTileX = p.tileX;
   p._lastTileY = p.tileY;
 
-  const tile = state.map[p.tileY] && state.map[p.tileY][p.tileX];
-  if (tile === TILE.SHRINE && !state.flags.bossDefeated && !state.monsters.some((m) => m.enemy.finalBoss)) {
+  if (shrineAwaits(state)) {
     triggerShrineEvent(state);
     return;
   }

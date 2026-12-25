@@ -6,7 +6,7 @@
 const SAVE_KEY = "isekai_whispering_wood_save";
 const AUTOSAVE_KEY = "isekai_whispering_wood_autosave";
 const PREVIOUS_AUTOSAVE_KEY = "isekai_whispering_wood_autosave_previous";
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 const AUTOSAVE_INTERVAL_MS = 60000;
 
 function readSave(key) {
@@ -125,9 +125,15 @@ function autosave(s) {
 
 // Version 1 stored raw performance.now() timestamps (meaningless after a
 // reload), only the overworld's objects, and the cabin-interior position as
-// if it were an overworld one.
+// if it were an overworld one. Version 2 may come from before the overworld was
+// redrawn, where its felled trees and mined rocks are now somebody's wall.
 function migrateSave(payload) {
-  if (payload.version >= 2) return payload;
+  if (payload.version >= SAVE_VERSION) return payload;
+  if (payload.version === 2) {
+    const locations = { ...payload.locations };
+    if (locations.overworld) locations.overworld = { ...locations.overworld, mapEdits: [], resourceHits: {} };
+    return { ...payload, version: SAVE_VERSION, locations };
+  }
   const fresh = createPlayer();
   const player = { ...payload.player };
   for (const key of PLAYER_TIMESTAMP_KEYS) player[key] = fresh[key];
@@ -167,6 +173,7 @@ function loadGame(save) {
     s.player = Object.assign(createPlayer(), payload.player);
     s.flags = Object.assign(s.flags, payload.flags);
     for (const [key, def] of Object.entries(SAVE_SECTIONS)) def.load(s, (payload.sections || {})[key]);
+    if (!CLASSES[s.player.class]) s.player.class = "swordsman";
     dropUnknownItems(s.player);
 
     const loc = LOCATIONS[payload.location] && LOCATIONS[payload.location].persist !== false ? payload.location : "overworld";

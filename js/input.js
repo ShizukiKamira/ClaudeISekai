@@ -35,6 +35,7 @@ const Input = {
   // key released while the window is unfocused, which would otherwise leave
   // the player walking on their own.
   reset() {
+    this.lostFocus = true; // until the end of the frame
     this.down.clear();
     this.pressed.clear();
     this.heldSince.clear();
@@ -60,6 +61,7 @@ const Input = {
   },
 
   endFrame() {
+    this.lostFocus = false;
     this.pressed.clear();
     this.clickPos = null;
     this.wheelDelta = 0;
@@ -82,6 +84,10 @@ const Input = {
     if (x === 0 && y === 0) return null;
     const len = Math.hypot(x, y);
     return { x: x / len, y: y / len };
+  },
+
+  consumeConfirm() {
+    for (const code of ["Enter", "Space", "KeyZ"]) this.pressed.delete(code);
   },
 
   confirmPressed() {
