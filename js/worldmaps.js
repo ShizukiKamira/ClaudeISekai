@@ -136,6 +136,8 @@ function wildSpots(b, count, gap, ok = () => true) {
 
 // --- Kelowna ---------------------------------------------------------------
 
+const INN_EXTERIOR = { doorX: 12, doorY: 18 };
+
 registerRegion("kelowna", {
   cols: 64,
   rows: 48,
@@ -158,7 +160,7 @@ registerRegion("kelowna", {
     { id: "hides", x: 53, y: 21, go: { x: 53, y: 22 }, label: "Hunter's Stall", kind: "hunter", npc: "hunter" },
     { id: "market", x: 49, y: 27, go: { x: 49, y: 25 }, label: "Merchant District", kind: "district" },
     { id: "plaza", x: 32, y: 22, go: { x: 32, y: 25 }, label: "Fountain Square", kind: "fountain" },
-    { id: "inn", x: 31, y: 34, go: { x: 31, y: 37 }, label: "The Drowsy Otter", kind: "inn" },
+    { id: "inn", x: 12, y: 16, go: { x: 12, y: 19 }, label: "Adventurer's Inn", kind: "inn", npc: "innkeeper" },
     { id: "orchard", x: 50, y: 37, go: { x: 50, y: 32 }, label: "Orchard", kind: "orchard" },
     { id: "pier", x: 5, y: 27, go: { x: 7, y: 27 }, label: "Lake Pier", kind: "pier" },
     { id: "well", x: 24, y: 27, go: { x: 24, y: 28 }, label: "Well", kind: "well" },
@@ -216,13 +218,15 @@ registerRegion("kelowna", {
     b.props([[17, 17], [27, 17], [19, 20], [26, 20]], TILE.PLANTER);
 
     // Houses, each with its front to a street.
-    b.house(11, 15, 5, 4, 2);
+    b.house(10, 13, 6, 6, 2); // the inn
+    b.set(INN_EXTERIOR.doorX, INN_EXTERIOR.doorY, TILE.DOOR);
+    b.fill(12, 19, 12, 20, TILE.COBBLE);
     b.house(36, 5, 5, 4, 1);
     b.house(46, 5, 5, 4, 3);
     b.house(54, 5, 5, 4, 2);
     b.house(22, 5, 5, 4, 2);
     b.house(13, 5, 4, 4, 1);
-    b.house(27, 32, 9, 5, 4); // the inn
+    b.house(27, 32, 9, 5, 4);
     b.house(12, 32, 5, 5, 2);
     b.house(20, 32, 5, 5, 1);
     b.house(13, 40, 5, 4, 3);
@@ -359,7 +363,6 @@ registerRegion("north_kelowna", {
 // --- the Outer Forest ------------------------------------------------------
 
 const PLAYER_START = { x: 14, y: 38 };
-const HOME_EXTERIOR = { x0: 16, y0: 32, x1: 20, y1: 35, doorX: 18, doorY: 35 };
 
 registerRegion("outer_forest", {
   cols: 88,
@@ -376,7 +379,7 @@ registerRegion("outer_forest", {
   ],
   folk: { fox_spirit: [15, 38] },
   landmarks: [
-    { id: "cabin", x: 18, y: 34, go: { x: 18, y: 36 }, label: "Your Cabin", kind: "home", calm: 9 },
+    { id: "clearing", x: 16, y: 37, go: { x: 15, y: 39 }, label: "Where You Woke", kind: "clearing", calm: 9 },
     { id: "pond", x: 9, y: 45, go: { x: 12, y: 44 }, label: "Quiet Pond", kind: "lake" },
     { id: "lake", x: 70, y: 48, go: { x: 63, y: 46 }, label: "Heron Lake", kind: "lake" },
     { id: "camp", x: 72, y: 16, go: { x: 70, y: 19 }, label: "Goblin Camp", kind: "camp" },
@@ -424,12 +427,11 @@ registerRegion("outer_forest", {
     b.road([[44, 54], [36, 55], [28, 55]], { wear: 0.2 });
     b.road([[14, 39], [12, 43]], { wear: 0.3 });
 
-    // The clearing you woke in, and the cabin at its edge.
-    b.glade(16, 37, 6.4, TILE.GRASS, (t) => t === TILE.PATH || t === TILE.WATER);
-    b.house(HOME_EXTERIOR.x0, HOME_EXTERIOR.y0, 5, 4, 2);
-    b.set(HOME_EXTERIOR.doorX, HOME_EXTERIOR.doorY, TILE.DOOR);
-    b.fill(18, 36, 18, 38, TILE.PATH);
-    b.props([[15, 34], [21, 36], [12, 36], [13, 40], [20, 40], [11, 38]], TILE.FLOWER);
+    // The clearing you woke in.
+    b.glade(16, 36, 6.8, TILE.GRASS, (t) => t === TILE.PATH || t === TILE.WATER);
+    b.big(18, 34, TILE.GREAT_TREE, { left: 1, up: 1 });
+    b.props([[15, 34], [21, 36], [12, 36], [13, 40], [20, 40], [11, 38], [16, 33], [20, 33], [13, 35], [17, 36]], TILE.FLOWER);
+    b.props([[14, 33], [21, 34]], TILE.BUSH);
     b.props([[22, 38]], TILE.SIGNPOST);
 
     // A ring of standing stones round a moonleaf bed.
@@ -706,18 +708,3 @@ registerRegion("chaos_forest", {
   },
 });
 
-// --- the cabin -------------------------------------------------------------
-
-registerLocation("home", {
-  name: "Your Cabin",
-  buildMap: buildHomeMap,
-  populate: () => ({ placedObjects: HOME_FURNITURE.map((f) => ({ ...f, fixed: true })) }),
-  portals: [
-    { x: HOME_DOOR.x, y: HOME_DOOR.y, to: "outer_forest", toX: HOME_EXTERIOR.doorX, toY: HOME_EXTERIOR.doorY + 1, toDir: "down", label: "Exit" },
-  ],
-  lit: true,
-});
-
-LOCATIONS.outer_forest.portals.push({
-  x: HOME_EXTERIOR.doorX, y: HOME_EXTERIOR.doorY, to: "home", toX: HOME_SPAWN_INTERIOR.x, toY: HOME_SPAWN_INTERIOR.y, toDir: HOME_SPAWN_INTERIOR.dir, label: "Your Cabin",
-});

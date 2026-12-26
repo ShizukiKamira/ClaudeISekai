@@ -280,7 +280,7 @@ const INDOOR_LANDMARKS = {
 // Lettering short enough for the corner of the screen.
 const SHORT_LABELS = {
   guild: "Guild", goods: "Goods", smithy: "Smith", apothecary: "Alchemy", hides: "Hunter", plaza: "Square", inn: "Inn", pier: "Pier", windmill: "Mill", farm: "Farm",
-  cabin: "Home", camp: "Camp", warcamp: "Camp", circle: "Stones", oldoak: "Old Oak", logging: "Loggers", grove: "Grove", wallow: "Wallow", webs: "Webs", cottage: "Cottage",
+  clearing: "Clearing", camp: "Camp", warcamp: "Camp", circle: "Stones", oldoak: "Old Oak", logging: "Loggers", grove: "Grove", wallow: "Wallow", webs: "Webs", cottage: "Cottage",
   shrine: "Shrine", crypt: "Crypt", temple: "Temple", den: "Bears", goring: "Horns", brood: "Brood",
 };
 
@@ -311,7 +311,7 @@ function placesIn(state, id) {
 }
 
 const PLACE_COLORS = {
-  gate: "#c9b4f0", door: "#c9b4f0", placed: "#c98f5a", npc: "#f6d97a", guild: "#e8c97a", goods: "#7cc0e4", smith: "#f0926a", alchemist: "#7fd8a4", hunter: "#c4d46a", home: "#f0b070",
+  gate: "#c9b4f0", door: "#c9b4f0", placed: "#c98f5a", npc: "#f6d97a", guild: "#e8c97a", goods: "#7cc0e4", smith: "#f0926a", alchemist: "#7fd8a4", hunter: "#c4d46a", clearing: "#f0d68a", inn: "#f0b070",
   shrine: "#d8c4ff", crypt: "#b9a7e0", kelish: "#ff8a5a", slime: "#8ce08a", web: "#d4d4e0", bear: "#d8a070", horns: "#e8a878", camp: "#e89a6a", lake: "#8cc4e8", river: "#8cc4e8",
 };
 

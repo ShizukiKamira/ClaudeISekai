@@ -97,8 +97,7 @@ function mulberry32(seed) {
 }
 
 // ---------------------------------------------------------------------------
-// Player's home: a small cabin in the Outer Forest (worldmaps.js) and its own
-// tiny interior map.
+// The room the player can rent at the Adventurer's Inn (inn.js).
 // ---------------------------------------------------------------------------
 
 const HOME_COLS = 11;
@@ -136,19 +135,16 @@ const HOME_FURNITURE = [
   { type: "cabinet", x: 9, y: 5 },
 ];
 
-// Flavor text for a facing-and-confirm interaction with home furniture that
-// isn't otherwise functional (the bed is handled separately, for sleep).
 // Furniture the player builds that is there to be looked at.
 const HOMEMADE = new Set(["chair", "bench", "table", "bookshelf", "weapon_rack", "lantern_post", "potted_plant"]);
 
+// What the room's own furniture says when looked at.
 const HOME_FLAVOR_TEXT = {
-  bookshelf: "Dust-covered books on the flora and fauna of the Whispering Wood.",
+  bookshelf: "Dust-covered books on the flora and fauna of the Whispering Wood, left by earlier guests.",
   weapon_rack: "A rack for your weapons and gear, though it's still mostly bare.",
   table: "A sturdy wooden table, its surface scarred from years of use.",
   chair: "A simple wooden chair, pulled up to the table.",
-  chest: "An old traveling chest. Empty, for now.",
-  cabinet: "A cabinet stocked with odds and ends from another world.",
-  fireplace: "The hearth crackles softly, keeping the cabin warm.",
+  fireplace: "The hearth crackles softly, keeping the room warm.",
 };
 
 // Stats are written relative to a reference player of the monster's own level
@@ -172,12 +168,12 @@ const ENEMIES = {
   wolf: {
     name: "Shade Wolf", color: "#5c6773", role: "lunge",
     hits: 3.6, dmg: 0.09, armour: 0.8, exp: 1.1, gold: 0.9, speed: 116, vision: 6, windup: 400, verb: "bites!",
-    drops: [{ item: "wolf_fang", chance: 0.45 }],
+    drops: [{ item: "wolf_carcass", chance: 1 }, { item: "wolf_fang", chance: 0.45 }],
   },
   boar: {
     name: "Bristleback Boar", color: "#8a5a3c", role: "charge",
     hits: 5, dmg: 0.1, armour: 1.6, exp: 1.3, gold: 0.8, speed: 84, vision: 4, windup: 460, verb: "gores you!",
-    drops: [{ item: "boar_hide", chance: 0.5 }, { item: "venison", chance: 0.3 }], seeds: 0.35,
+    drops: [{ item: "boar_carcass", chance: 1 }], seeds: 0.35,
   },
   spider: {
     name: "Webweaver", color: "#6a4a7a", role: "venom",
@@ -212,12 +208,12 @@ const ENEMIES = {
   bear: {
     name: "Chaos Bear", color: "#6e4a30", role: "maul",
     hits: 7, dmg: 0.13, armour: 1.6, exp: 1.9, gold: 1.1, speed: 92, vision: 5, windup: 560, verb: "mauls you!", radius: 18,
-    drops: [{ item: "bear_pelt", chance: 0.55 }, { item: "venison", chance: 0.6, min: 1, max: 2 }], seeds: 0.3,
+    drops: [{ item: "bear_carcass", chance: 1 }], seeds: 0.3,
   },
   horned_beast: {
     name: "Gorehorn", color: "#8c5a44", role: "charge",
     hits: 6.2, dmg: 0.12, armour: 1.9, exp: 1.7, gold: 1, speed: 88, vision: 5, windup: 500, verb: "gores you!", radius: 17,
-    drops: [{ item: "gore_horn", chance: 0.5 }, { item: "venison", chance: 0.4 }], seeds: 0.4,
+    drops: [{ item: "gorehorn_carcass", chance: 1 }, { item: "gore_horn", chance: 0.5 }], seeds: 0.4,
   },
   giant_spider: {
     name: "Dread Weaver", color: "#7a3f58", role: "brood",
@@ -227,7 +223,7 @@ const ENEMIES = {
   panther: {
     name: "Night Panther", color: "#3c4468", role: "stalk",
     hits: 4, dmg: 0.12, armour: 0.8, exp: 1.4, gold: 1, speed: 134, vision: 6, windup: 380, verb: "rakes you!",
-    drops: [{ item: "wolf_fang", chance: 0.4 }, { item: "panther_pelt", chance: 0.4 }],
+    drops: [{ item: "panther_carcass", chance: 1 }, { item: "wolf_fang", chance: 0.4 }],
   },
   // Kelish's own; nothing else calls them.
   sapling: {
@@ -238,7 +234,7 @@ const ENEMIES = {
   great_ape: {
     name: "Stonefist Ape", color: "#5a6a68", role: "hurl",
     hits: 6.6, dmg: 0.125, armour: 1.4, exp: 1.8, gold: 1.2, speed: 84, vision: 7, windup: 620, verb: "pounds you!", radius: 18,
-    drops: [{ item: "stone", chance: 0.7, min: 1, max: 3 }, { item: "iron_ore", chance: 0.35 }], seeds: 0.5,
+    drops: [{ item: "stone", chance: 0.7, min: 1, max: 3 }, { item: "boar_hide", chance: 0.5 }], seeds: 0.5,
   },
 };
 
@@ -250,22 +246,22 @@ const BOSSES = {
   king_slime: {
     name: "King Slime", color: "#3fae6a", level: 6, radius: 30, speed: 62, role: "boss",
     hits: 140, dmg: 0.095, armour: 1.2, exp: 9, gold: 16, wake: 230, leash: 1300,
-    drops: [{ item: "slime_gel", chance: 1, min: 4, max: 7 }, { item: "hi_potion", chance: 1 }], seeds: 1,
+    drops: [{ item: "slime_gel", chance: 1, min: 4, max: 7 }, { item: "high_potion", chance: 1 }], seeds: 1,
   },
   kelish: {
     name: "Kelish, the Elder Wood", color: "#7fae5a", level: 8, radius: 27, speed: 56, role: "boss",
     hits: 150, dmg: 0.14, armour: 1.5, exp: 9.5, gold: 18, wake: 220, leash: 1400,
-    drops: [{ item: "elder_bark", chance: 1, min: 2, max: 3 }, { item: "rotwood_heart", chance: 1, min: 2, max: 3 }, { item: "hi_potion", chance: 1, min: 1, max: 2 }], seeds: 1,
+    drops: [{ item: "elder_bark", chance: 1, min: 2, max: 3 }, { item: "rotwood_heart", chance: 1, min: 2, max: 3 }, { item: "grand_potion", chance: 1, min: 1, max: 2 }], seeds: 1,
   },
   hollow_king: {
     name: "The Hollow King", color: "#b9a7e0", level: 10, radius: 21, speed: 84, role: "boss",
     hits: 160, dmg: 0.17, armour: 1.4, exp: 10, gold: 20, wake: 250, leash: 1100,
-    drops: [{ item: "bone_shard", chance: 1, min: 3, max: 6 }, { item: "hi_potion", chance: 1, min: 1, max: 2 }],
+    drops: [{ item: "bone_shard", chance: 1, min: 3, max: 6 }, { item: "holy_potion", chance: 1 }],
   },
   guardian: {
     name: "Guardian of the Between", color: "#8e6fce", level: 11, maxLevel: 15, radius: 21, speed: 88, role: "boss", finalBoss: true,
     hits: 210, dmg: 0.14, armour: 1.4, exp: 12, gold: 26, wake: 900, leash: 1400,
-    drops: [{ item: "moonleaf", chance: 1, min: 2, max: 4 }],
+    drops: [{ item: "moonleaf", chance: 1, min: 2, max: 4 }, { item: "holy_potion", chance: 1 }, { item: "holy_ether", chance: 1 }],
   },
 };
 
@@ -460,8 +456,8 @@ const POISON_HP_FLOOR = 10;
 
 const HUNGER_MAX = 100;
 const THIRST_MAX = 100;
-const HUNGER_DECAY_PER_TILE = 0.02;
-const THIRST_DECAY_PER_TILE = 0.03;
+const HUNGER_DECAY_PER_TILE = 0.01;
+const THIRST_DECAY_PER_TILE = 0.015;
 const STARVATION_DAMAGE = 1;
 const STARVATION_INTERVAL_TILES = 4; // hunger/thirst at 0 costs 1 HP every N ticks
 

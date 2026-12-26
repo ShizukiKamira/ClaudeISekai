@@ -84,7 +84,7 @@ function zoneLevelAt(state, x, y) {
   return Math.max(zone.minLevel, Math.min(zone.maxLevel, Math.round(raw)));
 }
 
-// Ground monsters keep off: the gates, the cabin, anywhere folk stand about.
+// Ground monsters keep off: the gates, the first clearing, anywhere folk stand about.
 const GATE_CALM = 7; // tiles
 
 function isCalmGround(location, x, y, margin = 0) {

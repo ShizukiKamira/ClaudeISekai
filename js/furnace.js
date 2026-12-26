@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Fires: a furnace smelts, boils and cooks, burning sticks or logs; a campfire
-// or the cabin hearth cooks for free. A short press opens the screen, a long
+// or a hearth indoors cooks for free. A short press opens the screen, a long
 // one (with a Pickaxe) breaks a furnace back down into the inventory.
 // ---------------------------------------------------------------------------
 
@@ -12,12 +12,13 @@ function withCleanWater(ingredients) {
 // Recipes marked cook also work at a campfire. verb is the past tense shown
 // when one is made.
 const STATION_RECIPES = [
-  { id: "iron_ingot", name: "Iron Ingot", result: "iron_ingot", resultQty: 1, ingredients: [{ item: "iron_ore", qty: 1 }], verb: "Smelted" },
+  { id: "iron_ingot", name: "Iron Ingot", result: "iron_ingot", resultQty: 1, altIngredients: [[{ item: "iron_ore", qty: 1 }], [{ item: "rusted_scrap", qty: 1 }]], verb: "Smelted" },
   { id: "copper_ingot", name: "Copper Ingot", result: "copper_ingot", resultQty: 1, ingredients: [{ item: "copper_ore", qty: 1 }], verb: "Smelted" },
   { id: "empty_flask_fired", name: "Empty Flask", result: "empty_flask", resultQty: 1, ingredients: [{ item: "sand", qty: 3 }], verb: "Fired" },
   { id: "purified_water", name: "Purified Water", result: "purified_water", resultQty: 1, cook: true, ingredients: [{ item: "dirty_water", qty: 1 }], verb: "Boiled" },
   { id: "roast_rabbit", name: "Roast Rabbit", result: "roast_rabbit", resultQty: 1, cook: true, ingredients: [{ item: "rabbit_meat", qty: 1 }], verb: "Roasted" },
   { id: "roast_venison", name: "Roast Venison", result: "roast_venison", resultQty: 1, cook: true, ingredients: [{ item: "venison", qty: 1 }], verb: "Roasted" },
+  { id: "roast_game", name: "Roast Game", result: "roast_game", resultQty: 1, cook: true, ingredients: [{ item: "game_meat", qty: 1 }], verb: "Roasted" },
   {
     id: "grilled_fish", name: "Grilled Fish", result: "grilled_fish", resultQty: 1, cook: true, verb: "Grilled",
     altIngredients: [[{ item: "fish_small", qty: 2 }], [{ item: "fish_medium", qty: 1 }]],
@@ -143,9 +144,8 @@ function pickUpFurnace(state, furnaceObj) {
     return;
   }
   state.placedObjects = state.placedObjects.filter((o) => o !== furnaceObj);
-  addItem(state, "furnace", 1);
-  flashWorld(state, "Picked up the Furnace.");
-  logEvent(state, state.worldFlashMessage, "info");
+  gainItems(state, [{ item: "furnace", qty: 1 }]);
+  logEvent(state, "Picked up the Furnace.", "info");
 }
 
 // Only a press that starts here counts: one still held from dismissing a

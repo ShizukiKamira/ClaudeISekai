@@ -1405,14 +1405,14 @@ const HOUSE_WALLS = ["logs", "plaster", "stone"];
 
 // What each building is made of comes from where it stands, so no two on a
 // street need match and each stays the same from visit to visit.
-function housePlan(b, home) {
+function housePlan(b) {
   const spare = [];
   const panes = windowColumns(b);
   for (let c = 0; c < b.w; c++) if (c !== b.door && !panes.includes(c)) spare.push(c);
   return {
-    wall: home ? "logs" : HOUSE_WALLS[(b.x0 * 7 + b.y0 * 3) % HOUSE_WALLS.length],
+    wall: HOUSE_WALLS[(b.x0 * 7 + b.y0 * 3) % HOUSE_WALLS.length],
     dormer: b.w >= 4 && b.h >= 3 ? 1 + pickVariant(b.x0, b.y0, 64, b.w - 3) : -1,
-    ivy: home ? -1 : pickVariant(b.x0, b.y0, 65, 3) - 1, // left corner, none, right corner
+    ivy: pickVariant(b.x0, b.y0, 65, 3) - 1, // left corner, none, right corner
     clutter: spare.map((c) => [c, ["barrel", "logs", "pot"][pickVariant(b.x0 + c, b.y0, 66, 3)]]),
     seed: b.x0 * 31 + b.y0,
   };
@@ -1648,10 +1648,9 @@ function buildingPropAt(env, x, y) {
     return makeProp("house", [frame], left, bottom, { base: b.y1 * TILE_SIZE + 4, width: b.w * TILE_SIZE, windows: [] });
   }
   const { location } = env.state;
-  const isHome = location === "outer_forest" && b.x0 === HOME_EXTERIOR.x0 && b.y0 === HOME_EXTERIOR.y0;
   const trade = houseTrade(location, b);
-  const style = isHome ? 0 : trade ? trade.roof : 1 + pickVariant(b.x0, b.y0, 60, ROOF_RAMPS.length - 1);
-  const plan = { ...housePlan(b, isHome), ...(trade && trade.plan(b)) };
+  const style = trade ? trade.roof : 1 + pickVariant(b.x0, b.y0, 60, ROOF_RAMPS.length - 1);
+  const plan = { ...housePlan(b), ...(trade && trade.plan(b)) };
   const frames = [false, true].map((lit) => cachedFrame(`house:${location}:${b.w}:${b.h}:${b.door}:${style}:${plan.seed}:${lit}`, () => {
     const g = paintHouse(b, style, lit, plan);
     if (trade) trade.front(g, b, lit);
@@ -1762,7 +1761,7 @@ registerTile(TILE.DOOR, {
 });
 
 function wallStyleFor(env) {
-  if (env.state.location === "home") return "wood";
+  if (env.state.location === "home" || env.state.location === "inn") return "wood";
   return currentLocation(env.state).dark ? "crypt" : "stone";
 }
 

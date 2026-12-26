@@ -34,7 +34,7 @@ const CLASSES = {
   },
   ranger: {
     name: "Ranger",
-    blurb: "Quick and hard to pin down. The bow strikes from afar, with poison, snares and rolls to keep every foe at arm's length.",
+    blurb: "Quick and hard to pin down. The bow strikes from afar, with poison, snares and rolls to keep every foe at arm's length. Skins and butchers game on the spot.",
     color: "#5fa65a",
     maxHp: 56, maxMp: 30, atk: 9, def: 2,
     growth: { hp: 13, mp: 4, atk: 3, def: 1 },

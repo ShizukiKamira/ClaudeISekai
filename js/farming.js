@@ -109,13 +109,11 @@ function harvestPlot(state, plot) {
   const qty = between(def.crop), seeds = 1 + (Math.random() < SPARE_SEED_CHANCE ? 1 : 0);
   plot.crop = null;
   plot.growth = 0;
-  addItem(state, crop, qty);
-  addItem(state, def.seed, seeds);
+  const got = [{ item: crop, qty }, { item: def.seed, qty: seeds }];
+  gainItems(state, got);
   spawnForageBurst(state, plot.x, plot.y);
   playSound("forage");
-  const text = `Harvested ${ITEMS[crop].name} x${qty} and ${ITEMS[def.seed].name} x${seeds}.`;
-  flashWorld(state, text);
-  logEvent(state, text, "loot");
+  logEvent(state, `Harvested ${describeMaterials(got)}.`, "loot");
   GameEvents.emit("cropHarvested", state, { crop, qty });
 }
 

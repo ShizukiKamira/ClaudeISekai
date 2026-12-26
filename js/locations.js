@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Locations: every region (worldmaps.js), the cabin, and any dungeon is a
+// Locations: every region (worldmaps.js), the inn, and any dungeon is a
 // bundle of map + entities. Walking onto a portal tile stashes the current
 // bundle and swaps in (building on first visit) the destination's.
 // ---------------------------------------------------------------------------
@@ -87,7 +87,7 @@ function travelTo(state, id, x, y, dir) {
       leaving.particles = [];
       leaving.forageEffects = [];
       state.locationStore[from] = leaving;
-      if (ZONES[id]) releaseTerrain(leaving.map); // the cabin is only a step inside
+      if (ZONES[id]) releaseTerrain(leaving.map); // indoors is only a step inside
     } else {
       delete state.locationStore[from];
     }

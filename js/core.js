@@ -48,7 +48,7 @@ const GameEvents = {
 
 // --- registries ------------------------------------------------------------
 
-// { id, label, order, hint, hotkey?, update(state), render(ctx, state, x, y, w, h) }
+// { id, label, order, hint, hotkey? (a key code or several), hidden?(), update(state), render(ctx, state, x, y, w, h) }
 const MENU_TAB_DEFS = [];
 
 function registerMenuTab(def) {
@@ -56,8 +56,16 @@ function registerMenuTab(def) {
   MENU_TAB_DEFS.sort((a, b) => a.order - b.order);
 }
 
+function menuTabs() {
+  return MENU_TAB_DEFS.filter((t) => !t.hidden || !t.hidden());
+}
+
+function tabKeyPressed(tab) {
+  return [].concat(tab.hotkey || []).some((code) => Input.wasPressed(code));
+}
+
 function findMenuTab(id) {
-  return MENU_TAB_DEFS.find((t) => t.id === id) || MENU_TAB_DEFS[0];
+  return menuTabs().find((t) => t.id === id) || MENU_TAB_DEFS[0];
 }
 
 function openMenuTab(state, id) {

@@ -75,6 +75,7 @@ function setShopMode(state, mode) {
 }
 
 function updateShop(state) {
+  if (updateNotice(state)) return;
   if (state.contextMenu) {
     updateContextMenu(state);
     return;
@@ -154,14 +155,9 @@ function openShopContextMenu(state, entry, x, y) {
       options.push({ label: `Sell 1 for ${entry.price}g`, disabled: spare < 1, onSelect: () => tradeShopItem(state, entry, 1) });
       if (spare > 1) options.push({ label: `Sell all ${spare} for ${spare * entry.price}g`, onSelect: () => tradeShopItem(state, entry, spare) });
     }
-    options.push({ label: isLocked(p, entry.item) ? "Unlock" : "Lock (can't be sold)", onSelect: () => toggleLock(state, entry.item) });
+    options.push({ label: isLocked(p, entry.item) ? "Unlock" : "Lock (can't be sold or salvaged)", onSelect: () => toggleLock(state, entry.item) });
   }
   openContextMenu(state, x, y, options);
-}
-
-function whyNotSpare(state, itemId) {
-  if (isLocked(state.player, itemId)) return "That is locked. Right-click it to unlock.";
-  return `You are wearing ${ITEMS[itemId].name}.`;
 }
 
 function tradeShopItem(state, entry, qty = 1) {
@@ -181,9 +177,8 @@ function tradeShopItem(state, entry, qty = 1) {
   }
 
   const held = p.inventory.find((e) => e.item === item);
-  if (!held) return null;
+  if (!held || (spareQty(p, held) < qty && refuseToPart(state, item, "sell")) || (isQuestItem(item) && refuseToPart(state, item, "sell"))) return null;
   if (!canSell(item)) return shopFlash(state, `Nobody here will buy ${name}.`, true);
-  if (spareQty(p, held) < qty) return shopFlash(state, whyNotSpare(state, item), true);
   const gain = sellPrice(item) * qty;
   p.gold += gain;
   removeItem(state, item, qty);
@@ -196,10 +191,7 @@ function salvageFromShop(state, itemId) {
   const p = state.player;
   const held = p.inventory.find((e) => e.item === itemId);
   if (!held) return;
-  if (spareQty(p, held) < 1) {
-    shopFlash(state, whyNotSpare(state, itemId), true);
-    return;
-  }
+  if (refuseToPart(state, itemId, "salvage")) return;
   const { name } = ITEMS[itemId];
   // Anything above common asks first; there is no getting it back.
   if (rarityOf(itemId).rank > 0 && !confirmTwice(state, `salvage:${itemId}`)) return;
@@ -302,7 +294,8 @@ function renderShop(ctx, state, canvasW, canvasH) {
     drawItemLabel(ctx, `${name}${price}`, x, 474, w, 13, true);
     ctx.fillStyle = "#cfd8cf";
     setFont(ctx, 12);
-    drawItemText(ctx, effect || desc || itemSummary(selected.item), x, 491, leftW, 15, 3);
+    const does = ITEMS[selected.item].type === "consumable" ? `${describeConsumable(state.player, selected.item).map((l) => l.trim()).join(", ")}. ` : "";
+    drawItemText(ctx, does + (effect || desc || itemSummary(selected.item)), x, 491, leftW, 15, 3);
   } else {
     ctx.fillStyle = "#9aa89a";
     drawItemLabel(ctx, "Select an item.", x, 474, w, 13);
@@ -315,6 +308,7 @@ function renderShop(ctx, state, canvasW, canvasH) {
   if (performance.now() < state.shopFlashUntil) drawItemToast(ctx, state.shopFlashMessage, state.shopFlashBad ? "#e88a5a" : "#7cd68a");
   drawItemTooltip(ctx, state);
   renderContextMenu(ctx, state);
+  renderNotice(ctx, state);
 }
 
 function renderBulkButtons(ctx, state, x, y, w) {
@@ -384,7 +378,11 @@ function renderSmithPanel(ctx, state, selected, x, y, w, h) {
       row("Would sell for", `${sellPrice(id)}g`, "#e8c97a");
     }
     const asking = awaitingConfirm(state, `salvage:${id}`);
-    itemButton(ctx, state, "act", asking ? "Really break it down?" : "Salvage", left, y + h - 42, innerW, 30, { disabled: selected.blocked, tone: "#e8705a", px: 14 });
+    itemButton(ctx, state, "act", asking ? "Really break it down?" : "Salvage", left, y + h - 42, innerW, 30, { tone: "#e8705a", px: 14 });
+    if (selected.blocked) {
+      ctx.fillStyle = "#e88a5a";
+      drawItemLabel(ctx, isLocked(p, id) ? "Locked" : isEquipped(p, id) ? "You are wearing this" : "Quest item", left, y + h - 52, innerW, 12, true);
+    }
     return;
   }
 

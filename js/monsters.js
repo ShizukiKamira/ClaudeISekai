@@ -482,7 +482,7 @@ function moveFlying(state, monster, vx, vy, dt) {
   return moved;
 }
 
-// The gates, the cabin's clearing: nothing sets foot there of its own accord,
+// The gates, the clearing the player woke in: nothing sets foot there of its own accord,
 // though whatever has been knocked in may leave.
 function keepOffCalmGround(state, monster, fromX, fromY) {
   const tile = (v) => Math.floor((v + TILE_SIZE / 2) / TILE_SIZE);

@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
-// Skill rules: what is unlocked, casting, cooldowns and MP, the hotbar row and
-// its drag-and-drop, and the Skills tab. The skills themselves are in
-// CLASS_SKILLS (classskills.js), their icons in skillicons.js.
+// Skill rules: what is unlocked, casting, cooldowns and MP, and the hotbar row
+// with its drag-and-drop. The skills themselves are in CLASS_SKILLS
+// (classskills.js), their icons in skillicons.js, the Skills tab in skilltree.js.
 // ---------------------------------------------------------------------------
 
 const GLOBAL_COOLDOWN_MS = 400; // casting or attacking again has to wait at least this long
@@ -31,10 +31,12 @@ function resolveSkillNumber(value, player) {
 }
 
 function skillMpCost(player, skill) {
+  if (devCheat("freeSkills")) return 0;
   return Math.max(0, Math.round(resolveSkillNumber(skill.mp, player)));
 }
 
 function skillCooldownMs(player, skill) {
+  if (devCheat("freeSkills")) return 0;
   return resolveSkillNumber(skill.cooldown, player) * (1 - Math.min(MAX_COOLDOWN_REDUCTION, playerBonus(player, "cooldownReduction")));
 }
 
@@ -208,7 +210,7 @@ function logLearnedSkills(state, learned) {
 function announceLevelUp(state) {
   const p = state.player;
   const learned = learnUnlockedSkills(state);
-  logEvent(state, `Level ${p.level}! +${STAT_POINTS_PER_LEVEL} stat points, +1 talent point (N).`, "heal");
+  logEvent(state, `Level ${p.level}! +${STAT_POINTS_PER_LEVEL} stat points, +1 talent point (K).`, "heal");
   logLearnedSkills(state, learned);
   const [cx, cy] = entityCenter(p);
   if (p.exp < p.expToNext) { // the last of several levels at once speaks for them all
@@ -479,15 +481,7 @@ function renderHotbarDragOverlay(ctx, state, hotbarHitboxKey) {
   ctx.restore();
 }
 
-// ---------------------------------------------------------------------------
-// Skills tab: every skill of the class on the left, the highlighted one in
-// full on the right, and the hotbar below to drop it on.
-// ---------------------------------------------------------------------------
-
-const SKILL_ROW_H = 40;
-const SKILL_LIST_H = 320;
-
-let skillScroll = 0;
+// --- shared by the screens that show skills ---------------------------------
 
 function wrapLines(ctx, text, maxWidth) {
   const lines = [];
@@ -523,53 +517,9 @@ function drawFitted(ctx, text, x, y, maxWidth, size, weight = "") {
   ctx.fillText(text, x, y, maxWidth);
 }
 
-function hoveredSkillRow(state) {
-  return (state.uiHitboxes.skillCards || []).find((b) => pointInRect(Input.mousePos.x, Input.mousePos.y, b)) || null;
-}
-
 function assignSkillToSlot(state, skill, slotIndex) {
   if (state.player.hotbar[slotIndex] === skill.id) state.player.hotbar[slotIndex] = null;
   else assignHotbarSlot(state, slotIndex, skill.id);
-}
-
-function updateSkillsTab(state) {
-  const p = state.player;
-  const skills = classSkillList(p.class);
-  if (!skills.length) return;
-
-  const cards = (state.uiHitboxes.skillCards || [])
-    .filter((box) => box.skill.type === "active" && isSkillUnlocked(p, box.skill))
-    .map((box) => ({ from: "skill", idx: box.idx, itemId: box.skill.id, box }));
-  trackHotbarDrag(state, cards, "skillHotbarSlots");
-
-  if (Input.wasPressed("ArrowDown")) state.menuCursor = (state.menuCursor + 1) % skills.length;
-  if (Input.wasPressed("ArrowUp")) state.menuCursor = (state.menuCursor - 1 + skills.length) % skills.length;
-  state.menuCursor = Math.min(state.menuCursor, skills.length - 1);
-
-  const visible = Math.floor(SKILL_LIST_H / SKILL_ROW_H);
-  const maxScroll = Math.max(0, skills.length - visible);
-  if (Input.wheelDelta) skillScroll += Math.sign(Input.wheelDelta);
-  else if (Input.wasPressed("ArrowDown") || Input.wasPressed("ArrowUp")) {
-    skillScroll = Math.max(state.menuCursor - visible + 1, Math.min(state.menuCursor, skillScroll));
-  }
-  skillScroll = Math.max(0, Math.min(maxScroll, skillScroll));
-
-  const hovered = hoveredSkillRow(state);
-  if (Input.clickPos && hovered) state.menuCursor = hovered.idx;
-  const focused = hovered ? hovered.skill : skills[state.menuCursor];
-  for (let i = 0; i < HOTBAR_SIZE; i++) {
-    if (!Input.wasPressed(`Digit${i + 1}`) || focused.type !== "active") continue;
-    if (isSkillUnlocked(p, focused)) assignSkillToSlot(state, focused, i);
-    else flashMenu(state, `${focused.name} unlocks at level ${focused.level}.`);
-  }
-
-  if (Input.rightClickPos) {
-    const hit = (state.uiHitboxes.skillCards || []).find((b) => pointInRect(Input.rightClickPos.x, Input.rightClickPos.y, b));
-    if (hit && hit.skill.type === "active" && isSkillUnlocked(p, hit.skill)) {
-      openSkillHotbarMenu(state, hit.skill, Input.rightClickPos.x, Input.rightClickPos.y);
-    }
-    Input.rightClickPos = null;
-  }
 }
 
 function openSkillHotbarMenu(state, skill, x, y) {
@@ -585,146 +535,3 @@ function openSkillHotbarMenu(state, skill, x, y) {
   }
   openContextMenu(state, x, y, options);
 }
-
-function renderSkillRow(ctx, state, skill, idx, x, y, w, focused) {
-  const p = state.player;
-  const h = SKILL_ROW_H - 5;
-  const unlocked = isSkillUnlocked(p, skill);
-  ctx.fillStyle = focused ? "rgba(232,201,122,0.16)" : "rgba(20,28,20,0.75)";
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = focused ? "#e8c97a" : "rgba(199,167,95,0.35)";
-  ctx.lineWidth = focused ? 1.5 : 1;
-  ctx.strokeRect(x, y, w, h);
-  state.uiHitboxes.skillCards.push({ skill, idx, x, y, w, h });
-
-  ctx.save();
-  if (!unlocked) ctx.globalAlpha = 0.3;
-  SKILL_ICON_DRAWERS[skill.id](ctx, x + 19, y + h / 2, 24);
-  ctx.restore();
-
-  const slotIdx = p.hotbar.indexOf(skill.id);
-  const textW = w - 42 - (slotIdx >= 0 ? 34 : 8);
-  ctx.fillStyle = unlocked ? "#f2f2ec" : "#7f8c7f";
-  drawFitted(ctx, skill.name, x + 40, y + 15, textW, 13, "bold");
-  ctx.fillStyle = unlocked ? (skill.type === "passive" ? "#8ec9e8" : "#e8b07a") : "#7f8c7f";
-  const summary = !unlocked
-    ? `Unlocks at level ${skill.level}`
-    : skill.type === "passive"
-    ? "Passive"
-    : `${skillMpCost(p, skill)} MP, ${secsText(skillCooldownMs(p, skill))} cooldown`;
-  drawFitted(ctx, summary, x + 40, y + 29, textW, 11);
-
-  if (slotIdx >= 0) {
-    ctx.fillStyle = "rgba(124,214,138,0.18)";
-    ctx.fillRect(x + w - 28, y + 8, 20, 20);
-    ctx.strokeStyle = "#7cd68a";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + w - 28, y + 8, 20, 20);
-    ctx.fillStyle = "#c9f0cf";
-    ctx.font = "bold 12px 'Segoe UI', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(String(slotIdx + 1), x + w - 18, y + 22);
-    ctx.textAlign = "left";
-  }
-}
-
-function renderSkillDetail(ctx, state, skill, x, y, w, h) {
-  const p = state.player;
-  const unlocked = isSkillUnlocked(p, skill);
-  ctx.fillStyle = "rgba(20,28,20,0.6)";
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = "rgba(232,201,122,0.4)";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(x, y, w, h);
-
-  const pad = 16;
-  ctx.fillStyle = "rgba(10,14,12,0.8)";
-  ctx.fillRect(x + pad, y + pad, 58, 58);
-  ctx.save();
-  if (!unlocked) ctx.globalAlpha = 0.45;
-  SKILL_ICON_DRAWERS[skill.id](ctx, x + pad + 29, y + pad + 29, 48);
-  ctx.restore();
-
-  const headX = x + pad + 70, headW = w - pad * 2 - 70;
-  ctx.fillStyle = "#e8c97a";
-  drawFitted(ctx, skill.name, headX, y + pad + 16, headW, 18, "bold");
-  ctx.fillStyle = skill.type === "passive" ? "#8ec9e8" : "#e8b07a";
-  drawFitted(ctx, skill.type === "passive" ? "Passive - always on" : `${skillMpCost(p, skill)} MP   ${secsText(skillCooldownMs(p, skill))} cooldown`, headX, y + pad + 36, headW, 12);
-  ctx.fillStyle = unlocked ? "#8a9a8a" : "#e88a5a";
-  drawFitted(ctx, unlocked ? `Learned at level ${skill.level}` : `Unlocks at level ${skill.level}`, headX, y + pad + 54, headW, 12);
-
-  ctx.fillStyle = "#dbe3db";
-  ctx.font = "13px 'Segoe UI', sans-serif";
-  let ty = drawWrapped(ctx, describeSkill(p, skill), x + pad, y + 98, w - pad * 2 - 4, 18);
-
-  const talents = talentsForSkill(p, skill.id);
-  if (talents.length) {
-    ty += 10;
-    ctx.fillStyle = "#e8c97a";
-    ctx.font = "bold 12px 'Segoe UI', sans-serif";
-    ctx.fillText("Talents that change it", x + pad, ty);
-    ty += 18;
-    for (const talent of talents) {
-      const rank = talentRank(p, talent.id);
-      ctx.fillStyle = rank ? "#7cd68a" : "#8a9a8a";
-      drawFitted(ctx, `${talent.name} ${rank}/${talent.max}`, x + pad, ty, w - pad * 2, 12);
-      ty += 16;
-    }
-  }
-
-  if (skill.type === "active" && unlocked) {
-    const slotIdx = p.hotbar.indexOf(skill.id);
-    ctx.fillStyle = slotIdx >= 0 ? "#7cd68a" : "#e88a5a";
-    drawFitted(ctx, slotIdx >= 0 ? `On hotbar key ${slotIdx + 1}` : "Not on the hotbar", x + pad, y + h - 14, w - pad * 2, 12);
-  }
-}
-
-function renderSkillsTab(ctx, state, x, y, w, h) {
-  const p = state.player;
-  const skills = classSkillList(p.class);
-  state.uiHitboxes.skillCards = [];
-  if (!skills.length) {
-    ctx.fillStyle = "#9aa89a";
-    ctx.font = "14px 'Segoe UI', sans-serif";
-    ctx.fillText("No class selected.", x + 20, y + 40);
-    return;
-  }
-
-  const listW = 284;
-  const visible = Math.floor(SKILL_LIST_H / SKILL_ROW_H);
-  const hovered = !state.dragging && !state.contextMenu
-    ? skills.findIndex((_, i) => i >= skillScroll && i < skillScroll + visible
-      && pointInRect(Input.mousePos.x, Input.mousePos.y, { x, y: y + (i - skillScroll) * SKILL_ROW_H, w: listW, h: SKILL_ROW_H - 5 }))
-    : -1;
-  const focus = hovered >= 0 ? hovered : Math.min(state.menuCursor, skills.length - 1);
-  skills.slice(skillScroll, skillScroll + visible).forEach((skill, i) => {
-    renderSkillRow(ctx, state, skill, i + skillScroll, x, y + i * SKILL_ROW_H, listW, i + skillScroll === focus);
-  });
-  if (skills.length > visible) {
-    const trackH = SKILL_LIST_H - 5, thumbH = (trackH * visible) / skills.length;
-    ctx.fillStyle = "rgba(232,201,122,0.15)";
-    ctx.fillRect(x + listW + 4, y, 4, trackH);
-    ctx.fillStyle = "#e8c97a";
-    ctx.fillRect(x + listW + 4, y + (trackH - thumbH) * (skillScroll / (skills.length - visible)), 4, thumbH);
-  }
-
-  renderSkillDetail(ctx, state, skills[focus], x + listW + 16, y, w - listW - 16, SKILL_LIST_H - 5);
-
-  const barY = y + SKILL_LIST_H + 12;
-  renderHotbarRow(ctx, state, x, barY, 34, "skillHotbarSlots");
-  const barW = HOTBAR_SIZE * 40 - 6;
-  ctx.fillStyle = "#9aa89a";
-  drawFitted(ctx, "Drag a skill onto a slot, right-click it,", x + barW + 18, barY + 14, w - barW - 18, 12);
-  drawFitted(ctx, "or hover it and press 1-9.", x + barW + 18, barY + 30, w - barW - 18, 12);
-  renderHotbarDragOverlay(ctx, state, "skillHotbarSlots");
-}
-
-registerMenuTab({
-  id: "skills",
-  label: "Skills",
-  order: 20,
-  hotkey: "KeyK",
-  hint: "Click a hotbar slot to empty it",
-  update: updateSkillsTab,
-  render: renderSkillsTab,
-});

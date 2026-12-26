@@ -289,10 +289,10 @@ function abandonQuest(state, id) {
 
 // Takes the hand-in items, marks the quest done, and only then pays out, so
 // nothing a reward sets off can hand it in twice.
-function completeQuest(state, id) {
+function completeQuest(state, id, { force = false } = {}) {
   const log = questLog(state);
   const found = findActiveQuest(state, id);
-  if (!found || !isQuestReady(state, found.quest, found.rec)) return false;
+  if (!found || !(force || isQuestReady(state, found.quest, found.rec))) return false;
   const { quest } = found;
   delete log.active[id];
   if (log.tracked === id) log.tracked = null;
@@ -325,13 +325,16 @@ function grantQuestRewards(state, quest) {
     addItem(state, id, qty);
     gains.push(`${qty}x ${ITEMS[id].name}`);
   }
+  let gearId = null;
   if (gear) {
-    const itemId = typeof createGearItem === "function"
-      ? createGearItem({ level: Math.max(quest.level, state.player.level), rarity: gear.rarity, slot: gear.slot, classId: state.player.class })
-      : "hi_potion";
-    addItem(state, itemId, 1);
-    gains.push(ITEMS[itemId].name);
+    gearId = createGearItem({ level: Math.max(quest.level, state.player.level), rarity: gear.rarity, slot: gear.slot, classId: state.player.class });
+    addItem(state, gearId, 1);
+    gains.push(ITEMS[gearId].name);
   }
+  const shown = Object.entries(items).map(([item, qty]) => ({ item, qty }));
+  if (gold) shown.unshift({ item: "gold", qty: gold });
+  if (gearId) shown.push({ item: gearId, qty: 1 });
+  showPickups(state, shown);
   if (exp) {
     gains.push(`+${exp} EXP`);
     const levelMsgs = grantExp(state, exp);
@@ -523,11 +526,12 @@ function questConversation(state, npc, { followUp = false } = {}) {
   }
   const topics = questTopics(state, npc.id);
   if (followUp && !topics.some((t) => t.kind !== "progress")) return;
-  if (topics.length === 1 && topics[0].kind !== "progress" && !npc.shop) {
+  const trades = npc.shop || npc.service;
+  if (topics.length === 1 && topics[0].kind !== "progress" && !trades) {
     openQuestTopic(state, npc, topics[0]);
     return;
   }
-  if (!topics.length && !npc.shop) {
+  if (!topics.length && !trades) {
     npcSay(npc, [ambientLine(state, npc)]);
     return;
   }
@@ -543,6 +547,7 @@ function questConversation(state, npc, { followUp = false } = {}) {
       onSelect: () => openShop(state, SHOP_STOCKS[npc.shop] ? npc.shop : "general", npc.name),
     });
   }
+  if (npc.service) choices.push({ label: npc.service.label(state), onSelect: () => npc.service.open(state, npc) });
   choices.push({ label: "Goodbye", cancel: true, onSelect: () => {} });
   npcSay(npc, [followUp ? "\"Anything else?\"" : ambientLine(state, npc)], { choices, instant: true });
 }
@@ -828,12 +833,11 @@ const GATHER_TILES = {
 };
 
 // The nearest reachable tile of a kind, here or in the next place that has any.
-function questTileGoals(state, { tiles, label, tool }) {
-  const note = tool && !hasItem(state, tool) ? `You'll need a ${ITEMS[tool].name}.` : undefined;
+function questTileGoals(state, { tiles, label }) {
   const near = nearestReachable(state, tiles);
-  if (near) return [{ loc: state.location, ...near, label, note }];
+  if (near) return [{ loc: state.location, ...near, label }];
   const loc = locationsByDistance(state).find((id) => id !== state.location && REGIONS[id] && !ZONES[id].safe);
-  return loc ? [{ ...entryGoal(state, loc, label), note }] : [];
+  return loc ? [entryGoal(state, loc, label)] : [];
 }
 
 // Where an item still lies in the open.
@@ -856,6 +860,7 @@ function questCollectGoals(state, item) {
 
 function questCraftGoals(state) {
   for (const loc of locationsByDistance(state)) {
+    if (loc === "home" && !hasRoom(state)) continue;
     const bundle = loc === state.location ? state : state.locationStore[loc];
     const table = bundle && bundle.placedObjects.find((o) => o.type === "crafting_table");
     if (table) return [{ loc, x: table.x, y: table.y, label: "your Crafting Table" }];
@@ -864,6 +869,12 @@ function questCraftGoals(state) {
 }
 
 function questObjectiveGoals(state, o) {
+  const making = objectiveMaking(state, o);
+  const step = making && nextMakingStep(state, making);
+  if (step) {
+    const note = step.item === o.item ? stepText(state, step) : `First make ${withArticle(ITEMS[step.item].name)}. ${stepText(state, step)}`;
+    return step.goals.map((g) => ({ ...g, note: `${note}.` }));
+  }
   switch (o.kind) {
     case "talk":
       return [questNpcGoal(state, o.npc)];

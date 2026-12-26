@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 
 function inventoryLayout(x = 90, y = 96) {
-  return { key: "invSlots", x, y: y + 32, cols: 6, rows: 4, size: 50, gap: 7 };
+  return { key: "invSlots", x, y: y + 32, cols: 6, rows: 5, size: 50, gap: 7 };
 }
 
 function currentCategory(state) {
@@ -56,7 +56,10 @@ function updateInventoryTab(state) {
     items = getFilteredInventory(state, currentCategory(state));
   }
 
+  if (button && button.startsWith("card:")) state.itemCard = button.slice(5);
+  const picking = gridSlotAt(state, layout, Input.clickPos);
   const { cursor, act } = updateItemGrid(state, layout, items, state.menuCursor);
+  if (picking || cursor !== state.menuCursor) state.itemCard = "item";
   state.menuCursor = cursor;
   const selected = items[cursor];
   if (!selected) return;
@@ -83,6 +86,7 @@ function itemActionLabel(player, itemId) {
   if (equipSlotOf(itemId)) return isEquipped(player, itemId) ? "Unequip" : "Equip";
   if (data.type === "consumable") return data.restoreHunger ? "Eat" : data.buff ? "Use" : "Drink";
   if (AIMED_ITEMS[itemId]) return AIMED_ITEMS[itemId].verb;
+  if (CARCASSES[itemId] && isBornButcher(player)) return "Butcher";
   return data.type === "placeable" ? "Place" : null;
 }
 
@@ -101,6 +105,8 @@ function useOrEquipItem(state, itemId) {
     flashMenu(state, `Equipped ${data.name}.`);
   } else if (data.type === "placeable" || AIMED_ITEMS[itemId]) {
     startPlacing(state, itemId);
+  } else if (itemActionLabel(p, itemId)) {
+    butcherAtHand(state, itemId);
   }
 }
 
@@ -109,9 +115,8 @@ function discardItem(state, itemId, confirmed = false) {
   const p = state.player;
   const entry = p.inventory.find((e) => e.item === itemId);
   if (!entry) return;
+  if (refuseToPart(state, itemId, "throw away")) return;
   if (isEquipped(p, itemId)) return flashMenu(state, "Take it off first.");
-  if (isLocked(p, itemId)) return flashMenu(state, "That is locked. Unlock it first.");
-  if (ITEMS[itemId].type === "quest") return flashMenu(state, "You can't bring yourself to throw that away.");
   if (!confirmed && !confirmTwice(state, `discard:${itemId}`)) return;
   const label = `${entry.qty > 1 ? `${entry.qty} ` : ""}${ITEMS[itemId].name}`;
   removeItem(state, itemId, entry.qty);
@@ -139,10 +144,10 @@ function openInventoryItemContextMenu(state, itemId, x, y) {
     );
   }
   const locked = isLocked(p, itemId);
-  options.push({ label: locked ? "Unlock" : "Lock (can't be sold)", onSelect: () => toggleLock(state, itemId) });
+  options.push({ label: locked ? "Unlock" : "Lock (can't be sold or salvaged)", onSelect: () => toggleLock(state, itemId) });
   options.push({
     label: "Discard...",
-    disabled: locked || isEquipped(p, itemId),
+    disabled: locked || isEquipped(p, itemId) || isQuestItem(itemId),
     onSelect: () => openContextMenu(state, x, y, [
       { label: "Yes, throw it away", onSelect: () => discardItem(state, itemId, true) },
       { label: "Keep it" },
@@ -195,20 +200,60 @@ function renderInventoryTab(ctx, state, x, y, w, h) {
     if (slotItem && ITEMS[slotItem]) noteItemTip(slotItem, box);
   }
 
-  const descY = y + h + 10;
-  if (id) {
-    ctx.fillStyle = rarityOf(id).color;
-    drawItemLabel(ctx, `${ITEMS[id].name}${isEquipped(p, id) ? " (equipped)" : ""}`, x, descY, w, 13, true);
-    ctx.fillStyle = "#cfd8cf";
-    setFont(ctx, 12);
-    drawItemText(ctx, ITEMS[id].effect || ITEMS[id].desc || itemSummary(id), x, descY + 16, w, 15, 2);
-  } else {
-    ctx.fillStyle = "#9aa89a";
-    drawItemLabel(ctx, "Select an item to see its details.", x, descY, w, 13);
-  }
-
-  renderPlayerPanel(ctx, state, rightX, y, rightW, h);
+  renderInventorySpot(ctx, state);
+  const card = id && state.itemCard === "item";
+  renderPlayerPanel(ctx, state, rightX, y, rightW, h, {
+    below: (top) => {
+      const half = (rightW - 6) / 2;
+      itemButton(ctx, state, "card:item", "Item", rightX, top, half, 20, { tone: card ? "#f6d97a" : "#7a8a7a", disabled: !id });
+      itemButton(ctx, state, "card:stats", "My stats", rightX + half + 6, top, half, 20, { tone: card ? "#7a8a7a" : "#f6d97a" });
+      if (card) renderItemCard(ctx, state, id, rightX, top + 26, rightW, y + h + 48 - (top + 26));
+      return card ? null : top + 26;
+    },
+  });
   renderHotbarDragOverlay(ctx, state, "invHotbarSlots");
+}
+
+// Points out the item a pickup was clicked for.
+function renderInventorySpot(ctx, state) {
+  const spot = state.inventorySpot;
+  if (!spot || performance.now() > spot.until) return;
+  const box = (state.uiHitboxes.invSlots || []).find((b) => b.item === spot.item);
+  if (!box) return;
+  const grow = 3 + Math.sin(performance.now() / 110) * 3;
+  ctx.save();
+  ctx.strokeStyle = "#fff2b0";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(box.x - grow, box.y - grow, box.w + grow * 2, box.h + grow * 2);
+  ctx.restore();
+}
+
+// Everything about one item: picture, name, what it does and its story.
+function renderItemCard(ctx, state, itemId, x, y, w, h) {
+  const rarity = rarityOf(itemId);
+  ctx.fillStyle = "rgba(20,28,20,0.72)";
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = rarity.rank > 0 ? rarity.color : "rgba(232,201,122,0.4)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  const pad = 10, size = 46;
+  drawItemSlot(ctx, x + pad, y + pad, size, { item: itemId, qty: 1 }, false, { noTip: true });
+  const textX = x + pad + size + 10, textW = w - size - pad * 2 - 10;
+  ctx.fillStyle = rarity.color;
+  setFont(ctx, 14, true);
+  const under = drawItemText(ctx, ITEMS[itemId].name, textX, y + pad + 13, textW, 16, 2);
+  ctx.fillStyle = "#9aa89a";
+  drawItemLabel(ctx, `${itemTypeLabel(itemId)}${isLocked(state.player, itemId) ? " - Locked" : ""}`, textX, under + 1, textW, 11);
+
+  const lines = itemTooltipLines(state, itemId, { worn: isEquipped(state.player, itemId) }).slice(2);
+  const { rows } = layoutTooltip(ctx, lines, w - pad * 2);
+  const top = y + pad + size + 6, room = y + h - 6;
+  for (const row of rows) {
+    if (top + row.y > room) break;
+    setFont(ctx, row.px, row.bold);
+    ctx.fillStyle = row.color;
+    ctx.fillText(row.text, x + pad, top + row.y - 4);
+  }
 }
 
 // One line of stats, for gear that has no description of its own.
@@ -220,7 +265,7 @@ registerMenuTab({
   id: "inventory",
   label: "Inventory",
   order: 10,
-  hint: "Click twice to use or equip   Right-click for more   [ ] category",
+  hint: "Click for details, again to use   Right-click for more   [ ] category",
   update: updateInventoryTab,
   render: renderInventoryTab,
 });
@@ -939,15 +984,6 @@ function drawItemIcon(ctx, itemId, cx, cy, s) {
   }
   ctx.save();
   switch (itemId) {
-    case "potion":
-      drawFlaskIcon(ctx, cx, cy, s, "#c9534f");
-      break;
-    case "hi_potion":
-      drawFlaskIcon(ctx, cx, cy, s, "#e8935a");
-      break;
-    case "ether":
-      drawFlaskIcon(ctx, cx, cy, s, "#4f8dae");
-      break;
     case "slime_gel":
       drawDropletIcon(ctx, cx, cy, s, "#59c46b");
       break;

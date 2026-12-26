@@ -12,7 +12,7 @@ const NPCS = [
     id: "fox_spirit",
     color: "#e8823c",
     name: "Kiri",
-    where: ", near your cabin",
+    where: ", in the clearing where you woke",
     onTalk: (state, npc) => questConversation(state, npc),
     ambient: {
       0: [
@@ -63,7 +63,7 @@ const NPCS = [
     ambient: {
       0: [
         "\"You've come straight from the road, haven't you. Go and talk to the fox first. It likes to do the introductions.\"",
-        "\"The fox will be out by the cabin, where you landed. Let it say its piece. It rehearses.\"",
+        "\"The fox will be out in the clearing where you landed. Let it say its piece. It rehearses.\"",
       ],
       1: ["\"Hello at every stall, and five fewer things in the grass. It isn't a long list. I've seen people make it one.\""],
       2: ["\"There's soup. I won't tell you what kind, and I'd thank you to do the same.\"", "\"Twelve of us came in on the one night. You set the table by habit for years.\""],
@@ -267,13 +267,13 @@ const GAMEOVER_TEXT = [
 
 // One page of the Controls panel (settings.js), which has room for 17 rows in 9 notes.
 const HOW_TO_PLAY_TEXT = [
-  "Arrow keys / WASD to move, Enter to talk or use, Q to dash, C to crouch, I for your menu (S there saves). The game autosaves too.",
+  "WASD to move, Q to dash, V to crouch, I for your menu (S there saves). Enter talks, gathers and opens loot; Space then takes it all.",
   "No monster enters Kelowna. Outside they roam freely, and each forest further north is worse. Press F or click to attack toward the mouse.",
-  "Put skills on the hotbar from the Skills tab and cast them at the mouse with 1-9. Each level also gives a talent point: press N.",
-  "A gold ! over someone's head is a quest, and a gold ? is one to hand in. J is your log.",
+  "K opens your skills and the talent tree. Drag a skill onto a key, then cast it at the mouse with 1-9. Each level gives a talent point.",
+  "A gold ! over someone's head is a quest, and a gold ? is one to hand in.",
   "Click a quest under Quests (J) to see the way there, and again to walk there by yourself. Any movement key takes over.",
   "Press M for the map. Right-click a name on it, then Auto navigate, to walk there.",
-  "Hunger and thirst weaken you when they run low. Drink at a well or in the rain with Enter, or put out flasks, buckets and barrels to catch it.",
-  "To farm, use a Hoe on grass, plant seeds from bushes and earth monsters, and keep the soil wet. Furniture is under Home in the Crafting tab.",
-  "If you fall you wake up at home, a little poorer. The Ancient Shrine, and the end of your story, is at the far north of the Chaos Forest.",
+  "Hunger and thirst weaken you when they run low. Drink at a well or in the rain. For meat, take what you hunt to Juno in Kelowna to butcher.",
+  "C is Crafting. Old Wren sells food and goods, Pell potions and draughts. To farm, till grass with a Hoe, plant seeds and water them.",
+  "If you fall you wake up somewhere safe, a little poorer. Rent a room at the Adventurer's Inn in Kelowna for a bed and storage. The Ancient Shrine, and the end of your story, is at the far north of the Chaos Forest.",
 ];

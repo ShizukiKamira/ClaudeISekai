@@ -175,6 +175,7 @@ registerMenuTab({
   id: "crafting",
   label: "Crafting",
   order: 30,
+  hotkey: "KeyC",
   hint: "Click a recipe twice to craft it   [ ] category",
   update: updateCraftingTab,
   render: renderCraftingTab,

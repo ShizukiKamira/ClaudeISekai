@@ -13,6 +13,13 @@ const ITEM_BUFFS = {
   lucid: { label: "Lucid", color: "#8e9cf0", food: true, stats: (lv) => ({ maxMp: 6 + 2 * lv, mpRegen: 1, magic: 0.04 }) },
   feasted: { label: "Well Fed", color: "#f6d97a", food: true, stats: (lv) => ({ maxHp: Math.round(10 + 3 * lv), atk: Math.round(1 + 0.5 * lv), expGain: 0.1 }) },
   honed: { label: "Honed", color: "#cfd8e0", stats: (lv) => ({ atk: Math.round(1 + 0.3 * lv), critChance: 0.02 }) },
+  mighty: { label: "Might", color: "#e8705a", stats: () => ({ damage: 0.3 }) },
+  ironhide: { label: "Ironhide", color: "#9aa8b8", stats: () => ({ damageReduction: 0.25 }) },
+  swiftfoot: { label: "Swiftfoot", color: "#8fe0c0", stats: () => ({ moveSpeed: 0.15, attackSpeed: 0.12 }) },
+  hawkeye: { label: "Hawkeye", color: "#f2d15a", stats: () => ({ critChance: 0.12, critDamage: 0.25 }) },
+  sagacious: { label: "Sage", color: "#9ab0ff", stats: () => ({ cooldownReduction: 0.15, mpRegen: 3 }) },
+  trollblood: { label: "Troll's Blood", color: "#7fbf5a", stats: () => ({ hpRegen: 4 }) },
+  fortunate: { label: "Fortune", color: "#f6d97a", stats: () => ({ goldFind: 0.5, expGain: 0.2 }) },
   quickened: { label: "Quickened", color: "#ffb45a", stats: () => ({ attackSpeed: 0.2 }) },
 };
 

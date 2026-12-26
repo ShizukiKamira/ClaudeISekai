@@ -408,7 +408,9 @@ function resetGrid(state, layout) {
 
 const PAPER_DOLL_SLOTS = [["weapon", "ring", "accessory"], ["helmet", "armor", "boots"]];
 
-function renderPlayerPanel(ctx, state, x, y, w, h) {
+// `below(top)` may draw its own thing under the worn gear: it returns where
+// the stats should start instead, or null to leave them out.
+function renderPlayerPanel(ctx, state, x, y, w, h, { below } = {}) {
   const p = state.player;
   const size = 50, gap = 7, pad = 8;
   const dollH = size * 3 + gap * 2 + pad * 2;
@@ -436,7 +438,9 @@ function renderPlayerPanel(ctx, state, x, y, w, h) {
     });
   });
 
-  let sy = y + dollH + 20;
+  const statsTop = below ? below(y + dollH + 6) : y + dollH;
+  if (statsTop === null) return;
+  let sy = statsTop + 20;
   ctx.fillStyle = "#e8c97a";
   drawItemLabel(ctx, `Lv.${p.level} ${CLASSES[p.class] ? CLASSES[p.class].name : "Traveler"}`, x, sy, w * 0.6, 14, true);
   ctx.textAlign = "right";
@@ -519,7 +523,7 @@ function itemTypeLabel(itemId) {
     const style = data.style && data.style !== "plate" ? `${data.style[0].toUpperCase()}${data.style.slice(1)} ` : "";
     return `${rarityOf(itemId).label} ${style}${kind}`;
   }
-  const names = { consumable: data.restoreHunger ? "Food" : data.buff ? "Supply" : "Drink", placeable: "Placeable", tool: "Tool", seed: "Seeds", material: "Material", currency: "Currency", forge: "Random gear" };
+  const names = { carcass: "Carcass", consumable: data.restoreHunger ? "Food" : data.draught ? "Draught" : data.buff ? "Supply" : "Drink", placeable: "Placeable", tool: "Tool", seed: "Seeds", material: "Material", currency: "Currency", forge: "Random gear" };
   const base = names[data.type] || "Keepsake";
   return rarityOf(itemId).rank > 0 ? `${rarityOf(itemId).label} ${base}` : base;
 }
@@ -554,6 +558,7 @@ function itemTooltipLines(state, itemId, tip = {}) {
   if (data.type === "consumable") {
     describeConsumable(p, itemId).forEach((text, i) => lines.push({ text, color: "#8fe0a0", px: 12, gap: i === 0 ? 6 : 0 }));
   }
+  if (CARCASSES[itemId]) describeCarcass(state, itemId).forEach((text, i) => lines.push({ text, color: "#8fe0a0", px: 12, gap: i === 0 ? 6 : 0, wrap: true }));
   const farming = farmItemLine(state, itemId);
   if (farming) lines.push({ text: farming, color: "#8fe0a0", px: 12, gap: 6 });
   if (data.desc) lines.push({ text: data.desc, color: "#a8b4a8", px: 11, gap: 6, wrap: true });
@@ -576,7 +581,7 @@ function itemTooltipLines(state, itemId, tip = {}) {
 
   const foot = [];
   if (tip.price !== undefined) foot.push(`Price ${tip.price}g`);
-  foot.push(canSell(itemId) ? `Sells for ${sellPrice(itemId)}g` : "Can't be sold");
+  foot.push(isQuestItem(itemId) ? "Quest item: can't be sold" : canSell(itemId) ? `Sells for ${sellPrice(itemId)}g` : "Can't be sold");
   if (isLocked(p, itemId)) foot.push("Locked");
   lines.push({ text: foot.join("  -  "), color: tip.price !== undefined && p.gold < tip.price ? "#e88a5a" : "#e8c97a", px: 11, gap: 6 });
   return lines;

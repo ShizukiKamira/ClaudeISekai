@@ -37,11 +37,10 @@ function cancelFishing(state, message) {
 
 function resolveCatch(state) {
   const fishId = state.fishing.fishId;
-  addItem(state, fishId, 1);
+  gainItems(state, [{ item: fishId, qty: 1 }]);
   state.fishing.active = false;
   playSound("catch");
   GameEvents.emit("fishCaught", state, { item: fishId });
-  Dialogue.show([`You caught a ${ITEMS[fishId].name}!`]);
   logEvent(state, `Caught a ${ITEMS[fishId].name}!`, "loot");
 }
 

@@ -6,7 +6,7 @@
 const SAVE_KEY = "isekai_whispering_wood_save";
 const AUTOSAVE_KEY = "isekai_whispering_wood_autosave";
 const PREVIOUS_AUTOSAVE_KEY = "isekai_whispering_wood_autosave_previous";
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 5;
 const AUTOSAVE_INTERVAL_MS = 60000;
 
 function readSave(key) {
@@ -173,11 +173,11 @@ function migrateFromV1(payload) {
 }
 
 const OLD_ZONES = { glade: "outer_forest", mire: "dense_forest", thornwild: "dense_forest", shrine_reach: "chaos_forest" };
-const OLD_START = { x: 2, y: 44 }; // where the cabin's path began on the old map
-const OLD_YARD = 7; // things from further afield than this are gathered in to the cabin
+const OLD_START = { x: 2, y: 44 }; // where the old cabin's path began on that map
+const OLD_YARD = 7; // things from further afield than this are gathered in to the clearing
 
 // Up to version 3 the whole Wood was one map. Whatever the player had built on
-// it is waiting round the cabin, and what they had found stays found.
+// it is waiting round the clearing they first woke in, and what they had found stays found.
 function migrateToRegions(payload) {
   const { overworld, ...locations } = payload.locations || {};
   const flags = { ...payload.flags }, player = structuredClone(payload.player);
@@ -215,7 +215,19 @@ function migrateToRegions(payload) {
 
 function migrateSave(payload) {
   if (payload.version >= SAVE_VERSION) return payload;
-  return migrateToRegions(payload.version >= 2 ? payload : migrateFromV1(payload));
+  if (payload.version === 4) return migrateToInn(payload);
+  return migrateToInn(migrateToRegions(payload.version >= 2 ? payload : migrateFromV1(payload)));
+}
+
+const MOVING_GIFT_NIGHTS = 7;
+
+// Up to version 4 the player had a cabin of their own in the Outer Forest. What
+// was in it is now in a room at the Adventurer's Inn, paid for the first week.
+function migrateToInn(payload) {
+  const locations = { ...payload.locations }, { home } = locations;
+  if (home) locations.home = { ...home, mapEdits: [], placedObjects: buildLocationBase(null, "home").placedObjects.concat((home.placedObjects || []).filter((o) => !o.fixed)) };
+  const day = Math.floor((payload.turnCount || 0) / CYCLE_LENGTH);
+  return { ...payload, version: 5, locations, sections: { ...payload.sections, inn: { paidUntil: day + MOVING_GIFT_NIGHTS, held: null } }, movedToInn: true };
 }
 
 // An id with no ITEMS entry (from an older version, or cabin furniture an old
@@ -257,6 +269,9 @@ function loadGame(save) {
     placePlayerAt(s, open.x, open.y, p.dir || "down");
     syncDerivedStats(p);
     GameEvents.emit("gameLoaded", s);
+    if (payload.movedToInn) {
+      logEvent(s, `Your cabin's things are now in a room at the Adventurer's Inn in Kelowna, paid for ${MOVING_GIFT_NIGHTS} nights.`, "info");
+    }
     return s;
   } catch (e) {
     console.error("Could not load save", e);

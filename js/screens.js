@@ -797,8 +797,8 @@ function renderIntroClearing(ctx, lift, rise) {
 // Death and victory
 // ---------------------------------------------------------------------------
 
-// Dying costs a tenth of the gold on hand and wakes the player at home (or at
-// the current location's own respawn point) - progress is never lost.
+// Dying costs a tenth of the gold on hand and wakes the player somewhere safe
+// (or at the current location's own respawn point) - progress is never lost.
 const DEATH_GOLD_LOSS = 0.1;
 const DEATH_CLICK_DELAY_MS = 700; // the click that was meant for a monster doesn't skip the screen
 const deathUi = { at: 0, cause: "", tip: "" };
@@ -815,7 +815,7 @@ GameEvents.on("playerDied", (state, { source }) => {
 // The most useful thing to know before trying again.
 function deathTip(state, source) {
   const p = state.player, points = p.statPoints + p.talentPoints;
-  if (points > 0) return `You have ${points} unspent point${points > 1 ? "s" : ""}. Press I to spend ${points > 1 ? "them" : "it"}.`;
+  if (points > 0) return `You have ${points} unspent point${points > 1 ? "s" : ""}. Press ${p.statPoints ? "I, then Status," : "K"} to spend ${points > 1 ? "them" : "it"}.`;
   if (p.thirst <= 0) return "Drink at the well in Kelowna, or stand in the rain and press Enter. Lakes work too, but can make you sick.";
   if (p.hunger <= 0) return "Old Wren sells food in Kelowna, berries grow on the bushes, and a Hoe and some seeds will feed you for good.";
   if (!p.inventory.some((e) => (ITEMS[e.item] || {}).heal)) return "Pell sells potions in Kelowna. One on your hotbar can save you.";
@@ -846,7 +846,10 @@ function respawnPlayer(state) {
   state.monsters = state.monsters.filter((m) => !m.summoned);
   const spot = currentLocation(state).respawn;
   if (spot) travelTo(state, state.location, spot.x, spot.y, "down");
-  else travelTo(state, "home", 2, 6, "down");
+  else {
+    const { loc, x, y } = wakingPlace(state);
+    travelTo(state, loc, x, y, "down");
+  }
   flashWorld(state, "You wake with a start, lighter in the purse but alive.", 2600);
 }
 
@@ -882,7 +885,7 @@ function renderGameOver() {
   const facts = [
     lost > 0 ? `You drop ${lost} of your ${p.gold} gold` : "You have no gold to lose",
     `Level ${p.level}, your EXP and everything you carry stay with you`,
-    currentLocation(state).respawn ? `You will wake at the edge of ${currentLocation(state).name}` : "You will wake at home",
+    currentLocation(state).respawn ? `You will wake at the edge of ${currentLocation(state).name}` : `You will wake ${wakingPlace(state).words}`,
   ];
   drawUiPanel(ctx, cx - 210, 316, 420, 100, { fill: "rgba(14,4,6,0.8)", border: "#8a3a30", corner: 8 });
   ctx.font = `14px ${UI_FONT}`;

@@ -488,9 +488,9 @@ function updatePlayerTileEffects(state) {
     return;
   }
   const portal = findPortalAt(state, p.tileX, p.tileY);
-  if (portal && (!portal.canEnter || portal.canEnter(state))) {
-    enterPortal(state, portal);
-  }
+  if (!portal) return;
+  if (!portal.canEnter || portal.canEnter(state)) enterPortal(state, portal);
+  else if (portal.refuse) portal.refuse(state);
 }
 
 function isBlockedByEntity(state, x, y) {
@@ -549,10 +549,9 @@ function checkItemPickup(state) {
     if (!pickup.collected && pickup.x === p.tileX && pickup.y === p.tileY) {
       pickup.collected = true;
       const itemId = pickup.item === "class_weapon_upgrade" ? CLASSES[p.class].weaponUpgrade : pickup.item;
-      addItem(state, itemId, pickup.qty);
-      const itemName = itemId === "gold" ? `${pickup.qty} Gold` : ITEMS[itemId].name;
-      Dialogue.show([`You found ${itemName}!`]);
-      logEvent(state, `Found ${itemName}!`, "loot");
+      gainItems(state, [{ item: itemId, qty: pickup.qty }]);
+      playSound("loot");
+      logEvent(state, `Found ${lootLabel({ item: itemId, qty: pickup.qty })}!`, "loot");
     }
   }
 }

@@ -67,6 +67,14 @@ const PIXEL_ICONS = {
     ".o........o.", ".ao......oa.", "..ao....oa..", "...ao..oa...", "....aooa....", "....obao....",
     "...obggao...", "..obghhgao..", "..obggggco..", "...oaggco...", "....oaao....", ".....oo.....",
   ],
+  carcass: [
+    "............", "............", ".oo.........", "obbo........", "obaoooooo...", ".oaabbbbaoo.",
+    ".oaaabbbaaco", "..oaaaaaaaco", "..occcccccco", "..oco.oco.oo", "..oo..oo....", "............",
+  ],
+  vial: [
+    "....owwo....", "....owwo....", "....oggo....", "....ohmo....", "...obbaao...", "..obhbaaao..",
+    "..obbbaaao..", "..obbaaaco..", "...obaaco...", "....oggo....", "...oggggo...", "....oooo....",
+  ],
   fangs: [
     ".o........o.", ".mo......om.", "..mo....om..", "..omo..omo..", "...ommmmo...", "..oooooooo..",
     "..obo.o.obo.", "..obaobaobo.", "...oaobaobo.", "....oobao...", "......oao...", ".......o....",
@@ -208,7 +216,50 @@ function flaskIcon(color, band) {
   };
 }
 
+// The best brews shine by themselves.
+function holyFlaskIcon(color) {
+  const flask = flaskIcon(color, "#fff6dc");
+  return (ctx, cx, cy, s) => {
+    ctx.save();
+    ctx.globalAlpha *= 0.3;
+    ctx.fillStyle = "#fff2b0";
+    ctx.beginPath();
+    ctx.arc(cx, cy + s * 0.1, s * 0.52, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    flask(ctx, cx, cy, s);
+    ctx.fillStyle = "#fffbe8";
+    for (const [dx, dy] of [[-0.42, -0.3], [0.4, -0.12], [0.3, 0.42]]) {
+      const px = Math.max(1, Math.round(s * 0.05));
+      ctx.fillRect(Math.round(cx + dx * s) - px, Math.round(cy + dy * s), px * 3, px);
+      ctx.fillRect(Math.round(cx + dx * s), Math.round(cy + dy * s) - px, px, px * 3);
+    }
+  };
+}
+
+function draughtIcon(color, trim) {
+  return pixelIcon("vial", { main: color, trim, second: color });
+}
+
 Object.assign(ITEM_ICONS, {
+  potion: flaskIcon("#a8524f"),
+  hi_potion: flaskIcon("#d8483f", "#b9c2cc"),
+  high_potion: flaskIcon("#f03a4a", "#5fd08a"),
+  holy_potion: holyFlaskIcon("#ff7a6a"),
+  ether: flaskIcon("#4a6f8e"),
+  mid_ether: flaskIcon("#3f7fd0", "#b9c2cc"),
+  high_ether: flaskIcon("#4f8ef8", "#5fd08a"),
+  holy_ether: holyFlaskIcon("#8ab8ff"),
+  might_draught: draughtIcon("#d8483f", "#e8c97a"),
+  ironhide_draught: draughtIcon("#7f8c9c", "#d8dee6"),
+  swift_draught: draughtIcon("#4fc0a0", "#d0fff0"),
+  hawkeye_draught: draughtIcon("#e0b03a", "#fff2b0"),
+  sage_draught: draughtIcon("#6a7cf0", "#d0d8ff"),
+  troll_draught: draughtIcon("#6aa84a", "#c8f0a0"),
+  fortune_draught: draughtIcon("#f0c84a", "#7a5a1c"),
+  game_meat: pixelIcon("steak", { main: "#9a3f48", trim: "#e8c8b8" }),
+  roast_game: pixelIcon("steak", { main: "#7a4426", trim: "#e0b890" }),
+  rusted_scrap: pixelIcon("whetstone", { main: "#9a5a34", trim: "#5a4a40" }),
   traveler_charm: drawCharmIcon,
   fang_necklace: pixelIcon("fangs", { main: "#e8e2d0", second: "#6a4a2c" }),
   waking_locket: (ctx, cx, cy, s) => {
@@ -243,7 +294,7 @@ Object.assign(ITEM_ICONS, {
   fish_stew: pixelIcon("bowl", { main: "#d08a4a", trim: "#7fbf5a" }),
   hunters_feast: pixelIcon("feast", { main: "#c07a3c", trim: "#7fbf5a", second: "#b03a4a" }),
   berry_tea: pixelIcon("cup", { main: "#d8d0c0", trim: "#b03a5a" }),
-  grand_potion: flaskIcon("#e02f4f", "#e8c97a"),
-  grand_ether: flaskIcon("#6a7cf0", "#e8c97a"),
+  grand_potion: flaskIcon("#ff2f55", "#f6d97a"),
+  grand_ether: flaskIcon("#5a7cff", "#f6d97a"),
   antidote: flaskIcon("#7fc04a"),
 });

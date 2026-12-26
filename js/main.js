@@ -191,6 +191,7 @@ function dropStaleUiState() {
     state.dragging = null;
     state.contextMenu = null;
     state.storePrompt = null;
+    state.notice = null;
     Input.mouseDownPos = null;
   } else if (state.dragging && !Input.mouseIsDown && !Input.mouseUpPos) {
     state.dragging = null; // released outside the canvas
@@ -336,8 +337,8 @@ function performInteraction(state, target) {
     openFurnace(state, obj);
     return true;
   }
-  // The cabin's own furniture has its own words; the player's has its description.
-  const words = obj.fixed ? HOME_FLAVOR_TEXT[obj.type] : HOMEMADE.has(obj.type) && ITEMS[obj.type].desc;
+  // The inn's own furniture has its own words; the player's has its description.
+  const words = obj.fixed ? (state.location === "inn" ? INN_WORDS : HOME_FLAVOR_TEXT)[obj.type] : HOMEMADE.has(obj.type) && ITEMS[obj.type].desc;
   if (words) {
     Dialogue.show([words]);
     return true;
@@ -427,12 +428,12 @@ function updateOverworld(dt) {
     openMenuTab(state, state.menuTab);
     return;
   }
-  const hotkeyTab = MENU_TAB_DEFS.find((t) => t.hotkey && Input.wasPressed(t.hotkey));
+  const hotkeyTab = menuTabs().find(tabKeyPressed);
   if (hotkeyTab) {
     openMenuTab(state, hotkeyTab.id);
     return;
   }
-  if (Input.wasPressed("KeyC")) {
+  if (Input.wasPressed("KeyV")) {
     state.player.crouching = !state.player.crouching;
   }
   if (Input.wasPressed("KeyF")) {
@@ -466,22 +467,22 @@ function updateOverworld(dt) {
     }
   }
 
-  // Corpse looting: Enter or Space loots the nearest corpse in range all at once;
-  // clicking its "Loot" popup does the same; clicking the corpse sprite
-  // itself instead opens a panel to choose individual items.
+  // Corpse looting: Enter, Space, the "Loot" popup and the corpse itself all
+  // open what it holds; Space there takes everything.
   if (Input.confirmPressed()) {
     const p = state.player;
     const nearest = findNearestCorpse(state, p.pixelX + TILE_SIZE / 2, p.pixelY + TILE_SIZE / 2, CORPSE_LOOT_RANGE);
     if (nearest) {
-      lootCorpseAll(state, nearest);
+      openCorpseLoot(state, nearest);
       Input.consumeConfirm(); // so the same press doesn't also talk to or chop whatever is ahead
+      if (state.mode !== "OVERWORLD") return;
     }
   }
   if (Input.clickPos) {
     const lootHit = (state.uiHitboxes.lootButtons || []).find((b) => pointInRect(Input.clickPos.x, Input.clickPos.y, b));
     if (lootHit) {
       const corpse = state.corpses.find((c) => c.id === lootHit.corpseId);
-      if (corpse) lootCorpseAll(state, corpse);
+      if (corpse) openCorpseLoot(state, corpse);
       Input.clickPos = null;
     }
   }
@@ -702,24 +703,25 @@ function updatePlacing(dt) {
 }
 
 function updateMenu() {
+  if (updateNotice(state)) return;
   if (state.contextMenu) {
     updateContextMenu(state);
     return;
   }
   const tab = findMenuTab(state.menuTab);
-  if (Input.cancelPressed() || Input.menuPressed() || (tab.hotkey && Input.wasPressed(tab.hotkey))) {
+  if (Input.cancelPressed() || Input.menuPressed() || tabKeyPressed(tab)) {
     state.mode = "OVERWORLD";
     state.dragging = null;
     return;
   }
-  const hotkeyTab = MENU_TAB_DEFS.find((t) => t !== tab && t.hotkey && Input.wasPressed(t.hotkey));
+  const hotkeyTab = menuTabs().find(tabKeyPressed);
   if (hotkeyTab) {
     openMenuTab(state, hotkeyTab.id);
     return;
   }
   if (Input.wasPressed("KeyQ")) {
-    const idx = MENU_TAB_DEFS.indexOf(tab);
-    openMenuTab(state, MENU_TAB_DEFS[(idx + 1) % MENU_TAB_DEFS.length].id);
+    const tabs = menuTabs();
+    openMenuTab(state, tabs[(tabs.indexOf(tab) + 1) % tabs.length].id);
     state.dragging = null;
     return;
   }
@@ -796,7 +798,7 @@ function renderMenu() {
   ctx.strokeRect(panelX, panelY, panelW, panelH);
   drawPixelFrameCorners(ctx, panelX, panelY, panelW, panelH, 16, "#e8c97a");
 
-  const active = findMenuTab(state.menuTab);
+  const active = findMenuTab(state.menuTab), tabs = menuTabs();
   const tabY = 76;
   // Shrinks to fit however many tabs have been registered.
   let tabFont = 20;
@@ -805,12 +807,12 @@ function renderMenu() {
   let totalW;
   do {
     ctx.font = `bold ${tabFont}px 'Segoe UI', sans-serif`;
-    totalW = MENU_TAB_DEFS.reduce((w, t) => w + ctx.measureText(labelOf(t)).width + tabGap, -tabGap);
+    totalW = tabs.reduce((w, t) => w + ctx.measureText(labelOf(t)).width + tabGap, -tabGap);
     tabFont -= 1;
   } while (totalW > panelW - 50 && tabFont > 11);
   let tabX = 86;
   state.uiHitboxes.menuTabs = [];
-  for (const t of MENU_TAB_DEFS) {
+  for (const t of tabs) {
     ctx.fillStyle = t === active ? "#e8c97a" : "#f2f2ec";
     ctx.fillText(labelOf(t), tabX, tabY);
     const labelW = ctx.measureText(labelOf(t)).width;
@@ -835,6 +837,7 @@ function renderMenu() {
 
   drawItemTooltip(ctx, state);
   renderContextMenu(ctx, state);
+  renderNotice(ctx, state);
 }
 
 requestAnimationFrame(loop);

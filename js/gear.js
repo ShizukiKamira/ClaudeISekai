@@ -328,15 +328,17 @@ function nameGear(slot, kind, level, rarity, affixes) {
 
 // Makes a random piece of equipment and registers it in ITEMS, returning its
 // id; the caller hands it out with addItem(state, id, 1). Everything is
-// optional. A legendary is always one of the hand-made LEGENDARIES.
-function createGearItem({ level, rarity, slot, classId, crafted } = {}) {
+// optional. A legendary is always one of the hand-made LEGENDARIES. `worn` is
+// a creature's own piece, { kind, name, desc, tint? }, and keeps its name.
+function createGearItem({ level, rarity, slot, classId, crafted, worn } = {}) {
   const p = state.player;
   level = Math.max(1, Math.round(level || p.level));
   const classGear = CLASS_GEAR[classId || p.class] || ANY_CLASS_GEAR;
   rarity = RARITIES[rarity] ? rarity : rollWeighted({ common: 55, uncommon: 32, rare: 10, epic: 3 });
+  if (worn) slot = GEAR_KINDS[worn.kind].slot;
   slot = SLOT_TYPE[slot] ? slot : rollWeighted(Object.fromEntries(EQUIP_SLOTS.map((s) => [s.id, s.dropWeight])));
 
-  if (rarity === "legendary") {
+  if (rarity === "legendary" && !worn) {
     const options = Object.keys(LEGENDARIES).filter((id) => GEAR_KINDS[LEGENDARIES[id].kind].slot === slot);
     const legendary = rollWeighted(Object.fromEntries(options.map((id) => [id, slot === "weapon" ? classGear.weapon[LEGENDARIES[id].kind] : 1])));
     const def = LEGENDARIES[legendary];
@@ -344,18 +346,21 @@ function createGearItem({ level, rarity, slot, classId, crafted } = {}) {
   }
 
   let kind = slot; // rings and accessories have just the one
-  if (slot === "weapon") kind = rollWeighted(classGear.weapon);
+  if (worn) kind = worn.kind;
+  else if (slot === "weapon") kind = rollWeighted(classGear.weapon);
   else if (!GEAR_KINDS[slot]) kind = `${rollWeighted(classGear.style)}_${slot}`;
   const affixes = rollAffixes(pickAffixKeys(slot, RARITIES[rarity].affixes, classGear), level, rarity);
   const spec = { kind, level, rarity, name: nameGear(slot, kind, level, rarity, affixes), affixes };
   if (crafted) spec.crafted = true;
+  if (worn) Object.assign(spec, { name: worn.name, desc: worn.desc, tint: worn.tint });
   return registerGear(spec);
 }
 
 // --- registry and saving ---------------------------------------------------
 
 // id -> { kind, level, rarity, name?, affixes: [[statKey, value]], plus?,
-//         legendary?, crafted?, base?: static item id it was upgraded from }
+//         desc?, tint?, legendary?, crafted?, base?: static item id it was
+//         upgraded from }
 const gearSpecs = {};
 const gearBornAt = {}; // id -> performance.now(), so a just-made item survives until it is handed out
 const GEAR_ORPHAN_GRACE_MS = 120000;
@@ -398,7 +403,8 @@ function gearItemFromSpec(spec) {
     const at = (key, [base, perLevel]) => roundStat(key, (base + perLevel * (spec.level + 1)) * rarity.power);
     item = {
       name: legendary ? legendary.name : spec.name,
-      desc: legendary ? legendary.desc : "",
+      desc: legendary ? legendary.desc : spec.desc || "",
+      tint: spec.tint,
       type: SLOT_TYPE[kind.slot],
       category: SLOT_CATEGORY[kind.slot],
       slot: kind.slot,

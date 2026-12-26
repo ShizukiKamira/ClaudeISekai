@@ -175,6 +175,7 @@ function questTrackerRows(state, room) {
         const done = n >= need;
         if (done && quest !== tracked.quest) return;
         block.push({ quest, text: objectiveLabel(o), count: need > 1 ? `${n}/${need}` : "", done, pulse: `${quest.id}:${i}` });
+        if (!done && quest === tracked.quest) block.push(...makingLines(state, o).map((text) => ({ quest, text, step: true })));
       });
     }
     if (rows.length && rows.length + block.length > room) hidden++;
@@ -183,22 +184,43 @@ function questTrackerRows(state, room) {
   return { rows: [...rows.slice(0, room), ...leadRows], hidden };
 }
 
+const TRACKER_AWAKE_MS = 3500, TRACKER_IDLE = 0.5;
+const trackerView = { text: "", awakeAt: -1e9, solid: 1, at: 0 };
+
+// Sinks into the background unless the mouse is on it or something in it has
+// just changed.
+function trackerFade(rows, box) {
+  const now = performance.now(), v = trackerView;
+  const text = rows.map((r) => `${r.title || r.text}${r.count || ""}`).join();
+  if (text !== v.text || pointInRect(Input.mousePos.x, Input.mousePos.y, box)) Object.assign(v, { text, awakeAt: now });
+  const step = Math.min(0.1, (now - v.at) / 400);
+  v.solid = uiClamp(v.solid + (now - v.awakeAt < TRACKER_AWAKE_MS ? step : -step), TRACKER_IDLE, 1);
+  v.at = now;
+  return v.solid;
+}
+
+registerSaveSection("questTracker", {
+  save: (state) => ({ closed: !!state.questTrackerClosed }),
+  load: (state, data) => { state.questTrackerClosed = !!(data && data.closed); },
+});
+
 function renderQuestTracker(ctx, state, top) {
   const { x, w } = QUEST_COLUMN;
   const headH = 18, rowH = 15;
   const room = Math.floor((QUEST_COLUMN.y + QUEST_COLUMN.h - top - headH - 4) / rowH);
-  const { rows, hidden } = questTrackerRows(state, room);
-  const h = headH + rows.length * rowH + 6;
+  const closed = state.questTrackerClosed;
+  const { rows, hidden } = closed ? { rows: [], hidden: activeQuests(state).length } : questTrackerRows(state, room);
+  const h = closed ? headH : headH + rows.length * rowH + 6;
 
   ctx.save();
-  ctx.globalAlpha = hudPanelCover(state, "quests", { x, y: top, w, h });
+  ctx.globalAlpha = hudPanelCover(state, "quests", { x, y: top, w, h }) * trackerFade(rows, { x, y: top, w, h });
   ctx.fillStyle = "rgba(10,14,12,0.6)";
   ctx.fillRect(x, top, w, h);
   ctx.fillStyle = "rgba(10,14,12,0.6)";
   ctx.fillRect(x, top, w, headH);
   ctx.fillStyle = "rgba(232,201,122,0.5)";
   ctx.fillRect(x, top + headH - 1, w, 1);
-  state.uiHitboxes.questTracker = [{ x, y: top, w, h: headH }];
+  state.uiHitboxes.questTracker = [{ x: x + w - 20, y: top, w: 20, h: headH, toggle: true }, { x, y: top, w: w - 20, h: headH }];
 
   ctx.fillStyle = "#e8c97a";
   ctx.font = "bold 11px 'Segoe UI', sans-serif";
@@ -206,9 +228,15 @@ function renderQuestTracker(ctx, state, top) {
   if (hidden) {
     ctx.fillStyle = "#9aa89a";
     ctx.font = "11px 'Segoe UI', sans-serif";
-    ctx.fillText(`+${hidden} more`, x + 76, top + 13);
+    ctx.fillText(closed ? `${hidden} active` : `+${hidden} more`, x + 76, top + 13);
   }
-  drawQuestCompass(ctx, state, x + w - 8, top + 9);
+  drawQuestCompass(ctx, state, x + w - 24, top + 9);
+  const overToggle = pointInRect(Input.mousePos.x, Input.mousePos.y, state.uiHitboxes.questTracker[0]);
+  ctx.fillStyle = overToggle ? "rgba(232,201,122,0.5)" : "rgba(232,201,122,0.18)";
+  ctx.fillRect(x + w - 17, top + 2, 14, 13);
+  ctx.fillStyle = "#f2f2ec";
+  ctx.fillRect(x + w - 14, top + 8, 8, 2);
+  if (closed) ctx.fillRect(x + w - 11, top + 5, 2, 8);
 
   let y = top + headH + 12;
   const now = gameNow();
@@ -236,10 +264,11 @@ function renderQuestTracker(ctx, state, top) {
         ctx.fillRect(x + 2, y - 11, w - 4, rowH);
       }
       ctx.font = "11px 'Segoe UI', sans-serif";
-      ctx.fillStyle = row.ready ? "#f6c945" : row.done ? "#7cd68a" : "#dfe5dc";
+      ctx.fillStyle = row.ready ? "#f6c945" : row.done ? "#7cd68a" : row.step ? "#8ec9e8" : "#dfe5dc";
       const countW = row.count ? ctx.measureText(row.count).width + 8 : 0;
-      ctx.fillRect(x + 10, y - 6, 4, 4);
-      ctx.fillText(fitQuestText(ctx, row.text, w - 30 - countW), x + 20, y);
+      const indent = row.step ? 10 : 0;
+      ctx.fillRect(x + 10 + indent, y - (row.step ? 5 : 6), row.step ? 3 : 4, row.step ? 3 : 4);
+      ctx.fillText(fitQuestText(ctx, row.text, w - 30 - countW - indent), x + 20 + indent, y);
       if (row.count) {
         ctx.textAlign = "right";
         ctx.fillText(row.count, x + w - 8, y);
@@ -312,7 +341,10 @@ registerUpdater((state) => {
   const hit = uiHitAt(state.uiHitboxes.questTracker || [], Input.clickPos);
   if (!hit) return;
   Input.clickPos = null;
-  if (hit.quest) questPathClicked(state, hit.quest);
+  if (hit.toggle) {
+    state.questTrackerClosed = !state.questTrackerClosed;
+    playSound("menu_move");
+  } else if (hit.quest) questPathClicked(state, hit.quest);
   else openMenuTab(state, "quests");
 });
 
@@ -501,6 +533,7 @@ function renderQuestDetails(ctx, state, row, x, y, w, h) {
   ctx.fillText("Objectives", px, ty);
   ty += 20;
   ctx.font = "13px 'Segoe UI', sans-serif";
+  let stepRoom = 2;
   quest.objectives.forEach((o, i) => {
     const need = objectiveNeed(o);
     const n = status === "done" ? need : status === "active" ? objectiveProgress(state, quest, rec, i) : 0;
@@ -520,6 +553,13 @@ function renderQuestDetails(ctx, state, row, x, y, w, h) {
       ctx.textAlign = "left";
     }
     ty += 18;
+    if (done || status !== "active") return;
+    ctx.fillStyle = "#8ec9e8";
+    for (const line of makingLines(state, o).slice(0, stepRoom)) {
+      stepRoom -= 1;
+      ctx.fillText(fitQuestText(ctx, line, pw - 32), px + 32, ty - 1);
+      ty += 17;
+    }
   });
   ty += 4;
 

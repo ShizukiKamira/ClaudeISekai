@@ -566,6 +566,7 @@ function isQuestPathShown(state, id) {
 // The first click on a quest lights the way to it, the second offers to walk it.
 function questPathClicked(state, quest) {
   if (findActiveQuest(state, quest.id)) trackQuest(state, quest.id);
+  if (takeMakingStep(state, questMakingStep(state, quest))) return clearPath(state);
   if (!isQuestPathShown(state, quest.id)) {
     const goal = questNextGoal(state, quest);
     if (!goal) {

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Profile tab: spend attribute points on the left, and read every number they,
+// Status tab: spend attribute points on the left, and read every number they,
 // the gear, the talents and the running buffs add up to on the right.
 // ---------------------------------------------------------------------------
 
@@ -138,7 +138,15 @@ function renderProfileTab(ctx, state, x, y, w, h) {
   const rowsY = y + 76;
   ATTRIBUTES.forEach((attribute, i) => renderAttributeRow(ctx, state, attribute, i, x, rowsY + i * PROFILE_ROW_H, leftW));
 
-  let ly = rowsY + ATTRIBUTES.length * PROFILE_ROW_H + 14;
+  let ly = rowsY + ATTRIBUTES.length * PROFILE_ROW_H + 12;
+  for (const [label, value] of [["Butchering", butcherSummary(state)], ["Room at the inn", roomSummary(state)]]) {
+    ctx.fillStyle = "#e8c97a";
+    drawFitted(ctx, label, x, ly, 104, 12, "bold");
+    ctx.fillStyle = "#dbe3db";
+    drawFitted(ctx, value, x + 108, ly, leftW - 108, 12);
+    ly += 17;
+  }
+  ly += 5;
   ctx.fillStyle = "#e8c97a";
   drawFitted(ctx, "Right now", x, ly, leftW, 13, "bold");
   const colW = leftW / 2;
@@ -176,8 +184,8 @@ function renderProfileTab(ctx, state, x, y, w, h) {
 }
 
 registerMenuTab({
-  id: "profile",
-  label: "Profile",
+  id: "status",
+  label: "Status",
   order: 40,
   hint: "Click + or press Enter to spend a point",
   update: updateProfileTab,

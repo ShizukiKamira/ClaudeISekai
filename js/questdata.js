@@ -77,6 +77,7 @@ const QUESTS = [
       "\"Maren. I look after things here, since somebody has to. Let me guess - headlights, a horn, moss.\"",
       "\"It's always the road. And always the fox to meet you after, very sorry about something, with a little pouch. Did you get the pouch?\"",
       "\"Hm. You would have.\"",
+      "\"You'll want a bed. The Adventurer's Inn is next to the hall, and it's coin by the night. Pay on time and nobody touches your things.\"",
     ],
   },
   {
@@ -256,7 +257,7 @@ const QUESTS = [
       "\"It wasn't his fault, you know. There was something in the road and he swerved. Most people wouldn't have.\"",
       "\"Something small, he said. He told me over and over, that first night. He'd swerved for something small.\"",
       "You remember headlights. A horn. You remember, now, which way you turned the wheel.",
-      "\"Kiri will want a word,\" says Maren. \"The fox. Out by the cabin, where you fell in. It's been sitting there all day, pretending it isn't waiting.\"",
+      "\"Kiri will want a word,\" says Maren. \"The fox. Out in the clearing, where you fell in. It's been sitting there all day, pretending it isn't waiting.\"",
     ],
   },
   {
@@ -454,7 +455,7 @@ const QUESTS = [
     giver: "alchemist",
     level: 3,
     after: ["side_gel"],
-    summary: "Pell insists that anyone who drinks a potion ought to have made one. Forage for yourself, then brew a Potion beside a Crafting Table.",
+    summary: "Pell insists that anyone who drinks a potion ought to have made one. Forage for yourself, then brew a Low Quality Healing Potion beside a Crafting Table.",
     objectives: [
       { kind: "gather", what: "forage", count: 4, ever: true },
       { kind: "craft", item: "potion", count: 1 },

@@ -198,9 +198,9 @@ function uiHitAt(boxes, pos) {
 // Moves a list cursor by keyboard or hover. Returns { cursor, chosen }, where
 // chosen is the index just confirmed by Enter/Space/Z or a click, or -1.
 // Hit boxes carry their row in `idx`.
-function updateUiList(count, cursor, boxes, { horizontal = false } = {}) {
+function updateUiList(count, cursor, boxes, { horizontal = false, letters = true } = {}) {
   const before = cursor = uiClamp(cursor || 0, 0, Math.max(0, count - 1));
-  const pressed = (...codes) => codes.some((c) => Input.wasPressed(c));
+  const pressed = (...codes) => codes.some((c) => (letters || !c.startsWith("Key")) && Input.wasPressed(c));
   if (pressed("ArrowUp", "KeyW") || (horizontal && pressed("ArrowLeft", "KeyA"))) cursor = (cursor - 1 + count) % count;
   if (pressed("ArrowDown", "KeyS") || (horizontal && pressed("ArrowRight", "KeyD"))) cursor = (cursor + 1) % count;
   if (Input.mousePos !== uiLastMousePos) {

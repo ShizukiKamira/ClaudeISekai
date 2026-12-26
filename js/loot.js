@@ -1,8 +1,7 @@
 // ---------------------------------------------------------------------------
-// Loot: what monsters drop, and the corpses that hold it until collected. A
-// "Loot" popup near one takes everything at once (Space, or click the popup);
-// clicking the corpse itself opens a panel to pick individual items. Unlooted
-// corpses fade away after CORPSE_DESPAWN_MS, rare ones much later.
+// Loot: what monsters drop, and the corpses that hold it until collected.
+// Enter or Space beside one opens what it holds, and Space again takes it all.
+// Unlooted corpses fade away after CORPSE_DESPAWN_MS, rare ones much later.
 // ---------------------------------------------------------------------------
 
 // A small green-framed popup, like drawForagePrompt but centered on an
@@ -28,10 +27,9 @@ function drawForageStylePrompt(ctx, cx, topY, text) {
 
 // Materials a species leaves on top of its own enemy.drops.
 const SPECIES_MATERIALS = {
-  wolf: [{ item: "boar_hide", chance: 0.3 }],
   goblin: [{ item: "copper_ore", chance: 0.25 }],
   goblin_archer: [{ item: "flint", chance: 0.3 }],
-  skeleton: [{ item: "iron_ore", chance: 0.25 }],
+  skeleton: [{ item: "rusted_scrap", chance: 0.3 }],
   skeleton_mage: [{ item: "arcane_dust", chance: 0.3 }],
 };
 const RANK_MATERIALS = {
@@ -40,9 +38,112 @@ const RANK_MATERIALS = {
   boss: [{ item: "arcane_dust", chance: 1, min: 3, max: 5 }],
 };
 
+// What ordinary creatures had on them, and how they came by it. Anything not
+// listed carries nothing, so it only leaves materials. `chance` scales how
+// often, `kind` is one of GEAR_KINDS.
+const GOBLIN_BOOTS = {
+  kind: "leather_boots", name: "Worn Goblin Boots", tint: "#7a6a3a",
+  desc: "Two left boots, stolen from two different travellers. The goblin stuffed the toes with moss to make them fit.",
+};
+const GOBLIN_NECKLACE = {
+  kind: "accessory", name: "Goblin Necklace", tint: "#c8b890",
+  desc: "Goblin shamans string these from teeth and river pebbles, and hang one on every raider who comes home alive.",
+};
+const WORN_GEAR = {
+  goblin: {
+    chance: 1,
+    pieces: [
+      GOBLIN_BOOTS, GOBLIN_NECKLACE,
+      { kind: "leather_helmet", name: "Dented Goblin Cap", tint: "#8a8478", desc: "It was a cooking pot once. Goblins wear whatever stops a thrown rock." },
+      { kind: "leather_armor", name: "Goblin Hide Jerkin", tint: "#8a6a40", desc: "Boar hide sewn with gut. The goblin before this one left the hole in the back." },
+      { kind: "dagger", name: "Goblin Shiv", tint: "#9a8a6a", desc: "Goblins can't forge steel, so they steal a broken sword and grind what is left of it back to an edge." },
+      { kind: "sword", name: "Raider's Chopper", tint: "#8a8f86", desc: "A woodcutter's blade on a new handle. Someone in Kelowna will be missing it." },
+    ],
+  },
+  goblin_archer: {
+    chance: 1,
+    pieces: [
+      GOBLIN_BOOTS, GOBLIN_NECKLACE,
+      { kind: "bow", name: "Goblin Shortbow", tint: "#7f8a4a", desc: "Strung with wolf gut. The archer cut a notch in it for every hit. There are three." },
+      { kind: "leather_helmet", name: "Goblin Archer's Hood", tint: "#5f7040", desc: "Daylight hurts a goblin's eyes, so their archers shoot from under a hood." },
+      { kind: "ring", name: "Bone Thumb Ring", tint: "#d8d0b8", desc: "Goblin archers wear one on the draw thumb so the string doesn't take the skin off." },
+    ],
+  },
+  skeleton: {
+    chance: 1,
+    pieces: [
+      { kind: "sword", name: "Rusted Grave Sword", tint: "#9a6a4a", desc: "Buried in a soldier's hands. When the soldier got up again, it was still in them." },
+      { kind: "plate_helmet", name: "Cracked Burial Helm", tint: "#8a8478", desc: "The crack is how the owner died. They have gone on wearing it regardless." },
+      { kind: "plate_armor", name: "Grave-Worn Hauberk", tint: "#8a7462", desc: "The Hollow King's guard were buried in their mail. The rust is most of what holds it together." },
+      { kind: "plate_boots", name: "Barrow Greaves", tint: "#7a746a", desc: "Full of dry earth. The soldier had not bothered to empty them." },
+      { kind: "ring", name: "Tarnished Burial Ring", tint: "#a89a6a", desc: "Put on a finger at a funeral. There is a name inside, worn too smooth to read." },
+    ],
+  },
+  skeleton_mage: {
+    chance: 1,
+    pieces: [
+      { kind: "staff", name: "Bone-Topped Staff", tint: "#cfc8b0", desc: "An acolyte's staff. The knuckle at the top belonged to the acolyte before." },
+      { kind: "cloth_helmet", name: "Moth-Eaten Cowl", tint: "#5a4a6e", desc: "The Hollow King's acolytes swore never to show their faces. This one no longer has one to show." },
+      { kind: "cloth_armor", name: "Tattered Grave Robe", tint: "#6a5a7e", desc: "Stitched with prayers for a long rest. They didn't take." },
+      { kind: "accessory", name: "Acolyte's Cracked Amulet", tint: "#8e6fce", desc: "It held the spell that woke its wearer. It cracked when you put them down again." },
+    ],
+  },
+  slime: {
+    chance: 0.4,
+    pieces: [
+      { kind: "ring", name: "Gel-Etched Ring", tint: "#7fc08a", desc: "The slime had swallowed somebody's ring. Weeks inside it have eaten the pattern smooth." },
+      { kind: "leather_boots", name: "Half-Digested Boots", tint: "#6a7a4a", desc: "The slime went over a sleeping traveller's camp and had only got as far as the laces." },
+    ],
+  },
+  spider: {
+    chance: 0.4,
+    pieces: [
+      { kind: "accessory", name: "Silk-Wrapped Charm", tint: "#d0d0dc", desc: "Cut out of a cocoon in the web. Whoever wore it isn't going to ask for it back." },
+      { kind: "cloth_boots", name: "Cocooned Slippers", tint: "#c0c0d0", desc: "Spun right over by the spider. They were on somebody at the time." },
+    ],
+  },
+  giant_spider: {
+    chance: 0.6,
+    pieces: [
+      { kind: "accessory", name: "Silk-Wrapped Charm", tint: "#d0d0dc", desc: "Cut out of a cocoon in the web. Whoever wore it isn't going to ask for it back." },
+      { kind: "leather_armor", name: "Cocooned Jerkin", tint: "#b8a8b8", desc: "A hunter's coat, still in its silk. The Dread Weaver was keeping what was in it for later." },
+    ],
+  },
+  wisp: {
+    chance: 0.4,
+    pieces: [
+      { kind: "accessory", name: "Wisp-Lit Pendant", tint: "#8ee0d8", desc: "Wisps gather around things the dead were fond of. This one was still warm." },
+      { kind: "cloth_helmet", name: "Mourner's Circlet", tint: "#a8d8d0", desc: "Left on a grave in the marsh. The wisp had been going round and round it." },
+    ],
+  },
+  treant: {
+    chance: 0.6,
+    pieces: [
+      { kind: "sword", name: "Rootbound Sword", tint: "#7a8a5a", desc: "Somebody left it in the trunk years ago, and the treant grew around it." },
+      { kind: "staff", name: "Living Branch", tint: "#6f8a3c", desc: "A limb of the treant itself. It hasn't noticed that it came off." },
+    ],
+  },
+  great_ape: {
+    chance: 0.5,
+    pieces: [
+      { kind: "plate_helmet", name: "Ape's Trophy Helm", tint: "#8a949e", desc: "Great apes take shiny things from travellers and wear them. This one had bent the helm to fit, and then bent it back." },
+      { kind: "ring", name: "Ape's Keepsake", tint: "#e0bf6a", desc: "Found in its fist. It had been carrying the ring for so long that the gold is worn thin." },
+    ],
+  },
+};
+
+// One of a creature's pieces, leaning towards what the class can use.
+function pickWornGear(enemyId, classId) {
+  const classGear = CLASS_GEAR[classId] || ANY_CLASS_GEAR;
+  const { pieces } = WORN_GEAR[enemyId];
+  const fit = ({ kind }) => (classGear.weapon[kind] ?? classGear.style[GEAR_KINDS[kind].style] ?? 50) + 10;
+  return pieces[rollWeighted(Object.fromEntries(pieces.map((piece, i) => [i, fit(piece)])))];
+}
+
 // chance of one piece of gear, chance of a second, and the odds per rarity.
+// Ordinary creatures drop what they wore; elites and bosses hoard anything.
 const GEAR_DROPS = {
-  normal: { chance: 0.12, second: 0, rarity: { common: 58, uncommon: 31, rare: 9, epic: 1.8, legendary: 0.2 } },
+  normal: { chance: 0.12, second: 0, rarity: { common: 58, uncommon: 31, rare: 9, epic: 2 } },
   elite: { chance: 0.65, second: 0, rarity: { uncommon: 50, rare: 37, epic: 11, legendary: 2 } },
   boss: { chance: 1, second: 0.5, rarity: { rare: 54, epic: 34, legendary: 12 } },
 };
@@ -97,10 +198,12 @@ function rollMonsterLoot(state, monster) {
   if (seeds) drops.push(seeds);
 
   const table = gearOdds(rank);
-  const pieces = Math.random() < table.chance ? 1 + (Math.random() < table.second ? 1 : 0) : 0;
+  const wears = rank === "normal" && WORN_GEAR[enemy.id];
+  const chance = rank === "normal" ? (wears ? table.chance * wears.chance : 0) : table.chance;
+  const pieces = Math.random() < chance ? 1 + (Math.random() < table.second ? 1 : 0) : 0;
   for (let i = 0; i < pieces; i++) {
     const level = Math.max(1, (enemy.level || state.player.level) + Math.floor(Math.random() * 3) - 1);
-    const item = createGearItem({ level, rarity: rollWeighted(table.rarity), classId: state.player.class });
+    const item = createGearItem({ level, rarity: rollWeighted(table.rarity), classId: state.player.class, worn: wears ? pickWornGear(enemy.id, state.player.class) : undefined });
     drops.push({ item, qty: 1 });
   }
   return drops;
@@ -183,15 +286,14 @@ function lootLabel(entry) {
 }
 
 function takeLoot(state, corpse, entries) {
-  const known = entries.filter((e) => ITEMS[e.item]);
+  const known = dressGame(state, entries.filter((e) => ITEMS[e.item]));
   for (const e of known) addItem(state, e.item, e.qty);
   corpse.items = corpse.items.filter((e) => !entries.includes(e));
   if (!corpse.items.length) state.corpses = state.corpses.filter((c) => c !== corpse);
   if (!known.length) return;
   playSound("loot");
-  const text = `Looted ${known.map(lootLabel).join(", ")}.`;
-  flashWorld(state, text, 1800);
-  logEvent(state, text, "loot");
+  showPickups(state, known);
+  logEvent(state, `Looted ${known.map(lootLabel).join(", ")}.`, "loot");
 }
 
 function lootCorpseAll(state, corpse) {
@@ -262,7 +364,7 @@ function renderCorpseLoot(ctx, state, canvasW, canvasH) {
   });
   itemButton(ctx, state, "takeAll", "Take All (Space)", x + 20, y + h - 66, w - 40, 32, { px: 14 });
   ctx.fillStyle = "#8a9a8a";
-  drawItemLabel(ctx, "Click an item to take just that one. Esc leaves the rest.", x + 20, y + h - 14, w - 40, 11);
+  drawItemLabel(ctx, "Enter or a click takes just that one. Esc leaves the rest.", x + 20, y + h - 14, w - 40, 11);
   drawItemTooltip(ctx, state);
 }
 
@@ -272,7 +374,7 @@ function renderCorpseLoot(ctx, state, canvasW, canvasH) {
 // ---------------------------------------------------------------------------
 
 // Only things the player can carry and put down again. `fixed` marks the
-// cabin's own furniture, which stays even where a look-alike is placeable.
+// inn's own furniture, which stays even where a look-alike is placeable.
 function canStoreObject(obj) {
   return !obj.fixed && !!ITEMS[obj.type] && ITEMS[obj.type].type === "placeable";
 }
@@ -317,10 +419,10 @@ function confirmStorePrompt(state) {
     return;
   }
   state.placedObjects = state.placedObjects.filter((o) => o !== obj);
-  addItem(state, obj.type, 1);
+  gainItems(state, [{ item: obj.type, qty: 1 }]);
   let text = `Stored ${ITEMS[obj.type].name}.`;
   if (obj.type === "basic_trap" && obj.loaded) {
-    addItem(state, "rabbit_meat", 1);
+    collectTrappedRabbit(state);
     text += " There was a rabbit in it!";
   }
   flashWorld(state, text);
@@ -437,7 +539,7 @@ function drawCorpse(ctx, state, corpse) {
   const p = state.player;
   const pcx = p.pixelX + TILE_SIZE / 2, pcy = p.pixelY + TILE_SIZE / 2;
   if (Math.hypot(pcx - cx, pcy - cy) <= CORPSE_LOOT_RANGE) {
-    const rect = drawForageStylePrompt(ctx, cx, cy - 22, "Loot (Space)");
+    const rect = drawForageStylePrompt(ctx, cx, cy - 22, "Loot (Enter)");
     state.uiHitboxes.lootButtons.push({ corpseId: corpse.id, x: rect.x - Camera.x, y: rect.y - Camera.y, w: rect.w, h: rect.h });
   }
   if (rarity.rank >= 2) {

@@ -4,6 +4,7 @@
 // ---------------------------------------------------------------------------
 
 function tickHungerThirst(state) {
+  if (devCheat("noNeeds")) return;
   const p = state.player;
   p.hunger = Math.max(0, p.hunger - HUNGER_DECAY_PER_TILE);
   p.thirst = Math.max(0, p.thirst - THIRST_DECAY_PER_TILE);
@@ -109,7 +110,7 @@ function isTileInReach(state, tileX, tileY) {
 function updateTileMenu(state) {
   const tile = state.contextMenu && state.contextMenu.tile;
   if (!tile) return;
-  const leavingWorld = Input.menuPressed() || Input.confirmPressed() || MENU_TAB_DEFS.some((t) => t.hotkey && Input.wasPressed(t.hotkey));
+  const leavingWorld = Input.menuPressed() || Input.confirmPressed() || menuTabs().some(tabKeyPressed);
   if (leavingWorld || !isTileInReach(state, tile.x, tile.y)) closeContextMenu(state);
 }
 
@@ -117,8 +118,9 @@ registerUpdater(updateTileMenu);
 
 function fillFlaskWithDirtyWater(state) {
   removeItem(state, "empty_flask", 1);
-  addItem(state, "dirty_water", 1);
-  Dialogue.show(["You fill the flask with murky water from the lake."]);
+  gainItems(state, [{ item: "dirty_water", qty: 1 }]);
+  playSound("drink");
+  flashWorld(state, "You fill the flask with murky lake water. Boil it before you drink it.", 2200);
   logEvent(state, "Filled the flask with dirty water.", "loot");
 }
 
@@ -130,11 +132,11 @@ function fillFlaskWithDirtyWater(state) {
 const ANIMAL_DEFS = {
   rabbit: {
     name: "rabbit", hp: RABBIT_MAX_HP, speed: RABBIT_MOVE_SPEED, notice: RABBIT_NOTICE_RADIUS, color: "#c9a878",
-    loot: [{ item: "rabbit_meat", qty: 1 }], killText: "You hunted a rabbit! Loot the corpse for meat.",
+    carcass: "rabbit_carcass", killText: "You hunted a rabbit!",
   },
   deer: {
     name: "deer", hp: 46, speed: 172, notice: 5, color: "#a9764a",
-    loot: [{ item: "venison", qty: 2 }], killText: "You brought down a deer! Loot the corpse for venison.",
+    carcass: "deer_carcass", killText: "You brought down a deer!",
   },
 };
 
@@ -245,7 +247,7 @@ function killAnimal(state, animal) {
   const def = ANIMAL_DEFS[animal.kind];
   state.animals = state.animals.filter((a) => a !== animal);
   const label = `${def.name[0].toUpperCase()}${def.name.slice(1)} Corpse`;
-  spawnCorpse(state, animal.pixelX + TILE_SIZE / 2, animal.pixelY + TILE_SIZE / 2, def.loot.map((l) => ({ ...l })), label);
+  spawnCorpse(state, animal.pixelX + TILE_SIZE / 2, animal.pixelY + TILE_SIZE / 2, [{ item: def.carcass, qty: 1 }], label);
   flashWorld(state, def.killText);
   logEvent(state, `Hunted a ${def.name}.`, "kill");
   GameEvents.emit("animalKilled", state, { animal });
@@ -271,11 +273,17 @@ function updateAnimalsMovement(state, dt) {
   for (const animal of state.animals) stepAnimal(state, animal, dt);
 }
 
+function collectTrappedRabbit(state) {
+  const got = dressGame(state, [{ item: "rabbit_carcass", qty: 1 }]);
+  gainItems(state, got);
+  playSound("loot");
+}
+
 function handleTrapInteract(state, trapObj) {
   if (trapObj.loaded) {
     trapObj.loaded = false;
-    addItem(state, "rabbit_meat", 1);
-    Dialogue.show(["You check the trap - a rabbit! You collect the meat and reset the snare."]);
+    collectTrappedRabbit(state);
+    flashWorld(state, "A rabbit! You reset the snare.", 1600);
     logEvent(state, "Collected a rabbit from the trap.", "loot");
   } else {
     Dialogue.show(["The trap is empty. Wait for a rabbit to wander close."]);

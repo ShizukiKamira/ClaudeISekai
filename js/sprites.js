@@ -924,6 +924,66 @@ const OBJECT_SPRITES = {
       g.ball(28, 10, 2, 2, GOLD);
     },
   },
+  inn_counter: {
+    w: 20, h: 34, ax: 10, ay: 30, outlined: true, variant: (obj) => obj.part,
+    paint(g, n, obj, part) {
+      plankFace(g, 0, 14, 20, 17, OBJECT_WOOD, true);
+      g.rect(0, 11, 20, 4, OBJECT_WOOD[3]);
+      g.rect(0, 11, 20, 1, OBJECT_WOOD[4]);
+      g.rect(0, 15, 20, 1, OBJECT_WOOD[0]);
+      g.rect(0, 30, 20, 1, INK);
+      if (part === "bell") {
+        g.rect(0, 11, 1, 20, INK);
+        g.ball(10, 8.5, 4, 3.4, GOLD);
+        g.rect(5, 10, 10, 1, GOLD[0]);
+        g.rect(9, 4, 2, 2, GOLD[3]);
+      } else if (part === "ledger") {
+        g.rect(3, 8, 14, 5, col("#6e2f2c"));
+        g.rect(4, 8, 6, 4, col("#f0e6cc"));
+        g.rect(10, 8, 6, 4, col("#e2d4b2"));
+        for (const y of [9, 11]) for (const x of [5, 11]) g.rect(x, y, 4, 1, col("#8a7a5c"));
+        g.line(15, 8, 18, 3, WHITE);
+      } else {
+        g.rect(19, 11, 1, 20, INK);
+        for (const x of [3, 11]) {
+          g.rect(x, 5, 5, 6, col("#c79a56"));
+          g.rect(x, 5, 1, 6, col("#e6bd78"));
+          g.rect(x + 5, 6, 1, 3, col("#a5763c"));
+          g.rect(x, 4, 5, 1, WHITE);
+        }
+      }
+    },
+  },
+  key_rack: {
+    w: 24, h: 40, ax: 12, ay: 30, noShadow: true,
+    paint(g) {
+      plankFace(g, 1, 1, 22, 14);
+      g.rect(1, 14, 22, 1, OBJECT_WOOD[0]);
+      for (let i = 0; i < 6; i++) {
+        const x = 4 + (i % 3) * 7, y = 3 + Math.floor(i / 3) * 6;
+        g.rect(x, y, 2, 1, STEEL[1]);
+        if (i === 4) continue;
+        g.rect(x, y + 1, 1, 4, GOLD[2]);
+        g.rect(x + 1, y + 3, 1, 1, GOLD[1]);
+        g.px(x + 1, y + 1, GOLD[3]);
+      }
+    },
+  },
+  ale_barrels: {
+    w: 26, h: 34, ax: 13, ay: 31,
+    paint(g) {
+      const cask = (cx, cy) => {
+        g.ellipse(cx, cy, 6.2, 6.2, OBJECT_WOOD[0]);
+        g.ellipse(cx, cy, 5.2, 5.2, OBJECT_WOOD[3]);
+        for (const x of [-3, 0, 3]) g.rect(cx + x, cy - 4, 1, 8, OBJECT_WOOD[2]);
+        g.rect(cx - 1, cy + 1, 2, 3, STEEL[2]);
+      };
+      cask(7, 25);
+      cask(19, 25);
+      cask(13, 14);
+      g.rect(1, 31, 24, 2, OBJECT_WOOD[1]);
+    },
+  },
   bench: {
     w: 30, h: 20, ax: 15, ay: 17,
     paint(g) {
@@ -1103,6 +1163,6 @@ function drawPlacedObject(ctx, obj) {
     drawItemIcon(ctx, obj.type, cx, obj.y * TILE_SIZE + TILE_SIZE / 2, TILE_SIZE * 0.85);
     return;
   }
-  if (!def.flat) drawGroundShadow(ctx, cx, by, Math.round(def.w * 0.42));
+  if (!def.flat && !def.noShadow) drawGroundShadow(ctx, cx, by, Math.round(def.w * 0.42));
   drawFrame(ctx, objectFrame(obj), cx, by);
 }

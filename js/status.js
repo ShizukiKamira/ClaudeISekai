@@ -150,7 +150,7 @@ function tickStatuses(state, target) {
 function tickPlayerStatus(state, status, def) {
   const p = state.player;
   let dmg = Math.min(status.power, p.hp - (def.hpFloor || 0));
-  if (dmg <= 0) return;
+  if (dmg <= 0 || devCheat("god")) return;
   dmg = surviveKillingBlow(state, dmg);
   resetOutOfCombat(state);
   p.hp -= dmg;

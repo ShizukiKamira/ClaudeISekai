@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 
 const SETTINGS_KEY = "isekai_whispering_wood_settings";
-const SETTINGS_DEFAULTS = { master: 0.8, music: 0.5, sfx: 0.8, mute: false, shake: true, visuals: "full", lootRarity: "normal" };
+const SETTINGS_DEFAULTS = { master: 0.8, music: 0.5, sfx: 0.8, mute: false, shake: true, visuals: "full", lootRarity: "normal", devMode: false };
 
 const GameSettings = readSettings();
 
@@ -131,9 +131,10 @@ const SETTINGS_ROWS = [
   { key: "shake", label: "Screen shake" },
   { key: "visuals", label: "Visual effects", options: VISUALS },
   { key: "lootRarity", label: "Loot rarity", options: LOOT_RARITY },
+  { key: "devMode", label: "Dev mode" },
   { label: "Back" },
 ];
-const SETTINGS_ROW_H = 40;
+const SETTINGS_ROW_H = 38;
 const settingsUi = { cursor: 0, drag: null };
 
 function openSettingsPanel() {
@@ -146,9 +147,11 @@ function sliderValueAt(track, x) {
   return uiClamp((x - track.x) / track.w, 0, 1);
 }
 
-// Returns true once the player is done with the panel.
-function updateSettingsPanel(state) {
-  if (Input.cancelPressed()) {
+// Returns true once the player is done with the panel. In the menu the same
+// rows are a tab, with no way "back" and W and S left to the menu.
+function updateSettingsPanel(state, { inMenu = false } = {}) {
+  const rows = inMenu ? MENU_SETTINGS_ROWS : SETTINGS_ROWS;
+  if (!inMenu && Input.cancelPressed()) {
     playSound("menu_select");
     return true;
   }
@@ -160,7 +163,7 @@ function updateSettingsPanel(state) {
   if (settingsUi.drag) {
     const track = tracks.find((t) => t.key === settingsUi.drag);
     changeSetting(track.key, sliderValueAt({ x: track.x + 8, w: track.w - 16 }, Input.mousePos.x));
-    settingsUi.cursor = SETTINGS_ROWS.findIndex((r) => r.key === track.key);
+    settingsUi.cursor = rows.findIndex((r) => r.key === track.key);
     if (!Input.mouseIsDown) {
       settingsUi.drag = null;
       playSound("coin");
@@ -170,9 +173,9 @@ function updateSettingsPanel(state) {
   }
   if (uiHitAt(tracks, Input.clickPos)) Input.clickPos = null;
 
-  const { cursor, chosen } = updateUiList(SETTINGS_ROWS.length, settingsUi.cursor, state.uiHitboxes.settingsRows);
+  const { cursor, chosen } = updateUiList(rows.length, settingsUi.cursor, state.uiHitboxes.settingsRows, { letters: !inMenu });
   settingsUi.cursor = cursor;
-  const row = SETTINGS_ROWS[cursor];
+  const row = rows[cursor];
   const step = (Input.wasPressed("ArrowRight") || Input.wasPressed("KeyD") ? 1 : 0) - (Input.wasPressed("ArrowLeft") || Input.wasPressed("KeyA") ? 1 : 0);
   if (typeof GameSettings[row.key] === "number") {
     if (step) {
@@ -187,7 +190,10 @@ function updateSettingsPanel(state) {
       playSound("coin");
     }
   } else if (row.key) {
-    if (step || chosen >= 0) changeSetting(row.key, !GameSettings[row.key]);
+    if (step || chosen >= 0) {
+      changeSetting(row.key, !GameSettings[row.key]);
+      if (inMenu && row.key === "devMode") flashMenu(state, GameSettings.devMode ? "The Dev tab is in the menu now (` key)." : "Dev mode is off.");
+    }
   } else if (chosen >= 0) {
     return true;
   }
@@ -195,16 +201,21 @@ function updateSettingsPanel(state) {
 }
 
 function renderSettingsPanel(ctx, state) {
-  const w = 500, h = 514;
+  const w = 500, h = 536;
   const x = (canvas.width - w) / 2, y = (canvas.height - h) / 2;
   drawUiPanel(ctx, x, y, w, h);
   drawPixelText(ctx, "Settings", canvas.width / 2, y + 20, 3, { align: "center" });
 
+  renderSettingsRows(ctx, state, SETTINGS_ROWS, x, y + 60, w);
+  drawPanelHint(ctx, y + h - 14, "Up/Down choose   Left/Right adjust   Enter change   Esc back");
+}
+
+function renderSettingsRows(ctx, state, rows, x, y, w) {
   state.uiHitboxes.settingsRows = [];
   state.uiHitboxes.settingsTracks = [];
   ctx.save();
-  SETTINGS_ROWS.forEach((row, i) => {
-    const ry = y + 60 + i * SETTINGS_ROW_H;
+  rows.forEach((row, i) => {
+    const ry = y + i * SETTINGS_ROW_H;
     const selected = i === settingsUi.cursor;
     const box = { idx: i, x: x + 22, y: ry, w: w - 44, h: SETTINGS_ROW_H - 4 };
     state.uiHitboxes.settingsRows.push(box);
@@ -235,12 +246,26 @@ function renderSettingsPanel(ctx, state) {
       drawChoice(ctx, x + 218, ry + 6, 174, row.key === "visuals" && GameDisplay.struggling && value === "full" ? "Light (auto)" : row.options[value].label, selected);
     } else {
       drawToggle(ctx, x + 210, ry + 8, value);
+      if (row.key !== "devMode") return;
+      ctx.fillStyle = UI_DIM;
+      ctx.font = `12px ${UI_FONT}`;
+      ctx.fillText("Adds a tab of testing tools", x + 312, ry + 23);
     }
   });
   ctx.restore();
-  drawLootOdds(ctx, x + 22, y + 60 + SETTINGS_ROWS.length * SETTINGS_ROW_H + 6, w - 44);
-  drawPanelHint(ctx, y + h - 14, "Up/Down choose   Left/Right adjust   Enter change   Esc back");
+  drawLootOdds(ctx, x + 22, y + rows.length * SETTINGS_ROW_H + 6, w - 44);
 }
+
+const MENU_SETTINGS_ROWS = SETTINGS_ROWS.filter((row) => row.key);
+
+registerMenuTab({
+  id: "settings",
+  label: "Settings",
+  order: 50,
+  hint: "Up/Down choose   Left/Right adjust   Enter change",
+  update: (state) => updateSettingsPanel(state, { inMenu: true }),
+  render: (ctx, state) => renderSettingsRows(ctx, state, MENU_SETTINGS_ROWS, 120, 100, 560),
+});
 
 function drawSlider(ctx, track, value, selected, muted) {
   const x = track.x + 8, w = track.w - 16, cy = track.y + track.h / 2;
@@ -307,7 +332,7 @@ function drawLootOdds(ctx, x, y, w) {
   const rarities = Object.keys(RARITIES);
   rarities.forEach((id, i) => cell(RARITIES[id].label, i + 1, 0, RARITIES[id].color));
   ctx.font = `12px ${UI_FONT}`;
-  [["normal", "Monsters"], ["elite", "Elites"], ["boss", "Bosses"]].forEach(([rank, label], r) => {
+  [["normal", "Humanoids"], ["elite", "Elites"], ["boss", "Bosses"]].forEach(([rank, label], r) => {
     const { chance, rarity } = gearOdds(rank);
     const total = Object.values(rarity).reduce((sum, weight) => sum + weight, 0);
     ctx.textAlign = "left";
@@ -337,14 +362,15 @@ function drawPanelHint(ctx, y, text) {
 const CONTROLS_LIST = [
   { keys: "WASD / Arrows", text: "Move, in any of 8 directions", short: "move" },
   { keys: "F / Click", text: "Attack toward the mouse; cast a line at water", short: "attack" },
-  { keys: "1 - 9", text: "Use the skill or item in that hotbar slot", short: "skills" },
+  { keys: "1 - 9", text: "Use the skill or item in that hotbar slot", short: "hotbar" },
   { keys: "Q", text: "Dash (3 charges)", short: "dash" },
-  { keys: "C", text: "Crouch: slower, but harder to spot" },
-  { keys: "Enter / Space", text: "Talk, open, gather, loot, confirm", short: "interact" },
+  { keys: "C", text: "Crafting", short: "crafting" },
+  { keys: "V", text: "Crouch: slower, but harder to spot" },
+  { keys: "Enter / Space", text: "Talk, open, gather, loot (Space takes all)", short: "interact" },
   { keys: "Right-click", text: "More options; on the map, Auto navigate" },
   { keys: "I / Tab", text: "Menu (Q next tab, S save)", short: "menu" },
   { keys: "J", text: "Quest log; click a tracked quest for the way", short: "quests" },
-  { keys: "N", text: "Talents", short: "talents" },
+  { keys: "K", text: "Skills and talents", short: "skills" },
   { keys: "M", text: "Map of where you are", short: "map" },
   { keys: "Esc", text: "Pause; back out of anything open", short: "pause" },
 ];
@@ -390,10 +416,10 @@ function renderControlsPanel(ctx, state) {
 
   if (controlsUi.page === 0) {
     CONTROLS_LIST.forEach((c, i) => {
-      const ry = y + 66 + i * 29;
+      const ry = y + 62 + i * 27;
       if (i % 2 === 0) {
         ctx.fillStyle = "rgba(255,255,255,0.03)";
-        ctx.fillRect(x + 24, ry, w - 48, 29);
+        ctx.fillRect(x + 24, ry, w - 48, 27);
       }
       let kx = x + 34;
       c.keys.split(" / ").forEach((key) => { kx += drawKeyCap(ctx, key, kx, ry + 5) + 6; });

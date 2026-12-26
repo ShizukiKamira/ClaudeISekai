@@ -560,9 +560,16 @@ const EMBLEMS = {
     penRound(g, -10.6, -3.4, 2.4, 2.3, { fill: "#f4ecdc", width: 0.8 });
     for (const [x, c] of [[-17, "#d2604a"], [14, "#8a68b8"], [18, "#e2b43c"]]) penAt(g, x, 0, () => FLORA.flower(g, 9, c));
   },
-  home(g) {
-    penHouse(g, 0, 32, 25, "#8c5a34", { wall: "#dcb888", chimney: true });
-    penSmoke(g, 9.6, -28);
+  // A fallen star in a ring of flowers.
+  clearing(g) {
+    penRound(g, 0, -5, 17, 6.6, { fill: "#a9b878" });
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      penRound(g, Math.cos(a) * 17, -5 + Math.sin(a) * 6.6, 1.9, 1.8, { fill: i % 2 ? "#e8d06a" : "#d87a8a", width: 0.6 });
+    }
+    const point = (i) => { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 3.2 : 7.6; return [Math.cos(a) * r, -12 + Math.sin(a) * r]; };
+    penShape(g, Array.from({ length: 10 }, (_, i) => point(i)), { fill: "#f2dc8a", width: 1 });
+    for (const x of [-5, 0, 5]) penLine(g, [[x * 0.7 + 5, -23], [x + 9, -31]], 0.8, "#8a7a4a");
   },
   // A heron, minding its own business.
   lake(g) {
@@ -1326,7 +1333,7 @@ function* paintRooms(g, state, id, map, s) {
     for (let i = -1; i <= 1; i++) penLine(g, [[cx - Math.cos(a) * s * 0.7 - Math.sin(a) * i * 3, cy - Math.sin(a) * s * 0.7 + Math.cos(a) * i * 3], [cx + Math.cos(a) * s * 0.7 - Math.sin(a) * i * 3, cy + Math.sin(a) * s * 0.7 + Math.cos(a) * i * 3]], 0.7, "rgba(58,38,20,0.7)");
   }));
   yield;
-  const lit = id === "home";
+  const lit = LOCATIONS[id].lit;
   map.forEach((row, y) => row.forEach((tile, x) => {
     if (!floor(x, y)) return;
     g.fillStyle = tile === TILE.RUG ? "#c98a6a" : lit ? "#e2c48e" : "#e6dcc8";
@@ -1478,7 +1485,7 @@ function drawMapRibbon(g, title, note) {
 const EMBLEM_REACH = {
   guild: [31, 55], kelish: [33, 66], goods: [19, 44], smith: [19, 44], alchemist: [19, 44], hunter: [19, 44], windmill: [22, 52], temple: [25, 39], tree: [20, 46], bear: [25, 30],
   trailhead: [15, 24], gate: [20, 32], crypt: [28, 30], inn: [33, 36], camp: [25, 30], shrine: [27, 46], horns: [22, 35], lake: [14, 31], river: [30, 20], fountain: [18, 28], well: [11, 23],
-  orchard: [11, 15], pier: [14, 33], bridge: [20, 24], meadow: [21, 21], slime: [20, 33], swamp: [19, 33], web: [24, 35], ruin: [20, 29], home: [19, 45], farm: [21, 32], wheat: [22, 26],
+  orchard: [11, 15], pier: [14, 33], bridge: [20, 24], meadow: [21, 21], slime: [20, 33], swamp: [19, 33], web: [24, 35], ruin: [20, 29], clearing: [19, 31], farm: [21, 32], wheat: [22, 26],
 };
 
 const mapView = { id: null, zoom: 1, x: 0, y: 0, places: [], picked: null, sheet: null, stale: true, grab: null, note: null, floods: {} };
@@ -1539,12 +1546,12 @@ function clampMapView() {
 }
 
 // How clearly each tile is drawn, or null where nothing is hidden. Gates and
-// home are known to everyone.
+// the first clearing are known to everyone.
 const MAP_SKETCHED = 0.17;
 function revealMask(state, id) {
   const map = tilesOf(state, id), h = map.length, w = map[0].length;
   if (isWhollyKnown(id, w, h)) return null;
-  const grid = exploredGrid(state, id), known = placesIn(state, id).filter((p) => p.kind === "gate" || p.kind === "home" || p.kind === "door");
+  const grid = exploredGrid(state, id), known = placesIn(state, id).filter((p) => p.kind === "gate" || p.kind === "clearing" || p.kind === "door");
   let field = new Float32Array(w * h);
   for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) field[i] = gridHas(grid, x, y) || known.some((p) => Math.hypot(p.x - x, p.y - y) < 5.5) ? 1 : 0;
   for (let pass = 0; pass < 2; pass++) {
@@ -1633,7 +1640,7 @@ function layOutPlaces(state, g) {
     const emblem = emblemOf(p), spot = p.kind === "npc" || p.kind === "placed" || !REGIONS[v.id] ? { x: (p.x + 0.5) * s, y: (p.y + (p.kind === "npc" ? 0.5 : 0.95)) * s } : emblemSpot(p, s, chartW, chartH);
     const at = onSheet(spot.x / s, spot.y / s), [half, tall] = p.kind === "npc" ? [5 / k, 9 / k] : p.kind === "placed" ? [9 / k, 14 / k] : (emblem && EMBLEM_REACH[emblem]) || (emblem ? [18, 28] : [2, 6]);
     const box = { x: at.x - half * k, y: at.y - tall * k, w: half * 2 * k, h: tall * k };
-    return { ...p, emblem, at, box, met: !grid || p.kind === "gate" || p.kind === "home" || gridHas(grid, Math.round(p.x), Math.round(p.y)) || gridHas(grid, p.go.x, p.go.y) };
+    return { ...p, emblem, at, box, met: !grid || p.kind === "gate" || p.kind === "clearing" || gridHas(grid, Math.round(p.x), Math.round(p.y)) || gridHas(grid, p.go.x, p.go.y) };
   });
   // Nor what is pinned to the map, nor whoever is reading it.
   const drawn = v.places.filter((p) => p.emblem && p.kind !== "placed"), taken = [];

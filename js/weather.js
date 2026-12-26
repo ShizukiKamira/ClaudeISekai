@@ -100,7 +100,7 @@ function quenchThirst(state, amount, text) {
 
 function fillFlask(state, itemId, text) {
   removeItem(state, "empty_flask", 1);
-  addItem(state, itemId, 1);
+  gainItems(state, [{ item: itemId, qty: 1 }]);
   playSound("drink");
   flashWorld(state, text);
   logEvent(state, text, "loot");
@@ -139,7 +139,7 @@ function fillCanFromHolder(state, obj) {
 function takeFlask(state, obj) {
   const full = waterIn(obj) >= 1;
   state.placedObjects = state.placedObjects.filter((o) => o !== obj);
-  addItem(state, full ? "fresh_water" : "empty_flask", 1);
+  gainItems(state, [{ item: full ? "fresh_water" : "empty_flask", qty: 1 }]);
   flashWorld(state, full ? "You pick up a flask of clean rainwater." : "You pick up the flask. It is still empty.");
 }
 

@@ -106,8 +106,8 @@ function shortNumber(n) {
 
 // Points waiting to be spent, and the menu tab that spends them.
 function unspentPointsHint(player) {
-  if (player.statPoints > 0) return { text: `+${player.statPoints} stats`, tab: "profile" };
-  if (player.talentPoints > 0) return { text: `+${player.talentPoints} talent${player.talentPoints > 1 ? "s" : ""}`, tab: "talents" };
+  if (player.statPoints > 0) return { text: `+${player.statPoints} stats`, tab: "status" };
+  if (player.talentPoints > 0) return { text: `+${player.talentPoints} talent${player.talentPoints > 1 ? "s" : ""}`, tab: "skills" };
   return null;
 }
 
@@ -153,7 +153,7 @@ function renderStatusBox(ctx, state) {
   const { x, y, w, h } = STATUS_BOX;
   const cls = CLASSES[p.class];
   const hint = unspentPointsHint(p);
-  state.uiHitboxes.hudButtons = [{ ...STATUS_BOX, run: (s) => openMenuTab(s, hint ? hint.tab : "profile") }];
+  state.uiHitboxes.hudButtons = [{ ...STATUS_BOX, run: (s) => openMenuTab(s, hint ? hint.tab : "status") }];
 
   ctx.save();
   drawUiPanel(ctx, x, y, w, h, { fill: HUD_PANEL, corner: 8 });
@@ -287,7 +287,7 @@ function renderStatusEffects(ctx, state) {
   const icons = active
     .map((s) => ({ id: s.id, def: STATUS_DEFS[s.id], left: s.until - now }))
     .sort((a, b) => (b.def.buff ? 1 : 0) - (a.def.buff ? 1 : 0));
-  if (p.crouching) icons.unshift({ id: "crouch", def: { label: "Crouching (C to stand)", color: "#7cd68a", buff: true }, left: null });
+  if (p.crouching) icons.unshift({ id: "crouch", def: { label: "Crouching (V to stand)", color: "#7cd68a", buff: true }, left: null });
 
   const size = STATUS_ICON_SIZE, y = STATUS_BOX.y + STATUS_BOX.h + 6;
   let hovered = null;

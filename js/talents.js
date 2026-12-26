@@ -2,7 +2,8 @@
 // Talents: one point per level from level 2, spent in three branches per
 // class. Plain numbers are fed to playerBonus through `stats`; talents that
 // change a skill are read by that skill's params (classskills.js) through
-// talentRank, and the reactive ones are handled further down.
+// talentRank, and the reactive ones are handled further down. They are spent in
+// the Skills tab (skilltree.js).
 // ---------------------------------------------------------------------------
 
 // Points already spent in a branch before each of its tiers opens.
@@ -141,7 +142,7 @@ function branchPoints(player, branch) {
 // the level, so a save from before talents existed gets every point it would
 // have earned.
 function syncTalentPoints(player) {
-  player.talentPoints = player.level - 1 - talentTrees(player).reduce((sum, b) => sum + branchPoints(player, b), 0);
+  player.talentPoints = player.level - 1 + (player.bonusTalentPoints || 0) - talentTrees(player).reduce((sum, b) => sum + branchPoints(player, b), 0);
 }
 
 GameEvents.on("levelUp", (state) => syncTalentPoints(state.player));
@@ -281,197 +282,4 @@ GameEvents.on("monsterKilled", (state, { monster }) => {
     strikeMonster(state, m, { mult: 0.9, light: true, knockback: 0.3, from: { x, y } });
     applyPlayerPoison(state, p, m, skillParams(p, findClassSkillById("ranger", "poison_arrow")).poison);
   }
-});
-
-// ---------------------------------------------------------------------------
-// Talents tab
-// ---------------------------------------------------------------------------
-
-const TALENT_CELL = 36;
-const TALENT_TIER_H = 56;
-const RESPEC_CONFIRM_MS = 3000;
-
-let talentHover = null; // the cell under the cursor as of the last frame
-let respecArmedUntil = 0; // performance.now() time the second, confirming click still counts
-
-function flatTalents(player) {
-  return talentTrees(player).flatMap((branch) => branch.talents);
-}
-
-function updateTalentsTab(state) {
-  const p = state.player;
-  const talents = flatTalents(p);
-  if (!talents.length) return;
-  const perBranch = talentTrees(p)[0].talents.length;
-  const row = state.menuCursor % perBranch;
-  if (Input.wasPressed("ArrowRight")) state.menuCursor = (state.menuCursor + perBranch) % talents.length;
-  if (Input.wasPressed("ArrowLeft")) state.menuCursor = (state.menuCursor - perBranch + talents.length) % talents.length;
-  if (Input.wasPressed("ArrowDown") && row < perBranch - 1) state.menuCursor += 1;
-  if (Input.wasPressed("ArrowUp") && row > 0) state.menuCursor -= 1;
-  state.menuCursor = Math.min(state.menuCursor, talents.length - 1);
-  if (Input.confirmPressed()) learnTalent(state, talents[state.menuCursor].id);
-
-  if (!Input.clickPos) return;
-  const { x, y } = Input.clickPos;
-  const cell = (state.uiHitboxes.talentCells || []).find((b) => pointInRect(x, y, b));
-  const respec = (state.uiHitboxes.talentRespec || []).find((b) => pointInRect(x, y, b));
-  if (cell) {
-    state.menuCursor = cell.idx;
-    learnTalent(state, cell.talent.id);
-  } else if (respec) {
-    if (performance.now() < respecArmedUntil) {
-      respecArmedUntil = 0;
-      respecTalents(state);
-    } else {
-      respecArmedUntil = performance.now() + RESPEC_CONFIRM_MS;
-    }
-  }
-  Input.clickPos = null;
-}
-
-function renderTalentCell(ctx, state, talent, branch, idx, cx, y, focused) {
-  const p = state.player;
-  const rank = talentRank(p, talent.id);
-  const open = branchPoints(p, branch) >= TALENT_TIER_POINTS[talent.tier];
-  const learnable = !talentBlocker(p, talent.id);
-  const x = cx - TALENT_CELL / 2;
-
-  ctx.fillStyle = rank ? "rgba(40,52,38,0.95)" : "rgba(14,20,15,0.95)";
-  ctx.fillRect(x, y, TALENT_CELL, TALENT_CELL);
-  ctx.save();
-  if (!open) ctx.globalAlpha = 0.25;
-  else if (!rank) ctx.globalAlpha = learnable ? 0.75 : 0.45;
-  drawTalentIcon(ctx, talent.icon, cx, y + TALENT_CELL / 2, 24);
-  ctx.restore();
-  ctx.strokeStyle = focused ? "#ffffff" : rank >= talent.max ? "#e8c97a" : rank || learnable ? branch.color : "rgba(138,154,138,0.45)";
-  ctx.lineWidth = focused || rank >= talent.max ? 2 : 1.25;
-  ctx.strokeRect(x, y, TALENT_CELL, TALENT_CELL);
-
-  const badge = `${rank}/${talent.max}`;
-  ctx.font = "bold 9px 'Segoe UI', sans-serif";
-  const bw = Math.ceil(ctx.measureText(badge).width) + 6;
-  ctx.fillStyle = "#0b100c";
-  ctx.fillRect(x + TALENT_CELL - bw + 5, y + TALENT_CELL - 9, bw, 12);
-  ctx.fillStyle = rank >= talent.max ? "#e8c97a" : rank ? "#7cd68a" : "#9aa89a";
-  ctx.fillText(badge, x + TALENT_CELL - bw + 8, y + TALENT_CELL);
-
-  ctx.textAlign = "center";
-  ctx.fillStyle = open ? "#cfd8cf" : "#6d7a6d";
-  drawFitted(ctx, talent.name, cx, y + TALENT_CELL + 12, 94, 10);
-  ctx.textAlign = "left";
-  // Generous enough to catch the name as well as the icon.
-  state.uiHitboxes.talentCells.push({ talent, branch, idx, x: cx - 47, y: y - 2, w: 94, h: TALENT_CELL + 17 });
-}
-
-function renderTalentBranch(ctx, state, branch, firstIdx, focusIdx, x, y, w, h) {
-  const p = state.player;
-  const spent = branchPoints(p, branch);
-  ctx.fillStyle = "rgba(20,28,20,0.6)";
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = "rgba(232,201,122,0.3)";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x, y, w, h);
-  ctx.fillStyle = branch.color;
-  ctx.fillRect(x, y, w, 3);
-  drawFitted(ctx, branch.name, x + 10, y + 20, w - 60, 14, "bold");
-  ctx.fillStyle = "#cfd8cf";
-  ctx.font = "12px 'Segoe UI', sans-serif";
-  ctx.textAlign = "right";
-  ctx.fillText(String(spent), x + w - 10, y + 20);
-  ctx.textAlign = "left";
-
-  const top = y + 32;
-  const cx = x + w / 2;
-  for (let tier = 1; tier < TALENT_TIER_POINTS.length; tier++) {
-    const open = spent >= TALENT_TIER_POINTS[tier];
-    ctx.fillStyle = open ? branch.color : "rgba(138,154,138,0.4)";
-    ctx.fillRect(cx - 1, top + tier * TALENT_TIER_H - 5, 3, 5);
-    if (open) continue;
-    ctx.font = "10px 'Segoe UI', sans-serif";
-    ctx.fillStyle = "#8a9a8a";
-    ctx.fillText(`${TALENT_TIER_POINTS[tier]} pts`, x + 10, top + tier * TALENT_TIER_H + 22);
-  }
-  branch.talents.forEach((talent, i) => {
-    const mates = branch.talents.filter((t) => t.tier === talent.tier);
-    const offset = (mates.indexOf(talent) - (mates.length - 1) / 2) * 96;
-    renderTalentCell(ctx, state, talent, branch, firstIdx + i, cx + offset, top + talent.tier * TALENT_TIER_H, firstIdx + i === focusIdx);
-  });
-}
-
-function renderTalentDetail(ctx, state, talent, x, y, w, h) {
-  const p = state.player;
-  const rank = talentRank(p, talent.id);
-  ctx.fillStyle = "rgba(10,14,12,0.85)";
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = "rgba(232,201,122,0.4)";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x, y, w, h);
-  ctx.fillStyle = "#e8c97a";
-  drawFitted(ctx, `${talent.name}  ${rank}/${talent.max}`, x + 12, y + 18, w / 2 - 20, 13, "bold");
-
-  const blocker = talentBlocker(p, talent.id);
-  ctx.textAlign = "right";
-  ctx.fillStyle = blocker ? (rank >= talent.max ? "#e8c97a" : "#e88a5a") : "#7cd68a";
-  drawFitted(ctx, blocker || "Click or press Enter to learn", x + w - 12, y + 18, w / 2 - 12, 12);
-  ctx.textAlign = "left";
-
-  ctx.font = "12px 'Segoe UI', sans-serif";
-  let ty = y + 36;
-  if (rank) {
-    ctx.fillStyle = "#dbe3db";
-    ty = drawWrapped(ctx, talent.describe(rank), x + 12, ty, w - 24, 15);
-  }
-  if (rank < talent.max) {
-    ctx.fillStyle = rank ? "#9ac8a2" : "#dbe3db";
-    drawWrapped(ctx, `${rank ? "Next: " : ""}${talent.describe(rank + 1)}`, x + 12, ty, w - 24, 15);
-  }
-}
-
-function renderTalentsTab(ctx, state, x, y, w, h) {
-  const p = state.player;
-  const trees = talentTrees(p);
-  state.uiHitboxes.talentCells = [];
-  state.uiHitboxes.talentRespec = [];
-  if (!trees.length) return;
-
-  const left = p.talentPoints;
-  ctx.fillStyle = left > 0 ? "#f6d97a" : "#8a9a8a";
-  drawFitted(ctx, left > 0 ? `${left} talent point${left === 1 ? "" : "s"} to spend` : "No talent points to spend", x, y + 15, w - 220, 14, "bold");
-
-  if (Object.keys(p.talents).length) {
-    const armed = performance.now() < respecArmedUntil;
-    const box = { x: x + w - 190, y: y - 2, w: 190, h: 24 };
-    ctx.fillStyle = armed ? "rgba(232,79,79,0.25)" : "rgba(232,201,122,0.12)";
-    ctx.fillRect(box.x, box.y, box.w, box.h);
-    ctx.strokeStyle = armed ? "#e84f4f" : "rgba(232,201,122,0.5)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(box.x, box.y, box.w, box.h);
-    ctx.textAlign = "center";
-    ctx.fillStyle = p.gold >= respecCost(p) ? "#f2f2ec" : "#8a9a8a";
-    drawFitted(ctx, armed ? "Click again to reset" : `Reset talents (${respecCost(p)} gold)`, box.x + box.w / 2, box.y + 16, box.w - 12, 12);
-    ctx.textAlign = "left";
-    state.uiHitboxes.talentRespec.push(box);
-  }
-
-  const gap = 14, colW = (w - gap * (trees.length - 1)) / trees.length;
-  const perBranch = trees[0].talents.length;
-  const top = y + 30, treeH = 32 + TALENT_TIER_H * TALENT_TIER_POINTS.length + 2;
-  const talents = flatTalents(p);
-  // Last frame's cells decide the hover, so the highlight and the text agree.
-  const hovered = talentHover && pointInRect(Input.mousePos.x, Input.mousePos.y, talentHover) ? talentHover.idx : -1;
-  const focus = hovered >= 0 ? hovered : Math.min(state.menuCursor, talents.length - 1);
-  trees.forEach((branch, i) => renderTalentBranch(ctx, state, branch, i * perBranch, focus, x + i * (colW + gap), top, colW, treeH));
-  talentHover = state.uiHitboxes.talentCells.find((b) => pointInRect(Input.mousePos.x, Input.mousePos.y, b)) || null;
-
-  renderTalentDetail(ctx, state, talents[focus], x, top + treeH + 8, w, h - (top - y) - treeH - 8);
-}
-
-registerMenuTab({
-  id: "talents",
-  label: "Talents",
-  order: 25,
-  hotkey: "KeyN",
-  hint: "Arrows and Enter, or click a talent",
-  update: updateTalentsTab,
-  render: renderTalentsTab,
 });

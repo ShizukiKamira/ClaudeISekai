@@ -10,8 +10,8 @@
 
 const ITEMS = {
   potion: {
-    name: "Potion",
-    desc: "A mild herbal tonic.",
+    name: "Low Quality Healing Potion",
+    desc: "Cloudy, with bits in. It stops the bleeding.",
     type: "consumable",
     category: "items",
     heal: 30,
@@ -19,8 +19,8 @@ const ITEMS = {
     leavesFlask: true,
   },
   hi_potion: {
-    name: "Hi-Potion",
-    desc: "A strong restorative with a peppery kick.",
+    name: "Mid Quality Healing Potion",
+    desc: "Strained twice, with a peppery kick.",
     type: "consumable",
     category: "items",
     heal: 80,
@@ -28,7 +28,7 @@ const ITEMS = {
     leavesFlask: true,
   },
   ether: {
-    name: "Ether",
+    name: "Low Quality Mana Potion",
     desc: "Cold and faintly luminous. It hums on the tongue.",
     type: "consumable",
     category: "items",
@@ -148,6 +148,7 @@ const ITEMS = {
     type: "misc",
     category: "misc",
     value: 20,
+    quest: true,
   },
   stick: {
     name: "Stick",
@@ -594,14 +595,71 @@ const ITEMS = {
     name: "Venison", desc: "A dark, heavy cut. Better roasted over a fire.",
     type: "consumable", category: "items", restoreHunger: 40, value: 16,
   },
+  game_meat: {
+    name: "Game Meat", desc: "Wolf, boar or bear. It all roasts the same.",
+    type: "consumable", category: "items", restoreHunger: 30, poisonChance: 0.15, value: 10,
+  },
+  rusted_scrap: {
+    name: "Rusted Scrap", desc: "Flakes of old armour. It still smelts.",
+    type: "material", category: "ingredients", value: 12,
+  },
   // --- alchemy ---
+  high_potion: {
+    name: "High Quality Healing Potion", desc: "Clear as glass and red all the way down.",
+    type: "consumable", category: "items", heal: 140, value: 80, leavesFlask: true, rarity: "uncommon",
+  },
   grand_potion: {
-    name: "Grand Potion", desc: "The sort of brew alchemists sell to people with better armour.",
-    type: "consumable", category: "items", heal: 200, value: 120, leavesFlask: true, rarity: "uncommon",
+    name: "Grand Quality Healing Potion", desc: "The sort of brew alchemists sell to people with better armour.",
+    type: "consumable", category: "items", heal: 220, value: 130, leavesFlask: true, rarity: "rare",
+  },
+  holy_potion: {
+    name: "Holy Quality Healing Potion", desc: "It gives off its own light. Nobody sells these. They are brewed once, or taken from something that had no right to it.",
+    type: "consumable", category: "items", heal: 400, cures: ["poison"], value: 320, leavesFlask: true, rarity: "epic",
+  },
+  mid_ether: {
+    name: "Mid Quality Mana Potion", desc: "The hum has settled into a note.",
+    type: "consumable", category: "items", restoreMp: 35, value: 40, leavesFlask: true,
+  },
+  high_ether: {
+    name: "High Quality Mana Potion", desc: "Hold it up and you can read by it.",
+    type: "consumable", category: "items", restoreMp: 60, value: 75, leavesFlask: true, rarity: "uncommon",
   },
   grand_ether: {
-    name: "Grand Ether", desc: "Distilled moonlight, or near enough.",
-    type: "consumable", category: "items", restoreMp: 60, value: 80, leavesFlask: true, rarity: "uncommon",
+    name: "Grand Quality Mana Potion", desc: "Distilled moonlight, or near enough.",
+    type: "consumable", category: "items", restoreMp: 95, value: 120, leavesFlask: true, rarity: "rare",
+  },
+  holy_ether: {
+    name: "Holy Quality Mana Potion", desc: "It is very quiet around this bottle. Nobody sells these.",
+    type: "consumable", category: "items", restoreMp: 180, value: 280, leavesFlask: true, rarity: "epic",
+  },
+  // Draughts change what the drinker can do rather than what they have left.
+  might_draught: {
+    name: "Draught of Might", desc: "Ground horn in strong spirits. Your knuckles itch.",
+    type: "consumable", category: "items", draught: true, verb: "drink", buff: { id: "mighty", ms: 180000 }, value: 90, leavesFlask: true, rarity: "uncommon",
+  },
+  ironhide_draught: {
+    name: "Ironhide Draught", desc: "It sets like plaster on the way down, and then your skin does too.",
+    type: "consumable", category: "items", draught: true, verb: "drink", buff: { id: "ironhide", ms: 180000 }, value: 85, leavesFlask: true, rarity: "uncommon",
+  },
+  swift_draught: {
+    name: "Swiftfoot Draught", desc: "Pell recommends not standing near furniture.",
+    type: "consumable", category: "items", draught: true, verb: "drink", buff: { id: "swiftfoot", ms: 180000 }, value: 70, leavesFlask: true, rarity: "uncommon",
+  },
+  hawkeye_draught: {
+    name: "Hawkeye Draught", desc: "Everything gets sharp edges. So do you.",
+    type: "consumable", category: "items", draught: true, verb: "drink", buff: { id: "hawkeye", ms: 180000 }, value: 80, leavesFlask: true, rarity: "uncommon",
+  },
+  sage_draught: {
+    name: "Sage's Draught", desc: "Your thoughts arrive before you do.",
+    type: "consumable", category: "items", draught: true, verb: "drink", buff: { id: "sagacious", ms: 180000 }, value: 80, leavesFlask: true, rarity: "uncommon",
+  },
+  troll_draught: {
+    name: "Troll's Blood Draught", desc: "No troll was involved. Pell says the name sells better than \"rotwood sap\".",
+    type: "consumable", category: "items", draught: true, verb: "drink", buff: { id: "trollblood", ms: 180000 }, value: 75, leavesFlask: true, rarity: "uncommon",
+  },
+  fortune_draught: {
+    name: "Fortune Draught", desc: "Tastes of coins. It is mostly the way you look at things afterwards.",
+    type: "consumable", category: "items", draught: true, verb: "drink", buff: { id: "fortunate", ms: 300000 }, value: 95, leavesFlask: true, rarity: "uncommon",
   },
   antidote: {
     name: "Antidote", desc: "Bitter enough to frighten the venom out.",
@@ -619,6 +677,10 @@ const ITEMS = {
   roast_venison: {
     name: "Roast Venison", desc: "Rich and bloody. Your sword arm feels heavier, in a good way.",
     type: "consumable", category: "items", restoreHunger: 70, buff: { id: "vigorous", ms: 300000 }, value: 34,
+  },
+  roast_game: {
+    name: "Roast Game", desc: "Smoke, fat and salt. You could walk all night on it.",
+    type: "consumable", category: "items", restoreHunger: 60, buff: { id: "hearty", ms: 300000 }, value: 24,
   },
   grilled_fish: {
     name: "Grilled Fish", desc: "Smoky and light. You feel quick on your feet.",
@@ -787,27 +849,44 @@ const CRAFTING_RECIPES = [
 
   // --- alchemy ---
   {
-    id: "potion_brew", group: "alchemy", name: "Potion", result: "potion", resultQty: 1, requiresTable: true,
+    id: "potion_brew", group: "alchemy", name: "Low Quality Healing Potion", result: "potion", resultQty: 1, requiresTable: true,
     altIngredients: [
       [{ item: "slime_gel", qty: 2 }, { item: "empty_flask", qty: 1 }],
       [{ item: "healing_herb", qty: 3 }, { item: "empty_flask", qty: 1 }],
     ],
   },
   {
-    id: "hi_potion_brew", group: "alchemy", name: "Hi-Potion", result: "hi_potion", resultQty: 1, requiresTable: true,
+    id: "hi_potion_brew", group: "alchemy", name: "Mid Quality Healing Potion", result: "hi_potion", resultQty: 1, requiresTable: true,
     altIngredients: [
       [{ item: "slime_gel", qty: 2 }, { item: "wolf_fang", qty: 1 }, { item: "empty_flask", qty: 1 }],
       [{ item: "healing_herb", qty: 2 }, { item: "moonleaf", qty: 1 }, { item: "empty_flask", qty: 1 }],
     ],
   },
   {
-    id: "grand_potion_brew", group: "alchemy", name: "Grand Potion", result: "grand_potion", resultQty: 1, requiresTable: true,
-    ingredients: [{ item: "healing_herb", qty: 4 }, { item: "moonleaf", qty: 2 }, { item: "slime_gel", qty: 2 }, { item: "empty_flask", qty: 1 }],
+    id: "high_potion_brew", group: "alchemy", name: "High Quality Healing Potion", result: "high_potion", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "healing_herb", qty: 3 }, { item: "moonleaf", qty: 1 }, { item: "slime_gel", qty: 2 }, { item: "empty_flask", qty: 1 }],
   },
-  { id: "ether_brew", group: "alchemy", name: "Ether", result: "ether", resultQty: 1, requiresTable: true, ingredients: [{ item: "moonleaf", qty: 2 }, { item: "empty_flask", qty: 1 }] },
   {
-    id: "grand_ether_brew", group: "alchemy", name: "Grand Ether", result: "grand_ether", resultQty: 1, requiresTable: true,
-    ingredients: [{ item: "moonleaf", qty: 2 }, { item: "wisp_dust", qty: 2 }, { item: "empty_flask", qty: 1 }],
+    id: "grand_potion_brew", group: "alchemy", name: "Grand Quality Healing Potion", result: "grand_potion", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "healing_herb", qty: 5 }, { item: "moonleaf", qty: 2 }, { item: "slime_gel", qty: 3 }, { item: "empty_flask", qty: 1 }],
+  },
+  {
+    id: "holy_potion_brew", group: "alchemy", name: "Holy Quality Healing Potion", result: "holy_potion", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "grand_potion", qty: 1 }, { item: "wisp_dust", qty: 3 }, { item: "arcane_dust", qty: 3 }, { item: "elder_bark", qty: 1 }],
+  },
+  { id: "ether_brew", group: "alchemy", name: "Low Quality Mana Potion", result: "ether", resultQty: 1, requiresTable: true, ingredients: [{ item: "moonleaf", qty: 2 }, { item: "empty_flask", qty: 1 }] },
+  { id: "mid_ether_brew", group: "alchemy", name: "Mid Quality Mana Potion", result: "mid_ether", resultQty: 1, requiresTable: true, ingredients: [{ item: "moonleaf", qty: 3 }, { item: "empty_flask", qty: 1 }] },
+  {
+    id: "high_ether_brew", group: "alchemy", name: "High Quality Mana Potion", result: "high_ether", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "moonleaf", qty: 2 }, { item: "wisp_dust", qty: 1 }, { item: "empty_flask", qty: 1 }],
+  },
+  {
+    id: "grand_ether_brew", group: "alchemy", name: "Grand Quality Mana Potion", result: "grand_ether", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "moonleaf", qty: 3 }, { item: "wisp_dust", qty: 2 }, { item: "empty_flask", qty: 1 }],
+  },
+  {
+    id: "holy_ether_brew", group: "alchemy", name: "Holy Quality Mana Potion", result: "holy_ether", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "grand_ether", qty: 1 }, { item: "wisp_dust", qty: 3 }, { item: "arcane_dust", qty: 3 }, { item: "elder_bark", qty: 1 }],
   },
   {
     id: "antidote_brew", group: "alchemy", name: "Antidote", result: "antidote", resultQty: 1, requiresTable: true,
@@ -816,25 +895,54 @@ const CRAFTING_RECIPES = [
       [{ item: "venom_sac", qty: 1 }, { item: "empty_flask", qty: 1 }],
     ],
   },
+  {
+    id: "might_draught_brew", group: "alchemy", name: "Draught of Might", result: "might_draught", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "gore_horn", qty: 1 }, { item: "healing_herb", qty: 2 }, { item: "empty_flask", qty: 1 }],
+  },
+  {
+    id: "ironhide_draught_brew", group: "alchemy", name: "Ironhide Draught", result: "ironhide_draught", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "bone_shard", qty: 3 }, { item: "stone", qty: 3 }, { item: "empty_flask", qty: 1 }],
+  },
+  {
+    id: "swift_draught_brew", group: "alchemy", name: "Swiftfoot Draught", result: "swift_draught", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "wolf_fang", qty: 2 }, { item: "moonleaf", qty: 1 }, { item: "empty_flask", qty: 1 }],
+  },
+  {
+    id: "hawkeye_draught_brew", group: "alchemy", name: "Hawkeye Draught", result: "hawkeye_draught", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "venom_sac", qty: 1 }, { item: "moonleaf", qty: 1 }, { item: "empty_flask", qty: 1 }],
+  },
+  {
+    id: "sage_draught_brew", group: "alchemy", name: "Sage's Draught", result: "sage_draught", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "wisp_dust", qty: 1 }, { item: "moonleaf", qty: 1 }, { item: "berry", qty: 2 }, { item: "empty_flask", qty: 1 }],
+  },
+  {
+    id: "troll_draught_brew", group: "alchemy", name: "Troll's Blood Draught", result: "troll_draught", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "rotwood_heart", qty: 1 }, { item: "healing_herb", qty: 2 }, { item: "empty_flask", qty: 1 }],
+  },
+  {
+    id: "fortune_draught_brew", group: "alchemy", name: "Fortune Draught", result: "fortune_draught", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "arcane_dust", qty: 2 }, { item: "berry", qty: 4 }, { item: "empty_flask", qty: 1 }],
+  },
 ];
 
-const MERCHANT_STOCK = [
-  "potion", "hi_potion", "ether", "iron_sword", "bronze_sword", "wooden_staff", "magic_staff_1", "short_bow", "traveler_charm",
-  "stick", "flint", "log", "stone", "iron_ore", "copper_ore", "axe", "pickaxe", "bridge", "berry", "roast_venison",
-  "furnace", "iron_ingot", "copper_ingot", "crafting_table", "basic_trap", "fishing_rod", "chest", "empty_flask",
-];
-
-// Named merchant inventories; an NPC opens one with `shop: "<id>"`. The smith
-// also rotates generated gear through his - see smithRotation in gear.js.
+// Named merchant inventories; an NPC opens one with `shop: "<id>"`. Each keeps
+// to their own trade: the store has tools, food and supplies, the smith metal
+// and gear, the alchemist everything that comes in a bottle. The smith also
+// rotates generated gear through his - see smithRotation in gear.js.
 const SHOP_STOCKS = {
-  general: MERCHANT_STOCK,
+  general: [
+    "axe", "pickaxe", "hoe", "fishing_rod", "basic_trap", "crafting_table", "furnace", "campfire", "chest", "bridge",
+    "berry", "bread", "baked_potato", "roast_venison", "purified_water", "empty_flask", "wooden_bucket", "watering_can", "rain_barrel",
+    "stick", "log", "stone", "flint", "traveler_charm",
+  ],
   smith: [
     "bronze_sword", "iron_sword", "short_bow", "hunter_bow", "wooden_staff", "magic_staff_1",
     "copper_helm", "iron_helm", "leather_vest", "iron_mail", "leather_boots", "iron_greaves",
     "iron_ore", "copper_ore", "iron_ingot", "copper_ingot", "boar_hide", "whetstone", "pickaxe",
   ],
   alchemist: [
-    "potion", "hi_potion", "grand_potion", "ether", "grand_ether", "antidote", "purified_water",
+    "potion", "hi_potion", "high_potion", "grand_potion", "ether", "mid_ether", "high_ether", "grand_ether", "antidote",
+    "might_draught", "ironhide_draught", "swift_draught", "hawkeye_draught", "sage_draught", "troll_draught", "fortune_draught",
     "healing_herb", "moonleaf", "slime_gel", "sand", "empty_flask",
   ],
 };
@@ -845,9 +953,16 @@ function buyPrice(itemId) {
   return ITEMS[itemId].value || 0;
 }
 
+// Something a story needs and the world holds only one of. It can't be sold,
+// salvaged or thrown away.
+function isQuestItem(itemId) {
+  const data = ITEMS[itemId];
+  return !!data && (data.type === "quest" || !!data.quest);
+}
+
 function canSell(itemId) {
   const data = ITEMS[itemId];
-  return !!data && data.type !== "currency" && data.type !== "quest" && (data.value > 0 || data.sell > 0);
+  return !!data && data.type !== "currency" && !isQuestItem(itemId) && (data.value > 0 || data.sell > 0);
 }
 
 function sellPrice(itemId) {

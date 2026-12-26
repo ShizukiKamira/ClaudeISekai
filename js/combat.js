@@ -381,7 +381,7 @@ function attemptParry(player, incomingDmg) {
 // `damageReduction` bonus cuts the hit before armour does.
 function damagePlayer(state, rawAtk, { source = null, text = "", knockback = true, canParry = true } = {}) {
   const p = state.player;
-  if (state.mode === "GAMEOVER" || p.hp <= 0) return 0;
+  if (state.mode === "GAMEOVER" || p.hp <= 0 || devCheat("god")) return 0;
   const [px, py] = entityCenter(p);
 
   if (gameNow() < p.invulnerableUntil) {
@@ -470,6 +470,7 @@ function combatRank(monster) {
 // player by default).
 function damageMonster(state, monster, dmg, { crit = false, periodic = false, statusId = null, light = false, knockback = 1, from = null } = {}) {
   if (monster.currentHp <= 0) return; // already dead this tick - never double-process a kill
+  if (devCheat("oneHit")) dmg = Math.max(dmg, monster.currentHp);
   monster.currentHp = Math.max(0, monster.currentHp - dmg);
   monster.hitFlashUntil = gameNow() + 150;
   const [mx, my] = entityCenter(monster);

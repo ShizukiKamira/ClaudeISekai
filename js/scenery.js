@@ -1279,7 +1279,7 @@ Object.assign(HOUSE_TRADES, {
     front(g, b, lit) {
       const bottom = ROOF_RISE + 8 + b.h * TILE_ART, wallTop = bottom - 28, doorX = HOUSE_PAD + b.door * TILE_ART + 10;
       paintDormer(g, HOUSE_PAD + (b.w - 4) * TILE_ART, wallTop + 4 - DORMER_UP, 0, lit);
-      // A board on an iron arm: a sleeping otter and a mug.
+      // A board on an iron arm: a bed, a sword leaning on it, and a mug.
       const x = doorX + 16, y = wallTop - 11;
       g.rect(x - 2, y - 3, 30, 2, INK);
       g.rect(x + 2, y - 1, 1, 3, INK);
@@ -1287,7 +1287,7 @@ Object.assign(HOUSE_TRADES, {
       g.rect(x - 1, y + 1, 27, 15, OBJECT_WOOD[0]);
       g.rect(x, y + 2, 25, 13, col("#2f5a4c"));
       g.rect(x, y + 2, 25, 1, col("#5a9a7c"));
-      g.stamp(x + 2, y + 5, ["....oooooo....", "..oooooooooo..", ".ooooooooooooo", "okoobbbboooo.o", "ooobbbbbbb....", ".ooooooooo...."], { o: col("#b5773f"), b: col("#e8c99a"), k: INK });
+      g.stamp(x + 2, y + 5, ["w............s", "w.........s.s.", "wppbbbbbbbbs.w", "wppbbbbbbbbbbw", "wwwwwwwwwwwwww", "w............w"], { w: col("#b5773f"), p: WHITE, b: col("#b8433f"), s: STEEL[4] });
       g.stamp(x + 18, y + 5, ["fffff.", "yyyyyh", "yyyyyh", "yyyyy.", "yyyyy."], { f: WHITE, y: col("#f0b63c"), h: col("#d8c9a0") });
     },
   },

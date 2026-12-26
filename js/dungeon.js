@@ -101,7 +101,7 @@ GameEvents.on("locationEntered", (state, { id }) => {
 ITEMS.crypt_key = {
   name: "Hollow Key",
   desc: "Black iron, cold enough to ache. It opens the gate to the Hollow King's hall.",
-  type: "misc", category: "misc", value: 0,
+  type: "misc", category: "misc", value: 0, quest: true,
 };
 
 GameEvents.on("monsterKilled", (state, { monster }) => {
@@ -139,21 +139,12 @@ function openTreasureChest(state, obj) {
     return;
   }
   obj.type = "treasure_chest_open";
-  const found = [`${chest.gold} gold`];
-  addItem(state, "gold", chest.gold);
-  if (typeof createGearItem === "function") {
-    const itemId = createGearItem({ level: chest.level, rarity: rollWeighted(gearOdds("elite", chest.rarity).rarity), classId: state.player.class });
-    addItem(state, itemId, 1);
-    found.unshift(ITEMS[itemId].name);
-  } else {
-    addItem(state, "hi_potion", 1);
-    found.unshift(ITEMS.hi_potion.name);
-  }
+  const gear = createGearItem({ level: chest.level, rarity: rollWeighted(gearOdds("elite", chest.rarity).rarity), classId: state.player.class });
+  gainItems(state, [{ item: gear, qty: 1 }, { item: "gold", qty: chest.gold }]);
   playSound("open");
   playSound("loot_rare");
   spawnDeathParticles(state, (obj.x + 0.5) * TILE_SIZE, (obj.y + 0.4) * TILE_SIZE, "#f6d97a");
-  Dialogue.show([`The chest creaks open. You find ${found.join(" and ")}!`]);
-  logEvent(state, `Opened a treasure chest: ${found.join(", ")}.`, "loot");
+  logEvent(state, `Opened a treasure chest: ${ITEMS[gear].name}, ${chest.gold} gold.`, "loot");
 }
 
 OBJECT_INTERACTIONS.treasure_chest = openTreasureChest;
