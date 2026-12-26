@@ -408,7 +408,7 @@ const hudBanners = { place: null, level: null }; // { owner, title, note, color,
 
 function announcePlace(state, title, note = "", color = UI_GOLD) {
   const current = hudBanners.place;
-  // Arriving somewhere can announce both the location and the zone it is in.
+  // A new game or a loaded one names the place just before its zone does.
   if (current && current.owner === state && current.title === title && hudNow() - current.at < ZONE_BANNER_MS) {
     if (note) Object.assign(current, { note, color });
     return;
@@ -416,13 +416,12 @@ function announcePlace(state, title, note = "", color = UI_GOLD) {
   hudBanners.place = { owner: state, title, note, color, at: hudNow() };
 }
 
-GameEvents.on("locationEntered", (state, { id }) => announcePlace(state, LOCATIONS[id].name));
 GameEvents.on("newGame", (state) => announcePlace(state, currentLocation(state).name, "Between all the worlds that were"));
 GameEvents.on("gameLoaded", (state) => announcePlace(state, currentLocation(state).name));
 GameEvents.on("zoneEntered", (state, { zone }) => {
-  if (!zone) return;
-  const range = zone.minLevel ? `Level ${zone.minLevel}-${zone.maxLevel}` : "";
-  const tooHard = zone.minLevel > state.player.level + 2;
+  if (!zone || state.travel) return; // the way in has just shown it
+  const range = zone.minLevel ? `Level ${zone.minLevel}-${zone.maxLevel}` : "Safe from monsters";
+  const tooHard = isZoneTooHard(state, zone);
   announcePlace(state, zone.name, tooHard ? `${range} - tread carefully` : range, tooHard ? "#e88a5a" : zone.color);
 });
 GameEvents.on("levelUp", (state, { level }) => {

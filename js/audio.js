@@ -196,6 +196,10 @@ const SOUND_EFFECTS = {
     synthTone(o, t + 0.24, { from: 120 * r, to: 62, dur: 0.16, vol: 0.55 });
     synthNoise(o, t + 0.24, { filter: "lowpass", from: 900, dur: 0.05, vol: 0.35 });
   },
+  travel: (o, t) => {
+    synthNoise(o, t, { filter: "lowpass", from: 300, to: 1500, dur: 0.7, vol: 0.4, attack: 0.3 });
+    synthArpeggio(o, t + 0.28, [57, 64, 69, 76], 0.1, { type: "sine", dur: 1.1, vol: 0.11, attack: 0.04 });
+  },
   open: (o, t, r) => {
     synthTone(o, t, { from: 330 * r, to: 300, dur: 0.06, vol: 0.28 });
     synthTone(o, t + 0.07, { from: 494 * r, dur: 0.12, vol: 0.22 });
@@ -692,7 +696,7 @@ function updateRainSound(state) {
     tone.connect(gain).connect(AudioSys.sfxBus);
     rainVoice = { gain, tone };
   }
-  const outside = state.location === "overworld", storm = weatherOf(state).kind === "storm";
+  const outside = isOutdoors(state), storm = weatherOf(state).kind === "storm";
   rainVoice.tone.frequency.setTargetAtTime(outside ? 3200 : 520, ac.currentTime, 0.2);
   rainVoice.gain.gain.setTargetAtTime(!playing ? 0 : (outside ? 0.055 : 0.07) * (storm ? 1.5 : 1), ac.currentTime, 0.8);
 }

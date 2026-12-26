@@ -438,7 +438,6 @@ GameEvents.on("newGame", (state) => {
 });
 GameEvents.on("gameLoaded", (state) => {
   questLog(state);
-  settleHamlet(state);
   refreshBounties(state);
 });
 
@@ -493,7 +492,8 @@ function ambientLine(state, npc) {
   const sets = npc.ambient || {};
   let stage = storyStage(state);
   while (stage > 0 && !sets[stage]) stage--;
-  let lines = sets[state.flags.shrineChoice] || sets[stage] || ["..."];
+  const freshNews = storyStage(state) < 3 && hasBeatenBoss(state, "kelish") && sets.kelish;
+  let lines = sets[state.flags.shrineChoice] || freshNews || sets[stage] || ["..."];
   if (isNightTime(state.turnCount) && sets.night) lines = [...sets.night, ...lines];
   return lines[questTally(state, `talk:${npc.id}`) % lines.length];
 }
@@ -506,7 +506,7 @@ function npcSay(npc, lines, opts = {}) {
   Dialogue.show(lines, { speaker: npc.name, ...opts });
 }
 
-// The whole of talking to a hamlet NPC: anything a quest wants said first,
+// The whole of talking to somebody: anything a quest wants said first,
 // then straight into the only thing worth raising, or a menu when there's a
 // choice. `followUp` continues a conversation, which ends once nothing new is
 // left rather than starting over.
@@ -707,126 +707,237 @@ function refreshBounties(state) {
 
 OBJECT_INTERACTIONS[QUEST_BOARD_ID] = interactQuestBoard;
 
-function questBoardObject() {
-  return { type: QUEST_BOARD_ID, ...HAMLET_SPOTS.board, fixed: true };
-}
-
-const populateWithoutBoard = LOCATIONS.overworld.populate;
-LOCATIONS.overworld.populate = (state, map) => {
-  const bundle = populateWithoutBoard(state, map);
-  bundle.placedObjects = [...(bundle.placedObjects || []), questBoardObject()];
-  return bundle;
-};
-
-// The board is saved along with everything the player has placed, so a save
-// can hold none (it's older than the hamlet) or one that has since moved;
-// either way there is exactly one afterwards. Anything of the player's that
-// stands where the board or somebody now lives is moved to the nearest gap.
-function settleHamlet(state) {
-  const stored = state.locationStore.overworld;
-  if (state.location !== "overworld" && !stored) return;
-  const owner = state.location === "overworld" ? state : stored;
-  const board = questBoardObject();
-  owner.placedObjects = [...owner.placedObjects.filter((o) => o.type !== QUEST_BOARD_ID), board];
-  const view = { ...state, ...owner, location: "overworld" };
-  for (const obj of view.placedObjects) {
-    if (obj === board || !(findNpcAt(view, obj.x, obj.y) || (obj.x === board.x && obj.y === board.y))) continue;
-    Object.assign(obj, findOpenTileNear(view, obj.x, obj.y, MAP_COLS));
-  }
-}
-
 // --- where to go next ------------------------------------------------------
+// A goal is somewhere a quest wants the player: { loc, x, y, label, reach?,
+// monsterId?, note? } in tiles. In a place other than the one they are in, the
+// spot is only where they come in; it is worked out properly once they arrive.
 
-let questZoneCentres = null;
+const HUNT_REACH = 4.5; // tiles short of its quarry that a guided walk ends
+const BOSS_REACH = 8; // outside the distance at which one wakes
 
-// The walkable tile nearest the middle of each overworld zone. Zones never
-// move, so the map is only scanned once.
-function questZoneCentre(state, zoneId) {
-  if (typeof zoneAt !== "function") return null;
-  const view = state.location === "overworld" ? state : { ...state, ...state.locationStore.overworld, location: "overworld" };
-  if (!view.map) return null;
-  if (!questZoneCentres) {
-    const tiles = {};
-    for (let y = 0; y < view.map.length; y++) {
-      for (let x = 0; x < view.map[0].length; x++) {
-        const zone = zoneAt(view, x, y);
-        if (zone && isWalkable(view.map, x, y)) (tiles[zone.id] = tiles[zone.id] || []).push({ x, y });
-      }
+// Location ids, nearest to the player first.
+function locationsByDistance(state) {
+  return Object.keys(LOCATIONS)
+    .map((id) => ({ id, hops: hopsBetween(state.location, id) }))
+    .filter((l) => l.hops !== Infinity)
+    .sort((a, b) => a.hops - b.hops)
+    .map((l) => l.id);
+}
+
+function entryGoal(state, loc, label) {
+  const { start } = REGIONS[loc] || {};
+  const portal = Object.values(LOCATIONS).flatMap((l) => l.portals || []).find((p) => p.to === loc);
+  return { loc, x: start ? start.x : portal.toX, y: start ? start.y : portal.toY, label };
+}
+
+function questNpcGoal(state, id) {
+  const label = questGiverName(id);
+  if (id === QUEST_BOARD_ID) {
+    for (const loc of REGION_ORDER) {
+      const board = REGIONS[loc].fixtures.find((f) => f.type === QUEST_BOARD_ID);
+      if (board) return { loc, x: board.x, y: board.y, label };
     }
-    questZoneCentres = {};
-    for (const [id, list] of Object.entries(tiles)) {
-      const mx = list.reduce((n, t) => n + t.x, 0) / list.length, my = list.reduce((n, t) => n + t.y, 0) / list.length;
-      questZoneCentres[id] = list.reduce((best, t) => (dist2D(t.x, t.y, mx, my) < dist2D(best.x, best.y, mx, my) ? t : best));
-    }
+    return null;
   }
-  return questZoneCentres[zoneId] ? { ...questZoneCentres[zoneId], locationId: "overworld" } : null;
-}
-
-function questNpcSpot(state, id) {
-  if (id === QUEST_BOARD_ID) return { ...HAMLET_SPOTS.board, locationId: "overworld" };
   const npc = questNpc(id);
-  return npc ? { x: npc.x, y: npc.y, locationId: "overworld" } : null;
+  return npc && npc.home ? { loc: npc.home, x: npc.x, y: npc.y, label } : null;
 }
 
-function questPlaceSpot(state, { zone, location }) {
-  if (zone === "crypt") return questPlaceSpot(state, { location: "crypt" });
-  if (zone) return questZoneCentre(state, zone);
-  const portal = (LOCATIONS.overworld.portals || []).find((p) => p.to === location);
-  return portal ? { x: portal.x, y: portal.y, locationId: "overworld" } : null;
+function questBossGoal(state, id) {
+  const label = BOSSES[id].name;
+  const awake = state.monsters.find((m) => m.enemy.id === id);
+  if (awake) return { loc: state.location, x: awake.tileX, y: awake.tileY, label, reach: BOSS_REACH, monsterId: awake.id };
+  if (id === FINAL_BOSS_ID) return { loc: "chaos_forest", ...SHRINE_SPOT, label: "the Ancient Shrine", reach: 2.5 };
+  const loc = REGION_ORDER.find((r) => REGIONS[r].lairs.some((l) => l.boss === id));
+  if (!loc) return entryGoal(state, "crypt", label);
+  const lair = REGIONS[loc].lairs.find((l) => l.boss === id);
+  return { loc, x: lair.x, y: lair.y, label, reach: BOSS_REACH };
 }
 
-const QUEST_BOSS_HOMES = { king_slime: { zone: "mire" }, hollow_king: { location: "crypt" }, guardian: { zone: "shrine_reach" } };
-
-// Where an item still lies in the open; most things to collect have no one place.
-function questPickupSpots(state, item) {
-  const pickups = state.location === "overworld" ? state.itemPickups : ((state.locationStore.overworld || {}).itemPickups || []);
-  return pickups.filter((i) => i.item === item && !i.collected).map((i) => ({ x: i.x, y: i.y, locationId: "overworld" }));
+function spawnsOf(entry) {
+  return [entry.id].concat(entry.with || []);
 }
 
-function questObjectiveSpots(state, o) {
-  if (o.kind === "talk") return [questNpcSpot(state, o.npc)];
-  if (o.kind === "enter") return [questPlaceSpot(state, o)];
-  if (o.kind === "collect") return questPickupSpots(state, o.item);
-  if (o.kind !== "kill" && o.kind !== "boss") return [];
-  const wanted = o.kind === "boss" ? [o.boss] : o.species ? [].concat(o.species) : null;
-  const safeLevel = o.kind === "boss" ? Infinity : Math.max(state.player.level, o.level || 0) + 2;
+// Where in a region a species comes out, by kind of land: [{ theme, minDepth, night }]
+function haunts(loc, species) {
+  return Object.entries((REGIONS[loc] || {}).spawns || {}).flatMap(([theme, table]) => {
+    const at = (list) => list.filter((e) => !species || spawnsOf(e).some((id) => species.includes(id))).map((e) => e.minDepth || 0);
+    const day = at(table.day), night = at(table.night);
+    if (!day.length && !night.length) return [];
+    return [{ theme, minDepth: Math.min(...(day.length ? day : night)), night: !day.length }];
+  });
+}
+
+// The stretch of cover last pointed at, kept until the player has been there.
+const huntSpot = { key: null, x: 0, y: 0 };
+const HUNT_SPOT_SEEN = 6; // tiles
+
+function huntSpotIn(state, haunt) {
+  const p = state.player, key = `${state.location}:${haunt.theme}:${haunt.minDepth}`;
+  const been = huntSpot.key === key && dist2D(huntSpot.x, huntSpot.y, p.tileX, p.tileY) < HUNT_SPOT_SEEN;
+  if (huntSpot.key === key && !been) return huntSpot;
+  const { depth } = REGIONS[state.location];
+  const away = been ? 14 : 5;
+  let best = null;
+  for (const spot of coverSpots(state.location, haunt.theme)) {
+    if (depth(spot.x, spot.y) < haunt.minDepth + 0.03) continue;
+    const d = dist2D(spot.x, spot.y, p.tileX, p.tileY);
+    if (d >= away && (!best || d < best.d)) best = { ...spot, d };
+  }
+  if (!best) return null;
+  Object.assign(huntSpot, { key, x: best.x, y: best.y });
+  return huntSpot;
+}
+
+function monsterGoal(state, monster) {
+  return { loc: state.location, x: monster.tileX, y: monster.tileY, label: monster.enemy.name, reach: HUNT_REACH, monsterId: monster.id };
+}
+
+// The nearest of the wanted monsters, else the land they come out on.
+function questHuntGoals(state, { species, rank, level = 0 }) {
+  const wanted = species ? [].concat(species) : null;
   const p = state.player;
+  const safeLevel = Math.max(p.level, level) + 2;
   const alive = state.monsters
-    .filter((m) => m.enemy.level <= safeLevel && (!wanted || wanted.includes(m.enemy.id)) && (!o.rank || m.enemy.rank === o.rank))
+    .filter((m) => !m.isBoss && m.enemy.level <= safeLevel && (!wanted || wanted.includes(m.enemy.id)) && (!rank || m.enemy.rank === rank))
     .sort((a, b) => dist2D(a.tileX, a.tileY, p.tileX, p.tileY) - dist2D(b.tileX, b.tileY, p.tileX, p.tileY))
     .slice(0, 3)
-    .map((m) => ({ x: m.tileX, y: m.tileY, locationId: state.location }));
-  if (alive.length || !wanted) return alive;
-  if (o.boss === FINAL_BOSS_ID && state.location === "overworld") {
-    for (let y = 0; y < state.map.length; y++) {
-      const x = state.map[y].indexOf(TILE.SHRINE);
-      if (x >= 0) return [{ x, y, locationId: "overworld" }];
-    }
+    .map((m) => monsterGoal(state, m));
+  if (alive.length) return alive;
+
+  const label = wanted ? questSpeciesName(wanted[0]) : rank === "elite" ? "an elite" : "monsters";
+  const dark = isNightTime(state.turnCount);
+  const grounds = REGION_ORDER.flatMap((loc) => haunts(loc, wanted).map((haunt) => ({
+    loc, haunt, cost: hopsBetween(state.location, loc) + Math.max(0, ZONES[loc].minLevel - safeLevel) * 3 + (haunt.night && !dark ? 1.5 : 0),
+  })));
+  const den = wanted && (BOUNTY_SPECIES[wanted[0]] || {}).zone;
+  if (den && !REGIONS[den] && LOCATIONS[den]) grounds.push({ loc: den, haunt: {}, cost: hopsBetween(state.location, den) });
+  if (!grounds.length) return [];
+  const { loc, haunt } = grounds.reduce((best, g) => (g.cost < best.cost ? g : best));
+  const note = haunt.night && !dark ? "They only come out after dark." : undefined;
+  if (loc !== state.location) return [{ ...entryGoal(state, loc, label), note }];
+  const spot = haunt.theme && huntSpotIn(state, haunt);
+  return spot ? [{ loc, x: spot.x, y: spot.y, label, reach: 2, note }] : [];
+}
+
+const GATHER_TILES = {
+  tree: { tiles: CHOPPABLE_TILES, label: "a tree to fell", tool: "axe" },
+  rock: { tiles: new Set([TILE.ROCK]), label: "a boulder to mine", tool: "pickaxe" },
+  forage: { tiles: new Set([TILE.BUSH, TILE.HERB, TILE.MOONLEAF]), label: "something to forage" },
+  fish: { tiles: new Set([TILE.WATER]), label: "water to fish in", tool: "fishing_rod" },
+};
+
+// The nearest reachable tile of a kind, here or in the next place that has any.
+function questTileGoals(state, { tiles, label, tool }) {
+  const note = tool && !hasItem(state, tool) ? `You'll need a ${ITEMS[tool].name}.` : undefined;
+  const near = nearestReachable(state, tiles);
+  if (near) return [{ loc: state.location, ...near, label, note }];
+  const loc = locationsByDistance(state).find((id) => id !== state.location && REGIONS[id] && !ZONES[id].safe);
+  return loc ? [{ ...entryGoal(state, loc, label), note }] : [];
+}
+
+// Where an item still lies in the open.
+function questPickupGoals(state, item) {
+  return REGION_ORDER.flatMap((loc) => {
+    const bundle = loc === state.location ? state : state.locationStore[loc];
+    const pickups = bundle ? bundle.itemPickups.filter((i) => !i.collected) : REGIONS[loc].pickups;
+    return pickups.filter((i) => i.item === item).map((i) => ({ loc, x: i.x, y: i.y, label: ITEMS[item].name }));
+  });
+}
+
+function questCollectGoals(state, item) {
+  const lying = questPickupGoals(state, item);
+  if (lying.length) return lying;
+  const carriers = Object.keys(ENEMIES).filter((id) => (ENEMIES[id].drops || []).some((d) => d.item === item));
+  if (carriers.length) return questHuntGoals(state, { species: carriers });
+  const growing = Object.keys(FORAGE_SOURCES).map(Number).filter((tile) => FORAGE_SOURCES[tile].table.includes(item));
+  return growing.length ? questTileGoals(state, { tiles: new Set(growing), label: ITEMS[item].name }) : [];
+}
+
+function questCraftGoals(state) {
+  for (const loc of locationsByDistance(state)) {
+    const bundle = loc === state.location ? state : state.locationStore[loc];
+    const table = bundle && bundle.placedObjects.find((o) => o.type === "crafting_table");
+    if (table) return [{ loc, x: table.x, y: table.y, label: "your Crafting Table" }];
   }
-  const home = o.kind === "boss" ? QUEST_BOSS_HOMES[o.boss] : BOUNTY_SPECIES[wanted[0]];
-  return home ? [questPlaceSpot(state, home)] : [];
+  return [];
 }
 
-// Somewhere in another place is reached through whichever door leads there.
-function questSpotFromHere(state, spot) {
-  if (spot.locationId === state.location) return spot;
-  const portal = (currentLocation(state).portals || []).find((p) => p.to === spot.locationId);
-  return portal ? { x: portal.x, y: portal.y, locationId: state.location } : spot;
+function questObjectiveGoals(state, o) {
+  switch (o.kind) {
+    case "talk":
+      return [questNpcGoal(state, o.npc)];
+    case "enter": {
+      const loc = o.location || o.zone;
+      return LOCATIONS[loc] ? [entryGoal(state, loc, (ZONES[loc] || LOCATIONS[loc]).name)] : [];
+    }
+    case "boss":
+      return [questBossGoal(state, o.boss)];
+    case "kill":
+      return questHuntGoals(state, o);
+    case "level":
+      return questHuntGoals(state, {});
+    case "collect":
+      return questCollectGoals(state, o.item);
+    case "gather":
+      return questTileGoals(state, GATHER_TILES[o.what]);
+    case "fish":
+      return questTileGoals(state, GATHER_TILES.fish);
+    case "craft":
+      return questCraftGoals(state);
+    default:
+      return [];
+  }
 }
 
-// Every place an active quest wants the player to go, the tracked quest's
-// first: [{ x, y, locationId, questId }] in tiles.
+// Everywhere one quest wants the player, wherever that is. One not yet taken on
+// leads to whoever offers it.
+function questGoals(state, quest) {
+  const found = findActiveQuest(state, quest.id);
+  if (!found) return [questNpcGoal(state, quest.giver)].filter(Boolean);
+  const { rec } = found;
+  if (isQuestReady(state, quest, rec)) return [questNpcGoal(state, questTurnIn(quest))].filter(Boolean);
+  return quest.objectives.flatMap((o, i) => (isObjectiveDone(state, quest, rec, i) ? [] : questObjectiveGoals(state, o))).filter(Boolean);
+}
+
+// The one to head for next: the closest, by way of the gates between.
+function questNextGoal(state, quest) {
+  const p = state.player;
+  const cost = (g) => hopsBetween(state.location, g.loc) * 1000 + (g.loc === state.location ? dist2D(g.x, g.y, p.tileX, p.tileY) : 0);
+  const goals = questGoals(state, quest).filter((g) => cost(g) !== Infinity);
+  return goals.length ? goals.reduce((best, g) => (cost(g) < cost(best) ? g : best)) : null;
+}
+
+// Somewhere in another place is reached through whichever gate leads there.
+function goalFromHere(state, goal) {
+  if (goal.loc === state.location) return { x: goal.x, y: goal.y, locationId: goal.loc };
+  const next = nextLocationToward(state.location, goal.loc);
+  const gate = next && (currentLocation(state).portals || []).filter((p) => p.to === next);
+  if (!gate || !gate.length) return null;
+  const { x, y } = gate[gate.length >> 1];
+  return { x, y, locationId: state.location };
+}
+
+const QUEST_TARGETS_MS = 250;
+let questTargets = { owner: null, key: "", at: 0, list: [] };
+
+// Every place on this map an active quest wants the player to go, the tracked
+// quest's first: [{ x, y, locationId, questId }] in tiles. The HUD asks every
+// frame, so an answer is good for a moment.
 function getActiveQuestTargets(state) {
+  const now = performance.now(), log = questLog(state);
+  const key = [state.location, log.tracked, ...Object.keys(log.active)].join();
+  if (questTargets.owner === state && questTargets.key === key && now - questTargets.at < QUEST_TARGETS_MS) return questTargets.list;
   const tracked = trackedQuest(state);
   const active = activeQuests(state).sort((a, b) => (b.quest === tracked.quest) - (a.quest === tracked.quest));
-  const out = [];
-  for (const { quest, rec } of active) {
-    const spots = isQuestReady(state, quest, rec)
-      ? [questNpcSpot(state, questTurnIn(quest))]
-      : quest.objectives.flatMap((o, i) => (isObjectiveDone(state, quest, rec, i) ? [] : questObjectiveSpots(state, o)));
-    for (const spot of spots) if (spot) out.push({ ...questSpotFromHere(state, spot), questId: quest.id });
-  }
   const lead = storyLead(state);
-  if (lead) out.push({ ...questSpotFromHere(state, questNpcSpot(state, lead.giver)), questId: lead.id });
-  return out;
+  const list = [];
+  for (const quest of [...active.map((a) => a.quest), ...(lead ? [lead] : [])]) {
+    for (const goal of questGoals(state, quest)) {
+      const spot = goalFromHere(state, goal);
+      if (spot) list.push({ ...spot, questId: quest.id });
+    }
+  }
+  questTargets = { owner: state, key, at: now, list };
+  return list;
 }

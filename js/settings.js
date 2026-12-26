@@ -341,11 +341,11 @@ const CONTROLS_LIST = [
   { keys: "Q", text: "Dash (3 charges)", short: "dash" },
   { keys: "C", text: "Crouch: slower, but harder to spot" },
   { keys: "Enter / Space", text: "Talk, open, gather, loot, confirm", short: "interact" },
-  { keys: "Right-click", text: "Water, item and placed-object options" },
+  { keys: "Right-click", text: "More options; on the map, Auto navigate" },
   { keys: "I / Tab", text: "Menu (Q next tab, S save)", short: "menu" },
-  { keys: "J", text: "Quest log", short: "quests" },
+  { keys: "J", text: "Quest log; click a tracked quest for the way", short: "quests" },
   { keys: "N", text: "Talents", short: "talents" },
-  { keys: "M", text: "Map", short: "map" },
+  { keys: "M", text: "Map of where you are", short: "map" },
   { keys: "Esc", text: "Pause; back out of anything open", short: "pause" },
 ];
 const CONTROLS_PAGES = ["Controls", "How to play"];

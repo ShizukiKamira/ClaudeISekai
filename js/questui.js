@@ -44,7 +44,8 @@ function drawQuestMark(ctx, state, giverId, tileX, tileY, prompt) {
   const mark = QUEST_MARKS[questMarkFor(state, giverId)];
   if (!mark) return;
   let cx = tileX * TILE_SIZE + TILE_SIZE / 2;
-  if (isNearPlayer(state, tileX, tileY)) {
+  const npc = findNpcAt(state, tileX, tileY);
+  if (isNearPlayer(state, tileX, tileY) || (npc && isAtCounterOf(state, npc))) {
     ctx.font = "bold 11px 'Segoe UI', sans-serif";
     cx -= ctx.measureText(prompt).width / 2 + 20;
   }
@@ -59,9 +60,9 @@ function drawQuestNameplate(ctx, state, tileX, tileY, name, prompt) {
 
 registerWorldLayer("above", (ctx, state) => {
   for (const npc of state.npcs) {
-    // Shopkeepers are named by renderMap.
+    // Shopkeepers and stallkeepers are named by renderMap.
     const prompt = npc.shop ? "Press Enter to interact" : "Press Enter to talk";
-    if (!npc.shop) drawQuestNameplate(ctx, state, npc.x, npc.y, npc.title ? `${npc.name} (${npc.title})` : npc.name, prompt);
+    if (!npc.shop && !stallOf(state, npc)) drawQuestNameplate(ctx, state, npc.x, npc.y, npc.title ? `${npc.name} (${npc.title})` : npc.name, prompt);
     drawQuestMark(ctx, state, npc.id, npc.x, npc.y, prompt);
   }
   const board = state.placedObjects.find((o) => o.type === QUEST_BOARD_ID);
@@ -159,7 +160,7 @@ function questTrackerRows(state, room) {
   let hidden = 0;
   if (lead) {
     room -= 2;
-    rows.push({ title: lead.title, quest: lead }, { text: `Speak with ${questGiverName(lead.giver)}`, ready: true });
+    rows.push({ title: lead.title, quest: lead }, { quest: lead, text: `Speak with ${questGiverName(lead.giver)}`, ready: true });
   }
   if (!tracked) return { rows, hidden };
   const leadRows = rows.splice(0);
@@ -167,13 +168,13 @@ function questTrackerRows(state, room) {
   for (const { quest, rec } of [tracked, ...others]) {
     const block = [{ title: quest.title, quest }];
     if (isQuestReady(state, quest, rec)) {
-      block.push({ text: `Return to ${questGiverName(questTurnIn(quest))}`, ready: true });
+      block.push({ quest, text: `Return to ${questGiverName(questTurnIn(quest))}`, ready: true });
     } else {
       quest.objectives.forEach((o, i) => {
         const need = objectiveNeed(o), n = objectiveProgress(state, quest, rec, i);
         const done = n >= need;
         if (done && quest !== tracked.quest) return;
-        block.push({ text: objectiveLabel(o), count: need > 1 ? `${n}/${need}` : "", done, pulse: `${quest.id}:${i}` });
+        block.push({ quest, text: objectiveLabel(o), count: need > 1 ? `${n}/${need}` : "", done, pulse: `${quest.id}:${i}` });
       });
     }
     if (rows.length && rows.length + block.length > room) hidden++;
@@ -211,11 +212,23 @@ function renderQuestTracker(ctx, state, top) {
 
   let y = top + headH + 12;
   const now = gameNow();
+  let under = null; // the quest the mouse is on
+  rows.forEach((row, i) => {
+    const box = { x, y: top + headH + i * rowH, w, h: rowH, quest: row.quest };
+    state.uiHitboxes.questTracker.push(box);
+    if (pointInRect(Input.mousePos.x, Input.mousePos.y, box)) under = row.quest;
+  });
   for (const row of rows) {
+    if (row.quest === under) {
+      ctx.fillStyle = "rgba(232,201,122,0.14)";
+      ctx.fillRect(x, y - 12, w, rowH);
+    }
     if (row.title) {
+      const lit = isQuestPathShown(state, row.quest.id);
       ctx.fillStyle = QUEST_KINDS[row.quest.type].color;
       ctx.font = "bold 11px 'Segoe UI', sans-serif";
-      ctx.fillText(fitQuestText(ctx, row.title, w - 16), x + 8, y);
+      ctx.fillText(fitQuestText(ctx, row.title, w - (lit ? 38 : 16)), x + 8, y);
+      if (lit) drawPathLights(ctx, x + w - 26, y - 6, isAutoNavigating(state));
     } else {
       const pulse = 1 - (now - ((state.questPulses || {})[row.pulse] ?? -1e9)) / QUEST_PULSE_MS;
       if (pulse > 0) {
@@ -236,6 +249,21 @@ function renderQuestTracker(ctx, state, top) {
     y += rowH;
   }
   ctx.restore();
+  if (under) questPathTip(ctx, state, under, top + h + 4);
+}
+
+// Three lights in a row: this quest's path is lit. They run while walking it.
+function drawPathLights(ctx, x, y, walking) {
+  const step = Math.floor(gameNow() / 220) % 3;
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = walking && i !== step ? "#a8641c" : "#ffd76a";
+    ctx.fillRect(x + i * 6, y, 4, 4);
+  }
+}
+
+function questPathTip(ctx, state, quest, y) {
+  const text = !isQuestPathShown(state, quest.id) ? "Click to light the way" : isAutoNavigating(state) ? "Click to stop walking" : "Click again to walk there";
+  drawHudTooltip(ctx, text, QUEST_COLUMN.x, y);
 }
 
 // Which way the tracked quest lies, and how many tiles off.
@@ -278,12 +306,14 @@ registerHudWidget((ctx, state) => {
   if (activeQuests(state).length || storyLead(state)) renderQuestTracker(ctx, state, QUEST_COLUMN.y + used);
 });
 
+// The heading opens the log; a quest shows the way to it.
 registerUpdater((state) => {
-  const header = (state.uiHitboxes.questTracker || [])[0];
-  if (state.placingItem || state.fishing.active || state.storePrompt || state.contextMenu) return;
-  if (!Input.clickPos || !header || !pointInRect(Input.clickPos.x, Input.clickPos.y, header)) return;
+  if (!Input.clickPos || state.placingItem || state.fishing.active || state.storePrompt || state.contextMenu) return;
+  const hit = uiHitAt(state.uiHitboxes.questTracker || [], Input.clickPos);
+  if (!hit) return;
   Input.clickPos = null;
-  openMenuTab(state, "quests");
+  if (hit.quest) questPathClicked(state, hit.quest);
+  else openMenuTab(state, "quests");
 });
 
 // --- the Quests tab --------------------------------------------------------
@@ -352,6 +382,12 @@ function updateQuestTab(state) {
     trackQuest(state, selected.quest.id);
     state.menuCursor = 0; // the tracked quest is listed first
     playSound("menu_select");
+  }
+  if (selected && selected.status !== "done" && (Input.wasPressed("KeyG") || hit("questPath"))) {
+    Input.clickPos = null;
+    state.mode = "OVERWORLD";
+    questPathClicked(state, selected.quest);
+    return;
   }
   if (active && selected.quest.type !== "main" && (Input.wasPressed("Backspace") || Input.wasPressed("Delete") || hit("questAbandon"))) {
     if (state.questAbandonArmed === selected.quest.id) {
@@ -431,6 +467,7 @@ function renderQuestTab(ctx, state, x, y, w, h) {
 
 function renderQuestDetails(ctx, state, row, x, y, w, h) {
   state.uiHitboxes.questTrack = [];
+  state.uiHitboxes.questPath = [];
   state.uiHitboxes.questAbandon = [];
   ctx.fillStyle = "rgba(20,28,20,0.5)";
   ctx.fillRect(x, y, w, h);
@@ -498,7 +535,7 @@ function renderQuestDetails(ctx, state, row, x, y, w, h) {
   }
 
   renderQuestRewards(ctx, quest, px, ty, pw, status === "done");
-  if (status === "active") renderQuestButtons(ctx, state, quest, px, y + h - 40, pw);
+  if (status !== "done") renderQuestButtons(ctx, state, quest, status, px, y + h - 40, pw);
 }
 
 function renderQuestRewards(ctx, quest, x, y, w, given) {
@@ -539,7 +576,7 @@ function renderQuestRewards(ctx, quest, x, y, w, given) {
   });
 }
 
-function renderQuestButtons(ctx, state, quest, x, y, w) {
+function renderQuestButtons(ctx, state, quest, status, x, y, w) {
   const button = (key, bx, bw, label, color) => {
     ctx.fillStyle = "rgba(10,14,12,0.7)";
     ctx.fillRect(bx, y, bw, 28);
@@ -553,12 +590,15 @@ function renderQuestButtons(ctx, state, quest, x, y, w) {
     ctx.textAlign = "left";
     state.uiHitboxes[key].push({ x: bx, y, w: bw, h: 28 });
   };
+  const bw = (w - 16) / 3;
+  const path = !isQuestPathShown(state, quest.id) ? "Show path (G)" : isAutoNavigating(state) ? "Stop walking (G)" : "Walk there (G)";
+  button("questPath", x, bw, path, "#ffd76a");
+  if (status !== "active") return;
   const isTracked = trackedQuest(state).quest === quest;
-  const bw = (w - 10) / 2;
-  button("questTrack", x, bw, isTracked ? "Tracked" : "Track (Enter)", isTracked ? "#7cd68a" : "#e8c97a");
+  button("questTrack", x + bw + 8, bw, isTracked ? "Tracked" : "Track (Enter)", isTracked ? "#7cd68a" : "#e8c97a");
   if (quest.type !== "main") {
     const armed = state.questAbandonArmed === quest.id;
-    button("questAbandon", x + bw + 10, bw, armed ? "Press again to abandon" : "Abandon", armed ? "#e88a5a" : "#9aa89a");
+    button("questAbandon", x + (bw + 8) * 2, bw, armed ? "Sure? Again" : "Abandon", armed ? "#e88a5a" : "#9aa89a");
   }
 }
 
@@ -567,7 +607,7 @@ registerMenuTab({
   label: "Quests",
   order: 25,
   hotkey: "KeyJ",
-  hint: "Up / Down browse   Enter track   Del abandon",
+  hint: "Up / Down browse   G show path   Enter track   Del abandon",
   update: updateQuestTab,
   render: renderQuestTab,
 });

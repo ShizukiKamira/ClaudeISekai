@@ -401,7 +401,7 @@ function tryMovePlayer(state, dt) {
   }
 
   freeFromWall(state, player);
-  const move = Input.moveVector();
+  const move = Input.moveVector() || autoWalkVector(state);
   const speed = effectivePlayerSpeed(player);
   const targetVX = move ? move.x * speed : 0;
   const targetVY = move ? move.y * speed : 0;
@@ -489,8 +489,7 @@ function updatePlayerTileEffects(state) {
   }
   const portal = findPortalAt(state, p.tileX, p.tileY);
   if (portal && (!portal.canEnter || portal.canEnter(state))) {
-    playSound("door");
-    travelTo(state, portal.to, portal.toX, portal.toY, portal.toDir);
+    enterPortal(state, portal);
   }
 }
 

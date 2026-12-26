@@ -11,6 +11,7 @@
 //   anchor          a monster the shape stays attached to, following its aim
 //   mult            multiple of source.enemy.atk; 0 or omitted = a mere warning
 //   text, knockback, onHit(state), onFire(state, hazard)
+//   wave            an object shared by shapes that strike as one: it hurts once
 //   fx              "slam" | "spikes" | "rift" | "burst", how the strike looks
 //   lingerMs, outlives (keeps going after the source dies), color
 // })
@@ -70,10 +71,11 @@ function hazardCovers(hz, x, y, slack = 0, scale = 1) {
 
 function strikeHazard(state, hz) {
   const p = state.player;
-  if (!hz.source || hz.hitPlayer || state.mode === "GAMEOVER") return;
+  if (!hz.source || hz.hitPlayer || (hz.wave && hz.wave.hit) || state.mode === "GAMEOVER") return;
   if (!hazardCovers(hz, p.pixelX + TILE_SIZE / 2, p.pixelY + TILE_SIZE / 2, HAZARD_SLACK)) return;
   if (hz.shape === "ring" && p.dash) return; // a dash clears the wave
   hz.hitPlayer = true;
+  if (hz.wave) hz.wave.hit = true;
   if (hz.mult) monsterHitsPlayer(state, hz.source, hz.mult, hz);
   else if (hz.onHit) hz.onHit(state);
 }

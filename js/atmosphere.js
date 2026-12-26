@@ -224,7 +224,7 @@ const SKY_IN_WATER = [
 ];
 const RAIN_SKY = [128, 148, 170];
 const SKY_BANDS = 16;
-const PUDDLE_GROUNDS = new Set(["path", "mud", "pale"].map((n) => GROUND_INDEX[n]));
+const PUDDLE_GROUNDS = new Set(["path", "mud", "pale", "cobble"].map((n) => GROUND_INDEX[n]));
 
 function skyInWater(state) {
   const phase = ((Sky.turn % CYCLE_LENGTH) + CYCLE_LENGTH) % CYCLE_LENGTH;
@@ -452,7 +452,7 @@ function shadeClouds(c2) {
   if (Sky.light && Sky.light.sun) drawCloudLayer(c2, cloudTexture().dark, { sx: 5, sy: 4, vx: 15, vy: 5, alpha: Sky.light.alpha * 0.8 });
 }
 
-const MIST = { mire: 0.2, shrine_reach: 0.1 };
+const MIST = { mire: 0.2, shrine_reach: 0.1, thornwild: 0.05, jungle: 0.09 };
 const Mist = { amount: 0 };
 
 // Where it is damp, at first light, and after rain.
@@ -608,6 +608,7 @@ function drawGlowPass(ctx, state) {
 // and warms or cools the rest. [r, g, b, strength]
 const GRADES = {
   glade: [255, 214, 130, 0.2], mire: [96, 176, 150, 0.26], thornwild: [255, 156, 84, 0.24], shrine_reach: [196, 168, 214, 0.2],
+  town: [255, 210, 150, 0.2], meadow: [255, 228, 158, 0.18], jungle: [120, 214, 120, 0.24],
   crypt: [120, 104, 255, 0.28], lit: [255, 190, 110, 0.18],
 };
 const GOLD_GRADE = [255, 138, 50, 0.38], DUSK_GRADE = [150, 84, 214, 0.32], RAIN_GRADE = [92, 124, 168, 0.3];

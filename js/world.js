@@ -25,6 +25,8 @@ function drawPixelFrameCorners(ctx, x, y, w, h, size, color) {
 
 const TREE_REACH_ROWS = 3; // rows below the view whose trees reach up into it
 const LIGHT_REACH = 5; // tiles outside the view whose light still falls inside
+const SPREAD_ROWS = 7; // rows below the view that the tallest scenery rises from
+let lampsLit = false;
 
 // Everything with feet, collected each frame as { base, draw } and drawn from
 // the back of the scene to the front.
@@ -77,7 +79,9 @@ function hidesPlayer(prop, feet) {
 }
 
 // The frame a rigid or swaying prop shows right now.
-function propFrame({ frames, kind, phase }) {
+function propFrame({ frames, kind, phase, frameMs }) {
+  if (frameMs) return frames[Math.floor(gameNow() / frameMs + phase) % frames.length];
+  if (kind === "lit") return frames[lampsLit ? 1 : 0];
   if (kind === "shrine" || kind === "flame") return frames[Math.floor(gameNow() / (kind === "flame" ? 120 : 150)) % frames.length];
   return frames[frames.length === 3 ? windStep(phase) : 0];
 }
@@ -91,7 +95,7 @@ function drawProp(ctx, env, prop, feet, movers, night, caster) {
     if (resourceShakes.size) x += resourceShake(prop.tile % env.cols, Math.floor(prop.tile / env.cols));
     if (prop.canopy) ctx.globalAlpha = coverOpacity(env, prop.tile, hidesPlayer(prop, feet));
     drawFrame(ctx, propFrame(prop), x, prop.y);
-    caster.x = x;
+    if (caster) caster.x = x;
     drawEdgeLight(ctx, caster);
     ctx.globalAlpha = 1;
   } else if (kind === "house") {
@@ -105,8 +109,11 @@ function drawProp(ctx, env, prop, feet, movers, night, caster) {
     drawFrame(ctx, propFrame(prop), x, prop.y);
     if (kind === "flame") drawEmbers(ctx, x, prop.y - 44, prop.phase);
   } else {
+    if (prop.canopy) ctx.globalAlpha = coverOpacity(env, prop.tile, hidesPlayer(prop, feet));
     drawFrame(ctx, propFrame(prop), x, prop.y);
     drawEdgeLight(ctx, caster);
+    ctx.globalAlpha = 1;
+    if (prop.smoke) drawSmoke(ctx, x + prop.smoke.x, prop.y + prop.smoke.y);
   }
 }
 
@@ -126,6 +133,10 @@ function propLights(prop, night) {
     const l = prop.light;
     addLight(prop.x, prop.y + l.dy, l.radius, l.color, l.power, l.flicker, prop.y);
   }
+  for (const l of prop.lights || []) {
+    if (l.night && !lampsLit) continue;
+    addLight(prop.x + (l.dx || 0), prop.y + l.dy, l.radius, l.color, l.power * (l.night ? Math.min(1, night * 1.4) : 1), l.flicker, prop.y);
+  }
   if (!prop.windows || night <= 0.3) return;
   for (const w of prop.windows) {
     addLight(w.x, w.y + 16, w.ground ? 96 : 54, "#ffb45c", 0.85 * Math.min(1, night * 1.4), false, w.ground || w.y + 60);
@@ -137,18 +148,19 @@ function propLights(prop, night) {
 function collectProps(ctx, env, view, feet, movers, night) {
   const life = { leaves: [], flowers: [] };
   const x0 = Math.max(0, view.x0 - LIGHT_REACH), x1 = Math.min(env.cols - 1, view.x1 + LIGHT_REACH);
-  const y0 = Math.max(0, view.y0 - LIGHT_REACH), y1 = Math.min(env.drawRows - 1, view.y1 + LIGHT_REACH);
+  const y0 = Math.max(0, view.y0 - LIGHT_REACH), y1 = Math.min(env.drawRows - 1, view.y1 + SPREAD_ROWS);
+  lampsLit = night > 0.3;
   for (let ty = y0; ty <= y1; ty++) {
     const rowSeen = ty >= view.y0 - 1 && ty <= view.y1 + TREE_REACH_ROWS;
     for (let tx = x0; tx <= x1; tx++) {
-      const seen = rowSeen && tx >= view.x0 - 1 && tx <= view.x1 + 1;
+      const seen = (rowSeen && tx >= view.x0 - 1 && tx <= view.x1 + 1) || SPREADING_TILES.has(env.tile(tx, ty));
       if (!seen && !GLOWING_TILES.has(env.tile(tx, ty))) continue;
       const prop = env.prop(tx, ty);
       if (!prop || prop.kind === "house") continue;
-      if (prop.light) propLights(prop, night);
+      if (prop.light || prop.lights) propLights(prop, night);
       if (!seen) continue;
       for (let p = prop; p; p = p.next) {
-        const caster = p.kind === "grass" ? null : addCaster(propFrame(p), p.x, p.y);
+        const caster = p.kind === "grass" || p.noShadow ? null : addCaster(p.frameMs ? p.frames[0] : propFrame(p), p.x, p.y);
         stand(p.base, () => drawProp(ctx, env, p, feet, movers, night, caster));
       }
       if (prop.leaf) life.leaves.push(prop);
@@ -213,8 +225,9 @@ function renderMap(ctx, state) {
   for (const pickup of state.itemPickups) if (!pickup.collected) stand(pickup.y * TILE_SIZE + FEET_DY, () => drawItemPickup(ctx, state, pickup));
   for (const obj of state.placedObjects) collectPlacedObject(ctx, state, obj);
   for (const npc of state.npcs) {
-    const caster = characterCaster(npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.color, npcFacing(state, npc), false, false, npcOpts(npc));
-    stand(npc.y * TILE_SIZE + FEET_DY, () => {
+    const y = npcDrawY(state, npc);
+    const caster = characterCaster(npc.x * TILE_SIZE, y, npc.color, npcFacing(state, npc), false, false, npcOpts(npc));
+    stand(y + FEET_DY, () => {
       drawNpc(ctx, state, npc);
       drawEdgeLight(ctx, caster);
     });
@@ -253,7 +266,8 @@ function renderMap(ctx, state) {
   drawForagePrompts(ctx, state);
   // Door labels are persistent, like the crafting table's, so they read
   // clearly from a distance rather than only next to the door.
-  for (const portal of currentLocation(state).portals || []) if (portal.label) drawDoorLabel(ctx, portal.x, portal.y, portal.label);
+  for (const portal of currentLocation(state).portals || []) if (portal.label && !REGIONS[portal.to]) drawDoorLabel(ctx, portal.x, portal.y, portal.label);
+  drawPlaceSigns(ctx, state);
   if (state.placingItem) drawPlacementGhost(ctx, state);
   drawForageBursts(ctx, state);
 
@@ -354,9 +368,19 @@ function npcOpts(npc) {
   return { npcId: npc.id, look: npc.look, seed: npc.x * 3 + npc.y };
 }
 
+// Stallkeepers lean up to their counter.
+function npcDrawY(state, npc) {
+  return npc.y * TILE_SIZE + (stallOf(state, npc) ? STALL_KEEPER_DROP : 0);
+}
+
 function drawNpc(ctx, state, npc) {
-  drawCharacter(ctx, npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.color, npcFacing(state, npc), false, false, 12, npcOpts(npc));
+  drawCharacter(ctx, npc.x * TILE_SIZE, npcDrawY(state, npc), npc.color, npcFacing(state, npc), false, false, 12, npcOpts(npc));
   if (npc.id === "fox_spirit") addLight(npc.x * TILE_SIZE + TILE_SIZE / 2, npc.y * TILE_SIZE + 14, 90, "#8fd0ff", 0.55);
+  const stall = stallOf(state, npc);
+  if (stall) {
+    if (isAtCounterOf(state, npc)) drawInteractPrompt(ctx, npc.x, npc.y, `Enter: ${npc.shop ? "trade" : "talk"} with ${npc.name}`);
+    return;
+  }
   if (!npc.shop) return;
   drawDoorLabel(ctx, npc.x, npc.y, `${npc.name} (${npc.title || "Merchant"})`);
   if (isNearPlayer(state, npc.x, npc.y)) drawInteractPrompt(ctx, npc.x, npc.y);
@@ -698,15 +722,55 @@ function drawFishingMinigame(ctx, state) {
 // px above a tile's top edge at which its label sits.
 function labelLift(tileX, tileY) {
   const npc = findNpcAt(state, tileX, tileY);
-  if (npc) return npc.id === "fox_spirit" ? 26 : 22;
+  if (npc) return stallOf(state, npc) ? STALL_LABEL_LIFT + 9 : npc.id === "fox_spirit" ? 26 : 22;
   const obj = state.placedObjects.find((o) => o.x === tileX && o.y === tileY);
   const def = obj && OBJECT_SPRITES[obj.type];
   return def ? Math.max(4, def.ay * ART - FEET_DY + 4) : 4;
 }
 
 function drawDoorLabel(ctx, tileX, tileY, text) {
-  const y = tileY * TILE_SIZE - labelLift(tileX, tileY);
+  let y = tileY * TILE_SIZE - labelLift(tileX, tileY);
+  // On the map's first rows there is no room above.
+  if (tileY * TILE_SIZE + TILE_SIZE > Camera.y) y = Math.max(y, Camera.y + 18);
   drawOverhead(ctx, (c) => drawLabel(c, text, tileX * TILE_SIZE + TILE_SIZE / 2, y, "#f2d58c"));
+}
+
+const SIGN_FONT = "bold 13px 'Segoe UI', sans-serif";
+
+function signFrame(text) {
+  const w = Math.ceil((labelSprite(text, "#ffe9b0", SIGN_FONT).w + 16) / ART);
+  return cachedFrame(`sign:${text}:${w}`, () => {
+    const g = new PixelGrid(w, 13);
+    plankFace(g, 1, 1, w - 2, 11, rampFrom("#5e3d29", 5));
+    g.rect(0, 0, w, 1, GOLD[1]);
+    g.rect(0, 12, w, 1, GOLD[0]);
+    for (const x of [0, w - 1]) g.rect(x, 0, 1, 13, GOLD[1]);
+    for (const x of [2, w - 3]) for (const y of [2, 10]) g.px(x, y, GOLD[3]);
+    return bakeFrame(g.outline(), w / 2, 13);
+  });
+}
+
+// A painted board, for the places people look for from across the square.
+function drawSignboard(ctx, text, x, bottom) {
+  drawOverhead(ctx, (c) => {
+    drawFrame(c, signFrame(text), x, bottom);
+    drawLabel(c, text, x, bottom - 9, "#ffe9b0", SIGN_FONT);
+  });
+}
+
+function drawPlaceSigns(ctx, state) {
+  const region = REGIONS[state.location];
+  for (const p of currentLocation(state).portals || []) {
+    // On the map's first rows there is no room above for the board.
+    if (p.label && REGIONS[p.to] && (p.y + 1) * TILE_SIZE > Camera.y) drawSignboard(ctx, p.label, p.x * TILE_SIZE + TILE_SIZE / 2, Math.max(p.y * TILE_SIZE - 2, Camera.y + 34));
+  }
+  if (!region) return;
+  for (const l of region.landmarks) {
+    const x = l.x * TILE_SIZE + TILE_SIZE / 2, y = l.y * TILE_SIZE;
+    if (x < Camera.x - 200 || x > Camera.x + canvas.width + 200 || y < Camera.y - 200 || y > Camera.y + canvas.height + 300) continue;
+    if (HOUSE_TRADES[l.kind]) drawSignboard(ctx, l.label, x, y + HOUSE_TRADES[l.kind].signDy);
+    else if (STALLS[state.map[l.y][l.x]]) drawSignboard(ctx, l.label, x, y - TILE_SIZE - STALL_LABEL_LIFT + 6);
+  }
 }
 
 function isNearPlayer(state, x, y) {
@@ -803,6 +867,8 @@ function drawFieldMonster(ctx, state, monster, caster) {
 }
 
 function drawMonsterPlate(ctx, state, monster, head) {
+  // An engaged boss has the bar across the top; Kelish asleep passes for a tree.
+  if (monster.isBoss && (monster.engaged || MONSTER_SPRITES[monster.enemy.id]?.sleeps)) return;
   const { enemy } = monster, rank = rankOf(monster), now = gameNow(), p = state.player;
   const cx = Math.round(monster.pixelX + TILE_SIZE / 2);
   let mem = plateMemory.get(monster);

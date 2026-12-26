@@ -33,7 +33,7 @@ function isRaining(state) {
 }
 
 function isRainedOn(state) {
-  return state.location === "overworld" && isRaining(state);
+  return isOutdoors(state) && isRaining(state);
 }
 
 function setWeather(state, kind, steps) {
@@ -74,7 +74,7 @@ registerUpdater((state) => {
 GameEvents.on("clockStep", (state) => {
   if (!isRaining(state)) return;
   const speed = weatherOf(state).kind === "storm" ? STORM_FILL : 1;
-  for (const obj of overworldBundle(state).placedObjects) {
+  for (const obj of outdoorObjects(state)) {
     const holder = WATER_HOLDERS[obj.type];
     if (holder) obj.water = Math.min(holder.cap, (obj.water || 0) + speed / holder.steps);
   }
@@ -146,7 +146,7 @@ function takeFlask(state, obj) {
 function handleWaterHolder(state, obj) {
   const { name, cap } = WATER_HOLDERS[obj.type], water = waterIn(obj);
   if (obj.type === "empty_flask" && water >= 1) takeFlask(state, obj);
-  else if (water < 1) flashWorld(state, state.location === "overworld" ? `The ${name} is empty. Rain will fill it.` : `No rain reaches the ${name} in here. Put it outside.`, 1800);
+  else if (water < 1) flashWorld(state, isOutdoors(state) ? `The ${name} is empty. Rain will fill it.` : `No rain reaches the ${name} in here. Put it outside.`, 1800);
   else if (isThirsty(state.player)) drinkFromHolder(state, obj);
   else if (hasItem(state, "empty_flask")) fillFlaskFromHolder(state, obj);
   else if (canFillCan(state)) fillCanFromHolder(state, obj);
@@ -246,7 +246,7 @@ function drawLightning(ctx) {
 }
 
 registerUpdater((state) => {
-  if (weatherOf(state).kind !== "storm" || state.location !== "overworld") {
+  if (weatherOf(state).kind !== "storm" || !isOutdoors(state)) {
     RainView.nextStrikeAt = 0;
     return;
   }

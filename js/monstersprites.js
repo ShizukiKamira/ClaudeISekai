@@ -13,7 +13,7 @@
 // ---------------------------------------------------------------------------
 
 const MONSTER_ROOM = 16;
-const MONSTER_FRAMES = { idle: 4, move: 6, windup: 2, strike: 1 };
+const MONSTER_FRAMES = { idle: 4, move: 6, windup: 2, strike: 1, sleep: 1 };
 const EYE_RED = col("#ff4a3c"), EYE_GLOW = col("#ffd6a0");
 
 const FUR_WOLF = ramp("#1f2233", "#343a52", "#525c78", "#7a86a2", "#aeb8cc");
@@ -895,6 +895,7 @@ const STRIKE_POSE_MS = 170; // the follow-through is held this long after a wind
 // Which animation a monster is in, and how far along.
 function monsterPose(monster, seed) {
   const now = gameNow(), def = MONSTER_SPRITES[monsterSpeciesId(monster)];
+  if (def.sleeps && !monster.engaged) return ["sleep", 0];
   const windup = monster.windupUntil || 0;
   if (now < windup) return ["windup", Math.floor(now / 90) % MONSTER_FRAMES.windup];
   if (monster.burst || (windup > 0 && now - windup < STRIKE_POSE_MS)) return ["strike", 0];

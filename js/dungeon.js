@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// The Hollow Crypt: under the Thornwild's graveyard. The way to the king's
+// The Hollow Crypt: under a graveyard the Chaos Forest has swallowed. The way to the king's
 // hall is barred until his gaoler, the Gravewarden, gives up the key.
 // ---------------------------------------------------------------------------
 
@@ -37,16 +37,16 @@ const CRYPT_THRONE = { x: 23, y: 6 };
 
 // `rarity` is the least a chest can hold.
 const CRYPT_CHESTS = [
-  { id: "crypt_barracks", x: 4, y: 30, rarity: "uncommon", level: 7, gold: 60 },
-  { id: "crypt_vault", x: 43, y: 6, rarity: "rare", level: 8, gold: 110 },
-  { id: "crypt_throne", x: 24, y: 3, rarity: "epic", level: 9, gold: 220, guardedBy: "hollow_king" },
+  { id: "crypt_barracks", x: 4, y: 30, rarity: "uncommon", level: 8, gold: 60 },
+  { id: "crypt_vault", x: 43, y: 6, rarity: "rare", level: 9, gold: 110 },
+  { id: "crypt_throne", x: 24, y: 3, rarity: "epic", level: 10, gold: 220, guardedBy: "hollow_king" },
 ];
 
 const CRYPT_GARRISON = [
-  { id: "skeleton", x: 18, y: 25, level: 6 }, { id: "skeleton", x: 29, y: 26, level: 6 }, { id: "skeleton_mage", x: 23, y: 22, level: 6 },
-  { id: "skeleton", x: 5, y: 22, level: 7 }, { id: "skeleton", x: 9, y: 23, level: 7 }, { id: "skeleton", x: 6, y: 29, level: 7 },
-  { id: "skeleton_mage", x: 38, y: 22, level: 7 }, { id: "skeleton", x: 42, y: 24, level: 7 }, { id: "skeleton_mage", x: 41, y: 30, level: 7 },
-  { id: "skeleton", x: 36, y: 13, level: 8 }, { id: "skeleton", x: 43, y: 12, level: 8 }, { id: "skeleton_mage", x: 39, y: 7, level: 8 },
+  { id: "skeleton", x: 18, y: 25, level: 7 }, { id: "skeleton", x: 29, y: 26, level: 7 }, { id: "skeleton_mage", x: 23, y: 22, level: 7 },
+  { id: "skeleton", x: 5, y: 22, level: 8 }, { id: "skeleton", x: 9, y: 23, level: 8 }, { id: "skeleton", x: 6, y: 29, level: 8 },
+  { id: "skeleton_mage", x: 38, y: 22, level: 8 }, { id: "skeleton", x: 42, y: 24, level: 8 }, { id: "skeleton_mage", x: 41, y: 30, level: 8 },
+  { id: "skeleton", x: 36, y: 13, level: 9 }, { id: "skeleton", x: 43, y: 12, level: 9 }, { id: "skeleton_mage", x: 39, y: 7, level: 9 },
 ];
 
 function buildCryptMap() {
@@ -68,10 +68,10 @@ function garrisonCrypt(state) {
     if (isTileFreeForMonster(state, s.x, s.y)) spawnFieldMonster(state, s.x, s.y, s.id, { level: s.level });
   }
   if (!state.flags.crypt_key) {
-    const warden = spawnFieldMonster(state, 8, 9, "skeleton", { level: 8, rank: "elite", name: "The Gravewarden", affixes: ["armoured", "summoner"] });
+    const warden = spawnFieldMonster(state, 8, 9, "skeleton", { level: 9, rank: "elite", name: "The Gravewarden", affixes: ["armoured", "summoner"] });
     warden.carriesCryptKey = true;
-    spawnFieldMonster(state, 5, 12, "skeleton", { level: 7 });
-    spawnFieldMonster(state, 11, 12, "skeleton", { level: 7 });
+    spawnFieldMonster(state, 5, 12, "skeleton", { level: 8 });
+    spawnFieldMonster(state, 11, 12, "skeleton", { level: 8 });
   }
   if (!state.flags.defeated_hollow_king) spawnBossMonster(state, CRYPT_THRONE.x, CRYPT_THRONE.y, "hollow_king");
 }
@@ -82,11 +82,11 @@ registerLocation("crypt", {
   buildMap: buildCryptMap,
   populate: () => ({ placedObjects: CRYPT_CHESTS.map((c) => ({ type: "treasure_chest", x: c.x, y: c.y, chestId: c.id, fixed: true })) }),
   spawn: garrisonCrypt,
-  portals: [{ x: CRYPT_EXIT.x, y: CRYPT_EXIT.y, to: "overworld", toX: CRYPT_ENTRANCE.x, toY: CRYPT_ENTRANCE.y + 1, toDir: "down", label: "Way out" }],
+  portals: [{ x: CRYPT_EXIT.x, y: CRYPT_EXIT.y, to: "chaos_forest", toX: CRYPT_ENTRANCE.x, toY: CRYPT_ENTRANCE.y + 1, toDir: "down", label: "Way out" }],
   respawn: { x: CRYPT_START.x, y: CRYPT_START.y },
 });
 
-LOCATIONS.overworld.portals.push({
+LOCATIONS.chaos_forest.portals.push({
   x: CRYPT_ENTRANCE.x, y: CRYPT_ENTRANCE.y, to: "crypt", toX: CRYPT_START.x, toY: CRYPT_START.y, toDir: "up", label: "The Hollow Crypt",
 });
 

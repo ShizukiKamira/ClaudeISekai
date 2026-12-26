@@ -70,13 +70,46 @@ const ZONE_THEMES = {
     trees: ["round", "birch", "oak", "pine"],
     flowers: ["#e6d9ff", "#a9c9ff", "#ffc9ea"],
   },
+  // Kept lawns, and blossom along the streets.
+  town: {
+    grass: ramp("#2f6b3d", "#41863f", "#559c46", "#6cb150", "#97cd66"),
+    leaves: [
+      ramp("#1f4f36", "#2f7044", "#45904a", "#64b054", "#9ad567"),
+      ramp("#6e2f52", "#a34a6c", "#d3748d", "#eda3b0", "#fbd5d6"),
+      ramp("#23523a", "#357a47", "#4f9c4e", "#78bb58", "#b1dc70"),
+      ramp("#5c3a24", "#93602c", "#c98d38", "#e8b94e", "#f7e08a"),
+    ],
+    trees: ["round", "round", "oak", "birch"],
+    flowers: ["#f7f3e4", "#f58ea6", "#f5d95c", "#a58ff0", "#ee6a5f"],
+  },
+  // Open country, bleached by the sun.
+  meadow: {
+    grass: ramp("#486c2e", "#5f8a36", "#7aa340", "#97b84c", "#c6d56c"),
+    leaves: [
+      ramp("#2a5230", "#3d7238", "#569141", "#7aae4b", "#aecf62"),
+      ramp("#355a2c", "#4f7d34", "#6f9d3e", "#96b94a", "#c6d668"),
+    ],
+    trees: ["round", "oak", "poplar", "birch"],
+    flowers: ["#f4f0dc", "#f5d95c", "#e8574a", "#7f9ff0"],
+  },
+  // Everything grows over everything else.
+  jungle: {
+    grass: ramp("#12452f", "#1c5e35", "#2b773a", "#439042", "#7cb84e"),
+    leaves: [
+      ramp("#0f3526", "#175235", "#25713e", "#439344", "#8cc552"),
+      ramp("#123b34", "#1b5a4a", "#2a7a5a", "#48a068", "#93d182"),
+      ramp("#24421c", "#386322", "#55852c", "#7ca938", "#b8d255"),
+    ],
+    trees: ["kapok", "palm", "banana", "kapok", "vined"],
+    flowers: ["#ff6a4d", "#ff4f8b", "#ffd23f", "#b86bff"],
+    undergrowth: "fern",
+  },
 };
 const DEFAULT_THEME = "glade";
 
 function themeIdAt(env, tx, ty) {
-  if (typeof zoneAt !== "function") return DEFAULT_THEME;
-  const zone = zoneAt(env.state, tx, ty);
-  return zone && ZONE_THEMES[zone.id] ? zone.id : DEFAULT_THEME;
+  const id = themeAt(env.state.location, tx, ty);
+  return ZONE_THEMES[id] ? id : DEFAULT_THEME;
 }
 
 // --- ground materials ------------------------------------------------------
@@ -86,6 +119,7 @@ const SAND_RAMP = ramp("#a98a56", "#c6a76a", "#dcc286", "#ecd9a2", "#f7ebc4");
 const MUD_RAMP = ramp("#2c2723", "#3b332b", "#4c4134", "#5f5340", "#7b6d52");
 const STONE_RAMP = ramp("#34343f", "#494a57", "#61626e", "#7d7e88", "#a3a3a8");
 const PALE_RAMP = ramp("#5d6470", "#7d8590", "#989fa8", "#b1b8be", "#ccd2d4");
+const COBBLE_RAMP = ramp("#6b6263", "#857b77", "#9a908a", "#ada398", "#c6bbab");
 const CRYPT_RAMP = ramp("#1e1c2b", "#2a2838", "#383648", "#4a4859", "#67657a");
 const WOOD_RAMP = ramp("#4a2f22", "#63402a", "#7d5434", "#966a42", "#b28657");
 const BANK_RAMP = ramp("#2a2430", "#43342f", "#5e4836");
@@ -105,9 +139,11 @@ const GROUNDS = {
   path: { tier: 1, bias: 0.02 },
   sand: { tier: 1, bias: 0.04 },
   pale: { tier: 1, bias: 0.04 },
+  cobble: { tier: 1, bias: 0.06 },
   grass: { tier: 2, bias: 0 },
   crypt: { hard: true },
   wood: { hard: true },
+  planks: { hard: true },
 };
 const GROUND_NAMES = Object.keys(GROUNDS);
 const GROUND_INDEX = Object.fromEntries(GROUND_NAMES.map((n, i) => [n, i]));
@@ -129,6 +165,19 @@ function sandColorAt(x, y) {
   return v < 0.3 ? SAND_RAMP[1] : v < 0.7 ? SAND_RAMP[2] : SAND_RAMP[3];
 }
 
+// Rounded setts, laid in wavering courses.
+function cobbleColorAt(x, y) {
+  const wy = y + Math.round((noise2(x / 14 + 5, y / 40) - 0.5) * 3), row = Math.floor(wy / 6);
+  const shift = (row & 1) * 4 + Math.floor(pixelHash(row, 2, 78) * 3), cx = Math.floor((x + shift) / 8);
+  const lx = x + shift - cx * 8, ly = wy - row * 6;
+  if (ly === 5 || lx === 7) return COBBLE_RAMP[0];
+  const tone = pixelHash(cx, row, 32), corner = (lx === 0 || lx === 6) && (ly === 0 || ly === 4);
+  let i = corner ? 1 : tone < 0.24 ? 1 : tone > 0.86 ? 3 : 2;
+  if (!corner && ly === 0) i += 1;
+  const c = COBBLE_RAMP[Math.min(4, i)];
+  return noise2(x / 9 + 60, y / 9) > 0.74 ? mixColor(c, col("#6f8a5a"), 0.3) : c;
+}
+
 function mudColorAt(x, y) {
   const v = noise2(x / 12 + 3, y / 9 + 17) * 0.75 + noise2(x / 4, y / 3 + 50) * 0.25;
   if (v > 0.7) return MUD_RAMP[0];
@@ -144,7 +193,7 @@ function waterColorAt(x, y, margin, r) {
 
 const CHUNK_TILES = 8;
 const CHUNK_PX = CHUNK_TILES * TILE_SIZE;
-const CHUNK_KEEP = 100; // the whole overworld, so seen ground is never repainted
+const CHUNK_KEEP = 140; // the whole of the biggest map, so seen ground is never repainted
 const WATER_FRAMES = 6;
 const WATER_FRAME_MS = 210;
 // The camera scrolls past the bottom of the map so the HUD never covers its
@@ -163,6 +212,11 @@ function terrainEnv(state) {
   }
   c.state = state;
   return c;
+}
+
+// Lets go of a map's painted ground once the player has left it.
+function releaseTerrain(map) {
+  TERRAIN_CACHES.delete(map);
 }
 
 class TerrainCache {
@@ -188,10 +242,10 @@ class TerrainCache {
     return Math.max(0, Math.min(this.rows - 1, y)) * this.cols + Math.max(0, Math.min(this.cols - 1, x));
   }
 
-  // Below the last row the land runs on as forest.
+  // Below the last row the land runs on as forest, and a road out as road.
   tile(x, y) {
     const t = this.snapshot[this.index(x, y)];
-    return y >= this.rows && FOREST_GROUNDS.has(tileGround(t)) && !isWallTile(t) ? TILE.TREE : t;
+    return y >= this.rows && t !== TILE.PATH && FOREST_GROUNDS.has(tileGround(t)) && !isWallTile(t) ? TILE.TREE : t;
   }
 
   inside(x, y) {
@@ -457,7 +511,7 @@ function bakeShadow(g, cx, cy, rx) {
 function shadeGround(env, g, tx0, ty0, tw, th) {
   const { w, type, margin, other, ax0, ay0 } = classifyGround(env, tx0, ty0, tw, th);
   const WATER = GROUND_INDEX.water, GRASS = GROUND_INDEX.grass, PATH = GROUND_INDEX.path;
-  const SAND = GROUND_INDEX.sand, MUD = GROUND_INDEX.mud, PALE = GROUND_INDEX.pale;
+  const SAND = GROUND_INDEX.sand, MUD = GROUND_INDEX.mud, PALE = GROUND_INDEX.pale, COBBLE = GROUND_INDEX.cobble;
   const tierOf = GROUND_NAMES.map((n) => GROUNDS[n].tier ?? 9);
 
   for (let ty = 0; ty < th; ty++) {
@@ -497,9 +551,9 @@ function shadeGround(env, g, tx0, ty0, tw, th) {
             if (bank && bank <= 3 && !sandy) c = BANK_RAMP[3 - bank];
             else if (bank === 4 || (sandy && bank <= 2)) c = r[0];
             else c = waterColorAt(wx, wy, m, r);
-          } else if (t === PATH || t === SAND || t === MUD || t === PALE) {
-            const r = t === PATH ? PATH_RAMP : t === SAND ? SAND_RAMP : t === MUD ? MUD_RAMP : PALE_RAMP;
-            c = t === PATH ? pathColorAt(wx, wy, m) : t === SAND ? sandColorAt(wx, wy) : t === MUD ? mudColorAt(wx, wy) : flagstoneAt(wx, wy, r);
+          } else if (t === PATH || t === SAND || t === MUD || t === PALE || t === COBBLE) {
+            const r = t === PATH ? PATH_RAMP : t === SAND ? SAND_RAMP : t === MUD ? MUD_RAMP : t === COBBLE ? COBBLE_RAMP : PALE_RAMP;
+            c = t === PATH ? pathColorAt(wx, wy, m) : t === SAND ? sandColorAt(wx, wy) : t === MUD ? mudColorAt(wx, wy) : t === COBBLE ? cobbleColorAt(wx, wy) : flagstoneAt(wx, wy, r);
             if (other[i] === WATER && m < 0.24) c = r[1];
             if (type[i + w] === WATER) c = r[0];
             if (tierOf[type[i - w]] === 2) c = r[0];
@@ -534,6 +588,7 @@ function bogginess(env, cx, cy) {
 }
 
 function hardGroundColor(name, x, y) {
+  if (name === "planks") return WOOD_RAMP[1];
   return name === "wood" ? woodFloorAt(x, y) : flagstoneAt(x, y, CRYPT_RAMP);
 }
 
@@ -1043,13 +1098,24 @@ const TREE_PAINTERS = {
 };
 
 const TREE_VARIANTS = 6;
+const STAND_TILES = new Set([TILE.TREE, TILE.DEAD_TREE, TILE.THICKET]);
+// Painters in need of more room than TREE_W x TREE_H: [w, h, ax, ay].
+const TREE_SIZES = {};
 
 function treeFrames(kind, leafRamp, rampKey, variant) {
+  const [w, h, ax, ay] = TREE_SIZES[kind] || [TREE_W, TREE_H, TREE_AX, TREE_AY];
   return swayFrames(`tree:${kind}:${rampKey}:${variant}`, () => {
-    const g = new PixelGrid(TREE_W, TREE_H);
+    const g = new PixelGrid(w, h);
     TREE_PAINTERS[kind](g, leafRamp, variant * 7 + 11);
     return (variant & 1 ? g.flipped() : g).outline();
-  }, TREE_AX, TREE_AY, [-1.4, 0, 1.4]);
+  }, ax, ay, [-1.4, 0, 1.4]);
+}
+
+// Deep in a stand, a tree's shadow only ever falls on other trees.
+function hemmedIn(env, tx, ty) {
+  let near = 0;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (STAND_TILES.has(env.tile(tx + dx, ty + dy))) near += 1;
+  return near >= 8;
 }
 
 function treeProp(tx, ty, env, forcedKind) {
@@ -1059,14 +1125,15 @@ function treeProp(tx, ty, env, forcedKind) {
   const kind = forcedKind || theme.trees[Math.floor(grove * theme.trees.length * 0.999)];
   const li = Math.floor((noise2(tx / 5 + 3, ty / 5 + 9) * 0.6 + pixelHash(tx, ty, 401) * 0.4) * theme.leaves.length * 0.999);
   const variant = pickVariant(tx, ty, 402, TREE_VARIANTS);
-  const bare = kind === "dead";
+  const bare = kind === "dead", size = TREE_SIZES[kind];
   return tileProp("tree", treeFrames(kind, theme.leaves[li], bare ? "bare" : `${themeId}${li}`, variant), tx, ty, {
     dx: Math.round((pixelHash(tx, ty, 403) - 0.5) * 6) * 2,
     dy: Math.round((pixelHash(tx, ty, 404) - 0.7) * 5) * 2,
     shadow: bare ? 9 : 14,
-    canopy: bare ? { x: -26, y: -88, w: 52, h: 80 } : { x: -30, y: -96, w: 60, h: 68 },
+    canopy: bare ? { x: -26, y: -88, w: 52, h: 80 } : size ? { x: -size[2] * ART + 10, y: -size[3] * ART + 8, w: size[0] * ART - 20, h: size[3] * ART - 40 } : { x: -30, y: -96, w: 60, h: 68 },
     leaf: bare ? null : theme.leaves[li],
     tile: ty * env.cols + tx,
+    noShadow: hemmedIn(env, tx, ty),
   });
 }
 
@@ -1107,18 +1174,38 @@ function paintBush(r, variant) {
 
 // One row of blades; `bend` pushes the tips sideways.
 function paintTallgrass(r, variant, bend) {
-  const g = new PixelGrid(28, 18);
+  const g = new PixelGrid(28, 21);
   const rng = mulberry32(variant * 131 + 17);
   for (let i = 0; i < 17; i++) {
-    const x = 3 + rng() * 21, h = 7 + rng() * 8, lean = (rng() - 0.5) * 3 + bend * (0.7 + rng() * 0.5);
+    const foot = 20 - Math.floor(rng() * 5), x = 3 + rng() * 21, h = 7 + rng() * 8, lean = (rng() - 0.5) * 3 + bend * (0.7 + rng() * 0.5);
     const tone = rng();
     for (let j = 0; j < h; j++) {
       const t = j / h;
       const c = t < 0.3 ? r[0] : t < 0.65 ? r[tone < 0.5 ? 1 : 2] : r[tone < 0.4 ? 2 : tone < 0.85 ? 3 : 4];
-      g.px(x + lean * t * t, 17 - j, c);
-      if (t < 0.45) g.px(x + 1 + lean * t * t, 17 - j, r[t < 0.25 ? 0 : 1]);
+      g.px(x + lean * t * t, foot - j, c);
+      if (t < 0.45) g.px(x + 1 + lean * t * t, foot - j, r[t < 0.25 ? 0 : 1]);
     }
-    if (tone > 0.9) g.px(x + lean, 17 - h, col("#d9c98a"));
+    if (tone > 0.9) g.px(x + lean, foot - h, col("#d9c98a"));
+  }
+  return g;
+}
+
+// A crown of arching fronds.
+function paintFern(r, variant, bend) {
+  const g = new PixelGrid(36, 22), rng = mulberry32(variant * 149 + 23), count = 7 + (variant % 3);
+  const fronds = Array.from({ length: count }, (_, i) => ({ a: -Math.PI * (0.06 + (0.88 * i) / (count - 1)) + (rng() - 0.5) * 0.2, len: 13 + rng() * 4, tone: rng() }));
+  fronds.sort((p, q) => Math.abs(Math.cos(p.a)) - Math.abs(Math.cos(q.a)));
+  for (const { a, len, tone } of fronds) {
+    const side = Math.cos(a);
+    for (let k = 1; k <= len; k += 0.5) {
+      const t = k / len, x = 18 + side * k * 1.05 + bend * 0.7 * t * t, y = 19 + Math.sin(a) * k * 0.95 + t * t * 7;
+      const leaf = Math.round(3 * Math.sin(Math.min(1, t * 1.1 + 0.18) * Math.PI));
+      for (let s = 1; s <= leaf; s++) {
+        g.px(x - side * s * 0.6, y + s, r[Math.floor(k) % 2 ? 1 : 2]);
+        g.px(x - side * s * 0.6, y - s, r[Math.floor(k) % 2 ? 2 : tone < 0.5 ? 3 : 4]);
+      }
+      g.px(x, y, r[t < 0.3 ? 1 : 3]);
+    }
   }
   return g;
 }
@@ -1127,10 +1214,11 @@ const GRASS_BENDS = [-7, -4, -1.6, 0, 1.6, 4, 7];
 
 function tallgrassProp(tx, ty, env) {
   const themeId = floraTheme(env, tx, ty), r = ZONE_THEMES[themeId].grass;
+  const fern = ZONE_THEMES[themeId].undergrowth === "fern";
   const rows = [0, 1].map((row) => {
-    const v = pickVariant(tx, ty, 420 + row, 5);
-    const frames = GRASS_BENDS.map((bend, i) => cachedFrame(`tg:${themeId}:${v}:${i}`, () => bakeFrame(paintTallgrass(r, v, bend), 14, 17)));
-    return makeProp("grass", frames, tx * TILE_SIZE + 20, ty * TILE_SIZE + (row ? 40 : 22), { phase: tx * 0.7 + ty * 0.45 + row * 0.5 });
+    const v = pickVariant(tx, ty, 420 + row, 5), ferny = fern && pixelHash(tx, ty, 422 + row) < 0.5;
+    const frames = GRASS_BENDS.map((bend, i) => cachedFrame(`tg:${themeId}:${v}:${i}:${ferny}`, () => (ferny ? bakeFrame(paintFern(r, v, bend), 18, 20) : bakeFrame(paintTallgrass(r, v, bend), 14, 18))));
+    return makeProp("grass", frames, tx * TILE_SIZE + 20 + (ferny ? Math.round((pixelHash(tx, ty, 424 + row) - 0.5) * 9) * ART : 0), ty * TILE_SIZE + (row ? 40 : 22), { phase: tx * 0.7 + ty * 0.45 + row * 0.5 });
   });
   rows[0].next = rows[1];
   return rows[0];
@@ -1541,6 +1629,15 @@ function paintMausoleum(b) {
   return g.outline();
 }
 
+// landmark kind -> { roof, plan(b), front(g, b, lit) }: public houses, dressed
+// to be told apart from the homes around them (scenery.js).
+const HOUSE_TRADES = {};
+
+function houseTrade(location, b) {
+  const mark = REGIONS[location] && REGIONS[location].landmarks.find((l) => HOUSE_TRADES[l.kind] && l.x >= b.x0 && l.x <= b.x1 && l.y >= b.y0 && l.y <= b.y1);
+  return mark ? HOUSE_TRADES[mark.kind] : null;
+}
+
 // The whole house hangs off its bottom-left tile; the rest report "nothing".
 function buildingPropAt(env, x, y) {
   const b = buildingAt(env, x, y);
@@ -1550,11 +1647,16 @@ function buildingPropAt(env, x, y) {
     const frame = cachedFrame(`tomb:${b.w}:${b.h}:${b.door}`, () => bakeFrame(paintMausoleum(b), HOUSE_PAD, ROOF_RISE + 8 + b.h * TILE_ART));
     return makeProp("house", [frame], left, bottom, { base: b.y1 * TILE_SIZE + 4, width: b.w * TILE_SIZE, windows: [] });
   }
-  const isHome = b.x0 === HOME_EXTERIOR.x0 && b.y0 === HOME_EXTERIOR.y0;
-  const style = isHome ? 0 : 1 + pickVariant(b.x0, b.y0, 60, ROOF_RAMPS.length - 1);
-  const plan = housePlan(b, isHome);
-  const frames = [false, true].map((lit) => cachedFrame(`house:${b.w}:${b.h}:${b.door}:${style}:${plan.seed}:${lit}`, () =>
-    bakeFrame(paintHouse(b, style, lit, plan), HOUSE_PAD, ROOF_RISE + 8 + b.h * TILE_ART)));
+  const { location } = env.state;
+  const isHome = location === "outer_forest" && b.x0 === HOME_EXTERIOR.x0 && b.y0 === HOME_EXTERIOR.y0;
+  const trade = houseTrade(location, b);
+  const style = isHome ? 0 : trade ? trade.roof : 1 + pickVariant(b.x0, b.y0, 60, ROOF_RAMPS.length - 1);
+  const plan = { ...housePlan(b, isHome), ...(trade && trade.plan(b)) };
+  const frames = [false, true].map((lit) => cachedFrame(`house:${location}:${b.w}:${b.h}:${b.door}:${style}:${plan.seed}:${lit}`, () => {
+    const g = paintHouse(b, style, lit, plan);
+    if (trade) trade.front(g, b, lit);
+    return bakeFrame(g, HOUSE_PAD, ROOF_RISE + 8 + b.h * TILE_ART);
+  }));
   const panes = windowColumns(b).map((c) => ({ x: left + c * TILE_SIZE + 20, y: bottom - 29, w: 20, h: 18, ground: bottom }));
   // The eave is 24 art px above the ground line.
   if (plan.dormer >= 0) panes.push({ x: left + (plan.dormer * TILE_ART + 9) * ART, y: bottom - (24 + DORMER_UP - 13.5) * ART, w: 16, h: 14 });
@@ -1572,6 +1674,8 @@ function buildingPropAt(env, x, y) {
 
 // Tiles whose light reaches the view before they do.
 const GLOWING_TILES = new Set([TILE.SHRINE, TILE.MOONLEAF, TILE.GLOWCAP, TILE.BRAZIER].filter((t) => t !== undefined));
+// Tiles whose art spreads further than a tree's.
+const SPREADING_TILES = new Set();
 
 const isWallTile = (t) => t === TILE.WALL || t === TILE.ROOF || t === TILE.DOOR || t === TILE.CRYPT_WALL || t === TILE.CRYPT_GATE;
 

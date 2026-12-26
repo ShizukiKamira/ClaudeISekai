@@ -501,6 +501,26 @@ const ITEMS = {
     type: "accessory", category: "accessories", slot: "accessory", gem: "#c94f4f", ilvl: 6, defBonus: 2,
     stats: { maxHp: 12, maxMp: 10, expGain: 0.08 }, rarity: "rare", value: 90,
   },
+  bearhide_coat: {
+    name: "Bearhide Coat", desc: "Claw marks included. They were there first.",
+    type: "armor", category: "armor", slot: "armor", style: "leather", ilvl: 9, defBonus: 5, stats: { maxHp: 22, hpRegen: 1 }, rarity: "rare", value: 260,
+  },
+  gorehorn_helm: {
+    name: "Gorehorn Helm", desc: "People step aside for it. So do some trees.",
+    type: "armor", category: "armor", slot: "helmet", style: "plate", tint: "#a08a72", ilvl: 9, defBonus: 5, atkBonus: 2, stats: { critDamage: 0.08 }, rarity: "rare", value: 250,
+  },
+  nightstalker_boots: {
+    name: "Nightstalker Boots", desc: "The panther never heard itself coming either.",
+    type: "armor", category: "armor", slot: "boots", style: "leather", tint: "#3c4468", ilvl: 9, defBonus: 3, stats: { moveSpeed: 0.07, dodge: 0.03 }, rarity: "rare", value: 230,
+  },
+  weavers_signet: {
+    name: "Weaver's Signet", desc: "A drop of venom set in copper. Don't lick it.",
+    type: "ring", category: "accessories", slot: "ring", tint: "#c97a4a", gem: "#a8e05a", ilvl: 9, atkBonus: 4, stats: { critChance: 0.04, attackSpeed: 0.04 }, rarity: "rare", value: 240,
+  },
+  elderwood_talisman: {
+    name: "Elderwood Talisman", desc: "Kelish's bark, bent into a ring by nobody at all. It creaks when it rains.",
+    type: "accessory", category: "accessories", slot: "accessory", gem: "#8fd05a", ilvl: 9, atkBonus: 3, defBonus: 3, stats: { maxHp: 20, hpRegen: 2 }, rarity: "epic", value: 420,
+  },
   heartwood_staff: {
     name: "Heartwood Staff", desc: "It takes root if you stand still too long.",
     type: "weapon", category: "weapons", slot: "weapon", weaponKind: "staff", tint: "#6f8a3c", gem: "#a8e07a", ilvl: 6,
@@ -535,6 +555,26 @@ const ITEMS = {
   rotwood_heart: {
     name: "Rotwood Heart", desc: "A knot of living wood, still slowly beating.",
     type: "material", category: "ingredients", rarity: "uncommon", value: 24,
+  },
+  bear_pelt: {
+    name: "Bear Pelt", desc: "As heavy as a wet coat, and warmer than the bear deserved.",
+    type: "material", category: "ingredients", value: 26,
+  },
+  panther_pelt: {
+    name: "Panther Pelt", desc: "Black until the light moves, and then not quite.",
+    type: "material", category: "ingredients", value: 24,
+  },
+  gore_horn: {
+    name: "Gore Horn", desc: "Chipped at the tip. Whatever it hit, it kept going.",
+    type: "material", category: "ingredients", value: 28,
+  },
+  venom_sac: {
+    name: "Venom Sac", desc: "Hold it by the dry end.",
+    type: "material", category: "ingredients", value: 22,
+  },
+  elder_bark: {
+    name: "Elder Bark", desc: "A strip of Kelish. It is still trying to grow.",
+    type: "material", category: "ingredients", rarity: "rare", value: 90,
   },
   // Stand-ins for the forge recipes: crafting one makes a random piece of gear
   // (see `forge` on the recipe) instead of the item itself.
@@ -713,6 +753,26 @@ const CRAFTING_RECIPES = [
     ingredients: [{ item: "old_locket", qty: 1 }, { item: "copper_ingot", qty: 2 }, { item: "arcane_dust", qty: 3 }],
   },
   {
+    id: "bearhide_coat", group: "gear", name: "Bearhide Coat", result: "bearhide_coat", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "bear_pelt", qty: 4 }, { item: "boar_hide", qty: 2 }],
+  },
+  {
+    id: "gorehorn_helm", group: "gear", name: "Gorehorn Helm", result: "gorehorn_helm", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "gore_horn", qty: 2 }, { item: "iron_ingot", qty: 3 }],
+  },
+  {
+    id: "nightstalker_boots", group: "gear", name: "Nightstalker Boots", result: "nightstalker_boots", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "panther_pelt", qty: 3 }, { item: "spider_silk", qty: 2 }],
+  },
+  {
+    id: "weavers_signet", group: "gear", name: "Weaver's Signet", result: "weavers_signet", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "venom_sac", qty: 2 }, { item: "copper_ingot", qty: 2 }, { item: "arcane_dust", qty: 2 }],
+  },
+  {
+    id: "elderwood_talisman", group: "gear", name: "Elderwood Talisman", result: "elderwood_talisman", resultQty: 1, requiresTable: true,
+    ingredients: [{ item: "elder_bark", qty: 2 }, { item: "rotwood_heart", qty: 2 }, { item: "arcane_dust", qty: 3 }],
+  },
+  {
     id: "forged_weapon", group: "gear", name: "Forged Weapon", result: "forged_weapon", resultQty: 1, requiresTable: true, forge: ["weapon"],
     ingredients: [{ item: "iron_ingot", qty: 4 }, { item: "log", qty: 1 }, { item: "arcane_dust", qty: 3 }],
   },
@@ -751,7 +811,10 @@ const CRAFTING_RECIPES = [
   },
   {
     id: "antidote_brew", group: "alchemy", name: "Antidote", result: "antidote", resultQty: 1, requiresTable: true,
-    ingredients: [{ item: "healing_herb", qty: 2 }, { item: "slime_gel", qty: 1 }, { item: "empty_flask", qty: 1 }],
+    altIngredients: [
+      [{ item: "healing_herb", qty: 2 }, { item: "slime_gel", qty: 1 }, { item: "empty_flask", qty: 1 }],
+      [{ item: "venom_sac", qty: 1 }, { item: "empty_flask", qty: 1 }],
+    ],
   },
 ];
 

@@ -518,6 +518,9 @@ const DRIFTS = {
   mire: { count: 20, colors: ["#9fc7a8", "#c8d8b0"], vx: 6, vy: -5, leaf: 0 },
   thornwild: { count: 20, colors: ["#c9803f", "#ad6540", "#d8b05a", "#5e8c4a"], vx: 24, vy: 17, leaf: 0.85 },
   shrine_reach: { count: 20, colors: ["#e6d9ff", "#c9a2ff", "#a9c9ff"], vx: 5, vy: -11, leaf: 0 },
+  town: { count: 11, colors: ["#fbd5d6", "#f4f0dc", "#eda3b0"], vx: 15, vy: 9, leaf: 0.7 },
+  meadow: { count: 22, colors: ["#fff6d0", "#f5e7a0", "#ffffff"], vx: 20, vy: -3, leaf: 0.12 },
+  jungle: { count: 26, colors: ["#d8f27a", "#8fe06a", "#ffd98a", "#5fae4a"], vx: 7, vy: 6, leaf: 0.35 },
   crypt: { count: 14, colors: ["#8f86a8", "#6a6384"], vx: 4, vy: -4, leaf: 0 },
 };
 const MOTE_SPAN_X = 880, MOTE_SPAN_Y = 700;

@@ -80,7 +80,7 @@ function isRipe(plot) {
 
 GameEvents.on("clockStep", (state) => {
   const rain = isRaining(state);
-  for (const obj of overworldBundle(state).placedObjects) {
+  for (const obj of outdoorObjects(state)) {
     if (obj.type !== "farm_plot") continue;
     if (rain) obj.wet = WET_STEPS;
     else if (obj.wet > 0) obj.wet -= 1;
@@ -202,7 +202,8 @@ AIMED_ITEMS.hoe = {
   verb: "Till",
   doing: () => "Tilling the soil",
   refusal(state, x, y) {
-    if (state.location !== "overworld") return "Only open ground outdoors can be tilled.";
+    if (!isOutdoors(state)) return "Only open ground outdoors can be tilled.";
+    if (ZONES[state.location].safe) return "The town won't thank you for digging up its lawns.";
     if (plotAt(state, x, y)) return "This soil is already tilled.";
     if (!TILLABLE_TILES.has((state.map[y] || [])[x])) return "Only grass can be tilled.";
     return canPlaceAt(state, x, y) ? null : "Something is in the way.";

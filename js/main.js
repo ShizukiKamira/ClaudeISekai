@@ -7,7 +7,7 @@ function createInitialState() {
     // TITLE | CLASS_SELECT | INTRO | OVERWORLD | MENU | GAMEOVER | VICTORY, or
     // any screen added through registerMode (SHOP, FURNACE, CHEST, ...).
     mode: "TITLE",
-    location: "overworld",
+    location: "outer_forest",
     locationStore: {}, // id -> stashed bundle for every visited place the player isn't currently in
     lootTarget: null, // id of the corpse open in the CORPSE_LOOT panel
     storePrompt: null, // { x, y, type } of a placed object pending a "store it?" confirm
@@ -57,7 +57,7 @@ function createInitialState() {
   };
   // map, npcs, monsters, animals, corpses, projectiles, particles,
   // itemPickups, placedObjects, ... - see LOCATION_ENTITY_KEYS.
-  applyLocationBundle(state, buildLocationBundle(state, "overworld"));
+  applyLocationBundle(state, buildLocationBundle(state, "outer_forest"));
   return state;
 }
 
@@ -227,10 +227,25 @@ function update(dt) {
   }
 }
 
+// Whoever is serving behind a counter, when the counter is what's in front.
+const COUNTER_TILES = new Set([TILE.STALL_GOODS, TILE.STALL_SMITH, TILE.STALL_ALCHEMIST, TILE.STALL_HUNTER]);
+
+function stallKeeperAt(state, x, y) {
+  const row = state.map[y] || [];
+  const counter = [0, -1, 1].map((dx) => x + dx).find((cx) => COUNTER_TILES.has(row[cx]));
+  if (counter === undefined || (counter !== x && row[x] !== TILE.BLOCKED)) return null;
+  return findNpcAt(state, counter, y - 1);
+}
+
+function isAtCounterOf(state, npc) {
+  const { tileX, tileY } = state.player;
+  return COUNTER_TILES.has((state.map[npc.y + 1] || [])[npc.x]) && tileY === npc.y + 2 && Math.abs(tileX - npc.x) <= 1;
+}
+
 // Finds whichever NPC or placed object sits at the given tile, if any -
 // shared by the facing+Enter interact chain and the click-at-range one.
 function findInteractableAt(state, x, y) {
-  const npc = findNpcAt(state, x, y);
+  const npc = findNpcAt(state, x, y) || stallKeeperAt(state, x, y);
   if (npc) return { npc };
   const obj = state.placedObjects.find((o) => o.x === x && o.y === y);
   if (!obj || (obj.passable && !OBJECT_INTERACTIONS[obj.type])) return null;
@@ -267,7 +282,7 @@ function turnToNearbyInteractable(state) {
   const p = state.player;
   const ahead = facingTile(p);
   if (findInteractableAt(state, ahead.x, ahead.y)) return;
-  if (ENTER_TILES.has((state.map[ahead.y] || [])[ahead.x]) && !isBorderTile(ahead.x, ahead.y)) return;
+  if (ENTER_TILES.has((state.map[ahead.y] || [])[ahead.x]) && !isBorderTile(state.map, ahead.x, ahead.y)) return;
   let best = null;
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -542,7 +557,7 @@ function updateOverworld(dt) {
   }
 
   if (!facingFurnace && Input.confirmPressed() && standing) {
-    const npc = findNpcAt(state, target.x, target.y);
+    const npc = findNpcAt(state, target.x, target.y) || stallKeeperAt(state, target.x, target.y);
     const handled = npc
       ? performInteraction(state, { npc })
       : placedAtTarget
@@ -550,7 +565,7 @@ function updateOverworld(dt) {
       : false;
     if (!handled) {
       const tile = state.map[target.y] && state.map[target.y][target.x];
-      if (CHOPPABLE_TILES.has(tile) && !isBorderTile(target.x, target.y)) {
+      if (CHOPPABLE_TILES.has(tile) && !isBorderTile(state.map, target.x, target.y)) {
         hitResourceNode(state, target.x, target.y, TILE.TREE);
       } else if (tile === TILE.ROCK) {
         hitResourceNode(state, target.x, target.y, TILE.ROCK);
@@ -579,7 +594,7 @@ function updateOverworld(dt) {
     const clicked = screenToTile(Input.clickPos);
     const facingTileType = state.map[target.y] && state.map[target.y][target.x];
     const clickedFacingTile = clicked.x === target.x && clicked.y === target.y && !monsterInReach(state);
-    if (clickedFacingTile && CHOPPABLE_TILES.has(facingTileType) && !isBorderTile(target.x, target.y) && hasItem(state, "axe")) {
+    if (clickedFacingTile && CHOPPABLE_TILES.has(facingTileType) && !isBorderTile(state.map, target.x, target.y) && hasItem(state, "axe")) {
       hitResourceNode(state, target.x, target.y, TILE.TREE);
       Input.clickPos = null;
     } else if (clickedFacingTile && facingTileType === TILE.ROCK && hasItem(state, "pickaxe")) {

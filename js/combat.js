@@ -526,19 +526,8 @@ function tickOutOfCombatRegen(state) {
   if (p.hunger <= 0 || p.thirst <= 0) return;
   if (p.hunger <= SURVIVAL_LOW && state.ticks % 2) return;
 
-  const now = gameNow();
-  if (p.hp < p.maxHp) {
-    const before = p.hp;
-    p.hp = Math.min(p.maxHp, p.hp + hpRegenPerTick(p));
-    const healed = p.hp - before;
-    if (healed > 0) p.hpFloatText = { text: `+${healed}`, until: now + 700 };
-  }
-  if (p.mp < p.maxMp) {
-    const before = p.mp;
-    p.mp = Math.min(p.maxMp, p.mp + mpRegenPerTick(p));
-    const healed = p.mp - before;
-    if (healed > 0) p.mpFloatText = { text: `+${healed}`, until: now + 700 };
-  }
+  if (p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + hpRegenPerTick(p));
+  if (p.mp < p.maxMp) p.mp = Math.min(p.maxMp, p.mp + mpRegenPerTick(p));
 }
 
 function defeatMonster(state, monster) {

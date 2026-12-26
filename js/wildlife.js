@@ -76,7 +76,7 @@ function spawnFlock(state) {
 }
 
 function updateBirds(state, dt) {
-  if (state.location !== "overworld") return;
+  if (!isOutdoors(state)) return;
   const now = gameNow();
   if (nextFlockAt - now > BIRD_FLOCK_GAP_MS * 2) nextFlockAt = now; // the clock was reset by a new game
   if (now >= nextFlockAt) {
@@ -130,10 +130,10 @@ function drawBird(ctx, b) {
 
 registerUpdater(updateBirds);
 registerWorldLayer("ground", (ctx, state) => {
-  if (state.location === "overworld") for (const b of birds) if (!b.flying) drawBird(ctx, b);
+  if (isOutdoors(state)) for (const b of birds) if (!b.flying) drawBird(ctx, b);
 });
 registerWorldLayer("above", (ctx, state) => {
-  if (state.location === "overworld") for (const b of birds) if (b.flying) drawBird(ctx, b);
+  if (isOutdoors(state)) for (const b of birds) if (b.flying) drawBird(ctx, b);
 });
 
 // --- what beasts leave behind ----------------------------------------------

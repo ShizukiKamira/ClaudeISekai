@@ -3,8 +3,6 @@
 // ---------------------------------------------------------------------------
 
 const TILE_SIZE = 40;
-const MAP_COLS = 88;
-const MAP_ROWS = 60;
 const VIEWPORT_COLS = 20;
 const VIEWPORT_ROWS = 15;
 
@@ -42,12 +40,48 @@ const TILE = {
   CRYPT_GATE: 30,
   CRYPT_STAIRS: 31,
   BRAZIER: 32,
+  // Town, farm and deep-forest scenery (scenery.js).
+  COBBLE: 33,
+  RAMPART: 34,
+  WHEAT: 35,
+  FRUIT_TREE: 36,
+  PLANTER: 37,
+  FOUNTAIN: 38,
+  LAMP_POST: 39,
+  CRATES: 40,
+  BARRELS: 41,
+  CART: 42,
+  HAY: 43,
+  SCARECROW: 44,
+  SIGNPOST: 45,
+  WINDMILL: 46,
+  TENT: 47,
+  STALL_GOODS: 48,
+  STALL_SMITH: 49,
+  STALL_ALCHEMIST: 50,
+  STALL_HUNTER: 51,
+  BLOCKED: 52, // solid ground under scenery drawn from another tile
+  GREAT_TREE: 53,
+  GIANT_SHROOM: 54,
+  WEB: 55,
+  BONES: 56,
+  GATEHOUSE: 57,
+  WATCHTOWER: 58,
+  IDOL: 59,
+  PIER: 60,
+  GIANT_FLOWER: 61,
+  ROWBOAT: 62,
+  STUMP: 63,
+  FORGE: 64,
 };
 
 const CHOPPABLE_TILES = new Set([TILE.TREE, TILE.DEAD_TREE]);
 const SOLID_TILES = new Set([
   TILE.TREE, TILE.WATER, TILE.ROCK, TILE.WALL, TILE.ROOF, TILE.BUSH, TILE.DEAD_TREE, TILE.THICKET, TILE.RUIN,
   TILE.GRAVE, TILE.FENCE, TILE.WELL, TILE.HOUSE_DOOR, TILE.CRYPT_WALL, TILE.CRYPT_GATE, TILE.BRAZIER,
+  TILE.RAMPART, TILE.FRUIT_TREE, TILE.PLANTER, TILE.FOUNTAIN, TILE.LAMP_POST, TILE.CRATES, TILE.BARRELS, TILE.CART, TILE.HAY, TILE.SCARECROW,
+  TILE.SIGNPOST, TILE.WINDMILL, TILE.TENT, TILE.STALL_GOODS, TILE.STALL_SMITH, TILE.STALL_ALCHEMIST, TILE.STALL_HUNTER, TILE.BLOCKED,
+  TILE.GREAT_TREE, TILE.GIANT_SHROOM, TILE.GATEHOUSE, TILE.WATCHTOWER, TILE.IDOL, TILE.GIANT_FLOWER, TILE.ROWBOAT, TILE.STUMP, TILE.FORGE,
 ]);
 
 // Deterministic PRNG (mulberry32) so the procedurally-scattered map is
@@ -62,26 +96,10 @@ function mulberry32(seed) {
   };
 }
 
-const MAP_SEED = 20240613;
-
-// Waypoints for the winding path from the player's landing spot to the
-// shrine, walked as straight orthogonal segments.
-const PATH_WAYPOINTS = [
-  [2, 44], [2, 34], [14, 34], [14, 20], [30, 20], [30, 8], [48, 8], [48, 3], [60, 3],
-];
-
-const PLAYER_START = { x: 2, y: 44 };
-
-function isBorderTile(x, y) {
-  return x === 0 || y === 0 || x === MAP_COLS - 1 || y === MAP_ROWS - 1;
-}
-
 // ---------------------------------------------------------------------------
-// Player's home: a small cabin facade on the overworld, plus its own tiny
-// interior map, linked by the portals in locations.js.
+// Player's home: a small cabin in the Outer Forest (worldmaps.js) and its own
+// tiny interior map.
 // ---------------------------------------------------------------------------
-
-const HOME_EXTERIOR = { x0: 6, y0: 41, x1: 10, y1: 44, doorX: 8, doorY: 44 };
 
 const HOME_COLS = 11;
 const HOME_ROWS = 8;
@@ -131,41 +149,6 @@ const HOME_FLAVOR_TEXT = {
   chest: "An old traveling chest. Empty, for now.",
   cabinet: "A cabinet stocked with odds and ends from another world.",
   fireplace: "The hearth crackles softly, keeping the cabin warm.",
-};
-
-const ITEM_PICKUPS = [
-  { id: "pickup_potion1", x: 6, y: 40, item: "potion", qty: 1, collected: false },
-  { id: "pickup_gold1", x: 18, y: 30, item: "gold", qty: 25, collected: false },
-  { id: "pickup_sword", x: 46, y: 6, item: "class_weapon_upgrade", qty: 1, collected: false },
-  { id: "pickup_potion2", x: 10, y: 36, item: "hi_potion", qty: 1, collected: false },
-  { id: "pickup_potion3", x: 34, y: 18, item: "potion", qty: 1, collected: false },
-  { id: "pickup_locket", x: 58, y: 3, item: "old_locket", qty: 1, collected: false },
-  { id: "pickup_stick1", x: 10, y: 40, item: "stick", qty: 1, collected: false },
-  { id: "pickup_stick2", x: 22, y: 32, item: "stick", qty: 1, collected: false },
-  { id: "pickup_stick3", x: 36, y: 22, item: "stick", qty: 1, collected: false },
-  { id: "pickup_stick4", x: 50, y: 14, item: "stick", qty: 1, collected: false },
-  { id: "pickup_stick5", x: 8, y: 20, item: "stick", qty: 1, collected: false },
-  { id: "pickup_flint1", x: 16, y: 26, item: "flint", qty: 1, collected: false },
-  { id: "pickup_flint2", x: 44, y: 10, item: "flint", qty: 1, collected: false },
-  { id: "pickup_flint3", x: 28, y: 36, item: "flint", qty: 1, collected: false },
-  { id: "pickup_ether1", x: 24, y: 6, item: "ether", qty: 1, collected: false },
-  { id: "pickup_gold2", x: 26, y: 55, item: "gold", qty: 40, collected: false },
-  { id: "pickup_hi_potion2", x: 44, y: 52, item: "hi_potion", qty: 1, collected: false },
-  { id: "pickup_ether2", x: 75, y: 8, item: "ether", qty: 2, collected: false },
-  { id: "pickup_gold3", x: 80, y: 46, item: "gold", qty: 90, collected: false },
-  { id: "pickup_hi_potion3", x: 78, y: 24, item: "hi_potion", qty: 2, collected: false },
-];
-
-// The settlement around Old Wren's stall. Its ground is kept clear and the
-// spots below are where townsfolk stand.
-const HAMLET = { x0: 15, y0: 31, x1: 26, y1: 38 };
-const HAMLET_SPOTS = {
-  merchant: { x: 15, y: 34 },
-  elder: { x: 20, y: 32 },
-  smith: { x: 24, y: 32 },
-  alchemist: { x: 24, y: 36 },
-  hunter: { x: 17, y: 37 },
-  board: { x: 20, y: 36 },
 };
 
 // Stats are written relative to a reference player of the monster's own level
@@ -226,6 +209,37 @@ const ENEMIES = {
     hits: 3, dmg: 0.095, armour: 0.5, exp: 1.2, gold: 1.3, speed: 70, vision: 6, windup: 680, verb: "hurls a shadow bolt!",
     bolt: "shadow_bolt", drops: [{ item: "bone_shard", chance: 0.3 }, { item: "ether", chance: 0.08 }],
   },
+  bear: {
+    name: "Chaos Bear", color: "#6e4a30", role: "maul",
+    hits: 7, dmg: 0.13, armour: 1.6, exp: 1.9, gold: 1.1, speed: 92, vision: 5, windup: 560, verb: "mauls you!", radius: 18,
+    drops: [{ item: "bear_pelt", chance: 0.55 }, { item: "venison", chance: 0.6, min: 1, max: 2 }], seeds: 0.3,
+  },
+  horned_beast: {
+    name: "Gorehorn", color: "#8c5a44", role: "charge",
+    hits: 6.2, dmg: 0.12, armour: 1.9, exp: 1.7, gold: 1, speed: 88, vision: 5, windup: 500, verb: "gores you!", radius: 17,
+    drops: [{ item: "gore_horn", chance: 0.5 }, { item: "venison", chance: 0.4 }], seeds: 0.4,
+  },
+  giant_spider: {
+    name: "Dread Weaver", color: "#7a3f58", role: "brood",
+    hits: 6, dmg: 0.085, armour: 1, exp: 1.7, gold: 1.2, speed: 106, vision: 6, windup: 460, verb: "sinks its fangs in!", radius: 17,
+    drops: [{ item: "venom_sac", chance: 0.5 }, { item: "spider_silk", chance: 0.8, min: 1, max: 3 }],
+  },
+  panther: {
+    name: "Night Panther", color: "#3c4468", role: "stalk",
+    hits: 4, dmg: 0.12, armour: 0.8, exp: 1.4, gold: 1, speed: 134, vision: 6, windup: 380, verb: "rakes you!",
+    drops: [{ item: "wolf_fang", chance: 0.4 }, { item: "panther_pelt", chance: 0.4 }],
+  },
+  // Kelish's own; nothing else calls them.
+  sapling: {
+    name: "Kelish Sapling", color: "#8fb05a", role: "melee",
+    hits: 1.7, dmg: 0.055, armour: 0.5, exp: 0.25, gold: 0.2, speed: 98, vision: 5, windup: 420, verb: "whips you!", radius: 10,
+    drops: [{ item: "stick", chance: 0.5 }],
+  },
+  great_ape: {
+    name: "Stonefist Ape", color: "#5a6a68", role: "hurl",
+    hits: 6.6, dmg: 0.125, armour: 1.4, exp: 1.8, gold: 1.2, speed: 84, vision: 7, windup: 620, verb: "pounds you!", radius: 18,
+    drops: [{ item: "stone", chance: 0.7, min: 1, max: 3 }, { item: "iron_ore", chance: 0.35 }], seeds: 0.5,
+  },
 };
 
 // Same scale as ENEMIES. `dmg` is one unit of boss damage; each attack in
@@ -235,17 +249,22 @@ const ENEMIES = {
 const BOSSES = {
   king_slime: {
     name: "King Slime", color: "#3fae6a", level: 6, radius: 30, speed: 62, role: "boss",
-    hits: 140, dmg: 0.095, armour: 1.2, exp: 9, gold: 16, wake: 230, leash: 520,
+    hits: 140, dmg: 0.095, armour: 1.2, exp: 9, gold: 16, wake: 230, leash: 1300,
     drops: [{ item: "slime_gel", chance: 1, min: 4, max: 7 }, { item: "hi_potion", chance: 1 }], seeds: 1,
   },
+  kelish: {
+    name: "Kelish, the Elder Wood", color: "#7fae5a", level: 8, radius: 27, speed: 56, role: "boss",
+    hits: 150, dmg: 0.14, armour: 1.5, exp: 9.5, gold: 18, wake: 220, leash: 1400,
+    drops: [{ item: "elder_bark", chance: 1, min: 2, max: 3 }, { item: "rotwood_heart", chance: 1, min: 2, max: 3 }, { item: "hi_potion", chance: 1, min: 1, max: 2 }], seeds: 1,
+  },
   hollow_king: {
-    name: "The Hollow King", color: "#b9a7e0", level: 9, radius: 21, speed: 84, role: "boss",
-    hits: 160, dmg: 0.17, armour: 1.4, exp: 10, gold: 20, wake: 250, leash: 620,
+    name: "The Hollow King", color: "#b9a7e0", level: 10, radius: 21, speed: 84, role: "boss",
+    hits: 160, dmg: 0.17, armour: 1.4, exp: 10, gold: 20, wake: 250, leash: 1100,
     drops: [{ item: "bone_shard", chance: 1, min: 3, max: 6 }, { item: "hi_potion", chance: 1, min: 1, max: 2 }],
   },
   guardian: {
     name: "Guardian of the Between", color: "#8e6fce", level: 11, maxLevel: 15, radius: 21, speed: 88, role: "boss", finalBoss: true,
-    hits: 210, dmg: 0.14, armour: 1.4, exp: 12, gold: 26, wake: 900, leash: 760,
+    hits: 210, dmg: 0.14, armour: 1.4, exp: 12, gold: 26, wake: 900, leash: 1400,
     drops: [{ item: "moonleaf", chance: 1, min: 2, max: 4 }],
   },
 };
@@ -441,8 +460,8 @@ const POISON_HP_FLOOR = 10;
 
 const HUNGER_MAX = 100;
 const THIRST_MAX = 100;
-const HUNGER_DECAY_PER_TILE = 0.06;
-const THIRST_DECAY_PER_TILE = 0.09;
+const HUNGER_DECAY_PER_TILE = 0.02;
+const THIRST_DECAY_PER_TILE = 0.03;
 const STARVATION_DAMAGE = 1;
 const STARVATION_INTERVAL_TILES = 4; // hunger/thirst at 0 costs 1 HP every N ticks
 

@@ -6,7 +6,7 @@
 const SAVE_KEY = "isekai_whispering_wood_save";
 const AUTOSAVE_KEY = "isekai_whispering_wood_autosave";
 const PREVIOUS_AUTOSAVE_KEY = "isekai_whispering_wood_autosave_previous";
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 const AUTOSAVE_INTERVAL_MS = 60000;
 
 function readSave(key) {
@@ -70,10 +70,13 @@ function restoreLocationBundle(state, id, data) {
   for (const [x, y, t] of data.mapEdits || []) {
     if (bundle.map[y] && bundle.map[y][x] !== undefined) bundle.map[y][x] = t;
   }
-  // Pickups added to the game after the save was made still appear.
-  const saved = new Map((data.itemPickups || []).map((p) => [p.id, p]));
-  bundle.itemPickups = bundle.itemPickups.map((p) => saved.get(p.id) || p);
-  if (data.placedObjects) bundle.placedObjects = data.placedObjects;
+  // Where things lie is up to this version; the save only knows what was taken.
+  const taken = new Set((data.itemPickups || []).filter((p) => p.collected).map((p) => p.id));
+  for (const p of bundle.itemPickups) p.collected = p.collected || taken.has(p.id);
+  // So are the fixtures, on which nothing of the player's may be standing.
+  const own = data.placedObjects || bundle.placedObjects;
+  bundle.placedObjects = REGIONS[id] ? regionFixtures(id) : [];
+  for (const obj of own) if (!REGIONS[id] || !obj.fixed) settleObject(state, id, bundle, obj);
   for (const o of bundle.placedObjects) {
     if (o.contents) o.contents = o.contents.filter((e) => ITEMS[e.item]);
   }
@@ -81,6 +84,30 @@ function restoreLocationBundle(state, id, data) {
   bundle.resourceHits = data.resourceHits || {};
   spawnLocationEntities(state, id, bundle);
   return bundle;
+}
+
+const SETTLE_RADIUS = 14; // tiles
+
+// Puts a saved object back, moving it to the nearest gap if the ground it stood
+// on has since become a wall, or somebody's doorstep.
+function settleObject(state, id, bundle, obj) {
+  bundle.placedObjects.push(obj);
+  if (!REGIONS[id] || obj.type === "bridge") return;
+  const view = { ...state, ...bundle, location: id };
+  const fits = (x, y) => isWalkable(bundle.map, x, y) && !findNpcAt(view, x, y) && !findPortalAt(view, x, y)
+    && !bundle.placedObjects.some((o) => o !== obj && o.x === x && o.y === y);
+  if (fits(obj.x, obj.y)) return;
+  for (let r = 1; r <= SETTLE_RADIUS; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !fits(obj.x + dx, obj.y + dy)) continue;
+        obj.x += dx;
+        obj.y += dy;
+        if (obj.type === "farm_plot") bundle.map[obj.y][obj.x] = TILE.GRASS;
+        return;
+      }
+    }
+  }
 }
 
 function buildSavePayload(s) {
@@ -124,16 +151,9 @@ function autosave(s) {
 }
 
 // Version 1 stored raw performance.now() timestamps (meaningless after a
-// reload), only the overworld's objects, and the cabin-interior position as
-// if it were an overworld one. Version 2 may come from before the overworld was
-// redrawn, where its felled trees and mined rocks are now somebody's wall.
-function migrateSave(payload) {
-  if (payload.version >= SAVE_VERSION) return payload;
-  if (payload.version === 2) {
-    const locations = { ...payload.locations };
-    if (locations.overworld) locations.overworld = { ...locations.overworld, mapEdits: [], resourceHits: {} };
-    return { ...payload, version: SAVE_VERSION, locations };
-  }
+// reload), only the outdoor map's objects, and the cabin-interior position as
+// if it were an outdoor one.
+function migrateFromV1(payload) {
   const fresh = createPlayer();
   const player = { ...payload.player };
   for (const key of PLAYER_TIMESTAMP_KEYS) player[key] = fresh[key];
@@ -141,7 +161,7 @@ function migrateSave(payload) {
   player.baseMaxMp = player.maxMp;
   player.dashCharges = DASH_MAX_CHARGES;
   return {
-    version: SAVE_VERSION,
+    version: 3,
     clockMs: 0,
     turnCount: 0,
     player,
@@ -150,6 +170,52 @@ function migrateSave(payload) {
     locations: { overworld: { itemPickups: payload.itemPickups, placedObjects: payload.placedObjects } },
     sections: {},
   };
+}
+
+const OLD_ZONES = { glade: "outer_forest", mire: "dense_forest", thornwild: "dense_forest", shrine_reach: "chaos_forest" };
+const OLD_START = { x: 2, y: 44 }; // where the cabin's path began on the old map
+const OLD_YARD = 7; // things from further afield than this are gathered in to the cabin
+
+// Up to version 3 the whole Wood was one map. Whatever the player had built on
+// it is waiting round the cabin, and what they had found stays found.
+function migrateToRegions(payload) {
+  const { overworld, ...locations } = payload.locations || {};
+  const flags = { ...payload.flags }, player = structuredClone(payload.player);
+  if (overworld) {
+    flags.oldPickups = (overworld.itemPickups || []).filter((p) => p.collected).map((p) => p.id);
+    const near = (v) => Math.max(-OLD_YARD, Math.min(OLD_YARD, v));
+    const placed = (overworld.placedObjects || []).filter((o) => !o.fixed && o.type !== "quest_board");
+    const bridges = placed.filter((o) => o.type === "bridge").length;
+    if (bridges) {
+      const held = player.inventory.find((e) => e && e.item === "bridge");
+      if (held) held.qty += bridges;
+      else player.inventory.push({ item: "bridge", qty: bridges });
+    }
+    locations.outer_forest = {
+      placedObjects: placed.filter((o) => o.type !== "bridge")
+        .map((o) => ({ ...o, x: PLAYER_START.x + near(o.x - OLD_START.x), y: PLAYER_START.y + near(o.y - OLD_START.y) })),
+    };
+  }
+  if (flags.visitedZones) {
+    flags.visitedZones = Object.fromEntries(Object.entries(flags.visitedZones).map(([id, v]) => [OLD_ZONES[id] || id, v]));
+  }
+  const quests = player.quests;
+  if (quests && quests.tally) {
+    for (const [id, now] of Object.entries(OLD_ZONES)) {
+      const seen = quests.tally[`zone:${id}`];
+      if (seen) quests.tally[`zone:${now}`] = (quests.tally[`zone:${now}`] || 0) + seen;
+    }
+    // Kelish's part of the story comes before one this player is already past.
+    const past = (id) => (quests.done || {})[id] !== undefined || (quests.active || {})[id];
+    if (past("main_crypt")) quests.done.main_kelish = 0;
+  }
+  const outside = payload.location === "overworld";
+  return { ...payload, version: 4, flags, player, locations, location: outside ? "outer_forest" : payload.location, atCabin: outside };
+}
+
+function migrateSave(payload) {
+  if (payload.version >= SAVE_VERSION) return payload;
+  return migrateToRegions(payload.version >= 2 ? payload : migrateFromV1(payload));
 }
 
 // An id with no ITEMS entry (from an older version, or cabin furniture an old
@@ -176,8 +242,8 @@ function loadGame(save) {
     if (!CLASSES[s.player.class]) s.player.class = "swordsman";
     dropUnknownItems(s.player);
 
-    const loc = LOCATIONS[payload.location] && LOCATIONS[payload.location].persist !== false ? payload.location : "overworld";
-    const movedOut = loc !== payload.location;
+    const loc = LOCATIONS[payload.location] && LOCATIONS[payload.location].persist !== false ? payload.location : "outer_forest";
+    const movedOut = payload.atCabin || loc !== payload.location;
     applyLocationBundle(s, restoreLocationBundle(s, loc, (payload.locations || {})[loc]));
     s.location = loc;
     s.locationStore = {};

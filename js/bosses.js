@@ -4,7 +4,7 @@
 // each followed by a pause in which the boss stands open to punishment.
 // ---------------------------------------------------------------------------
 
-const BOSS_AWAY_MS = 1800; // out of its reach this long and it gives up
+const BOSS_AWAY_MS = 5000; // out of its reach this long and it gives up
 
 function bossLevel(state, bossId) {
   const { level, maxLevel = level } = BOSSES[bossId];
@@ -12,13 +12,7 @@ function bossLevel(state, bossId) {
 }
 
 function spawnBossMonster(state, x, y, bossId = "guardian") {
-  // The arch calls the Guardian to the middle of its court, not into the
-  // narrow strip behind the shrine.
-  const inCourt = state.location === "overworld" && x >= SHRINE_ARENA.x0 && x <= SHRINE_ARENA.x1 && y <= SHRINE_ARENA.y1;
-  if (bossId === "guardian" && inCourt) {
-    x = 60;
-    y = 7;
-  }
+  if (bossId === "guardian" && state.location === "chaos_forest") ({ x, y } = GUARDIAN_POST);
   const enemy = instantiateEnemy(bossId, bossLevel(state, bossId), "boss");
   enemy.isBoss = true;
   const boss = createMonster(x, y, enemy);
@@ -40,7 +34,6 @@ function spawnBossMonster(state, x, y, bossId = "guardian") {
 function engageBoss(state, boss) {
   boss.engaged = true;
   boss.alert = true;
-  boss.returning = false;
   boss.nextAttackAt = Math.max(boss.nextAttackAt || 0, gameNow() + 1300);
   playSound("boss_roar");
   triggerShake(state, 500, 5);
@@ -92,7 +85,6 @@ function updateBoss(state, boss, dt) {
   const logic = BOSS_LOGIC[boss.enemy.id];
   const now = gameNow();
   const p = state.player;
-  boss.returning = false;
 
   const fromHome = Math.hypot(p.pixelX - boss.homeX, p.pixelY - boss.homeY);
   if (!boss.engaged) {
@@ -100,7 +92,7 @@ function updateBoss(state, boss, dt) {
     if (p.hp > 0 && (boss.alert || fromHome <= boss.enemy.wake)) engageBoss(state, boss);
     return;
   }
-  boss.awayMs = fromHome > boss.enemy.leash ? boss.awayMs + dt * 1000 : 0;
+  boss.awayMs = fromHome > boss.enemy.leash || isPlayerOnCalmGround(state) ? boss.awayMs + dt * 1000 : 0;
   if (boss.awayMs > BOSS_AWAY_MS) {
     flashWorld(state, `${boss.enemy.name} turns away.`, 1800);
     resetBoss(state, boss);
@@ -172,14 +164,14 @@ function countCalled(state, boss) {
   return state.monsters.filter((m) => m.calledBy === boss.id).length;
 }
 
-// The closest open footing to a point, looking back toward the boss's ground.
+// The closest open footing to a point, looking back toward where the boss stands.
 function openGroundNear(state, boss, x, y) {
-  const hx = boss.homeX + TILE_SIZE / 2, hy = boss.homeY + TILE_SIZE / 2;
+  const [bx, by] = centerOf(boss);
   for (let t = 0; t <= 1; t += 0.05) {
-    const tx = x + (hx - x) * t, ty = y + (hy - y) * t;
-    if (!circleHitsSolidTile(state, tx, ty, footRadius(boss))) return [tx, ty];
+    const tx = x + (bx - x) * t, ty = y + (by - y) * t;
+    if (!circleHitsSolidTile(state, tx, ty, footRadius(boss)) && !isCalmGround(state.location, Math.floor(tx / TILE_SIZE), Math.floor(ty / TILE_SIZE))) return [tx, ty];
   }
-  return [hx, hy];
+  return [bx, by];
 }
 
 // Carries the boss to a point through the air (height > 0) or in a rush.
@@ -225,17 +217,21 @@ registerWorldLayer("ground", (ctx, state) => {
 
 // --- who does what ---------------------------------------------------------
 
-// It never comes down right at the water's edge, so whoever is backed up
-// against it still has somewhere to run.
+// In its wallow it never comes down right at the water's edge, so whoever is
+// backed up against it still has somewhere to run. Drawn out, it simply can't
+// jump any further than this.
 const SLIME_LANDING_RADIUS = 150;
+const SLIME_JUMP = 300;
 
 function kingSlimeLeap(state, boss, windup, air, recover, onDone) {
   let [lx, ly] = leadPoint(state, 120);
-  const hx = boss.homeX + TILE_SIZE / 2, hy = boss.homeY + TILE_SIZE / 2;
-  const out = Math.hypot(lx - hx, ly - hy);
-  if (out > SLIME_LANDING_RADIUS) {
-    lx = hx + ((lx - hx) / out) * SLIME_LANDING_RADIUS;
-    ly = hy + ((ly - hy) / out) * SLIME_LANDING_RADIUS;
+  const home = [boss.homeX + TILE_SIZE / 2, boss.homeY + TILE_SIZE / 2], here = centerOf(boss);
+  const drawnOut = Math.hypot(here[0] - home[0], here[1] - home[1]) > SLIME_LANDING_RADIUS + 60;
+  const [ox, oy] = drawnOut ? here : home, limit = drawnOut ? SLIME_JUMP : SLIME_LANDING_RADIUS;
+  const out = Math.hypot(lx - ox, ly - oy);
+  if (out > limit) {
+    lx = ox + ((lx - ox) / out) * limit;
+    ly = oy + ((ly - oy) / out) * limit;
   }
   const [x, y] = openGroundNear(state, boss, lx, ly);
   bossCommit(boss, windup + air, windup + air + recover);
@@ -433,7 +429,7 @@ const BOSS_LOGIC = {
         start(state, boss) {
           const cuts = boss.phase === 0 ? 2 : 3;
           const spin = Math.random() * Math.PI;
-          const speed = boss.phase === 2 ? 0.92 : 1;
+          const speed = boss.phase === 2 ? 0.96 : 1;
           for (let i = 0; i < cuts; i++) {
             bossAfter(boss, i * 240 * speed, () => {
               const [px, py] = centerOf(state.player);

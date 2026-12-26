@@ -91,6 +91,18 @@ const PIXEL_ICONS = {
     ".....oo.....", "....ovo..o..", "..oowwooow..", ".owwggwwwo..", "owvghhgwwwo.", "owwghhgwwwo.",
     "owwwggwwwwo.", ".owwwggwwo..", ".owwwwwwwo..", "..owwwwwo...", "...owwo.o...", "....oo......",
   ],
+  horn: [
+    "............", ".........oo.", "........obo.", ".......obbo.", "......obbao.", ".....obbaao.",
+    "...oobbaaco.", ".oobbbaaco..", "obwwbaaco...", "owwwwaco....", ".owwwoo.....", "..ooo.......",
+  ],
+  sac: [
+    "............", "....oo.oo...", "....owowo...", ".....owo....", "....oawao...", "...oabbaao..",
+    "..oabhbaaco.", "..oabbagaco.", "..oaagaaaco.", "...oaaaaco..", "....oooog...", "........g...",
+  ],
+  bark: [
+    "............", "...ooooo....", "..obwaaco...", "..obawacoo..", "..owaawabgo.", "..obawaaoo..",
+    "..obaawaco..", ".ogbwaaaco..", "..oobawaco..", "...obaawco..", "....ooooo...", "............",
+  ],
   whetstone: [
     "............", "............", ".......h....", "..oooooo.h..", ".obbbbbao...", "obbbbbbaaco.",
     "oaaaaaaacco.", "oaaaaaaacco.", ".occcccccco.", "..oooooooo..", "............", "............",
@@ -214,6 +226,11 @@ Object.assign(ITEM_ICONS, {
   boar_hide: pixelIcon("hide", { main: "#a8764a" }),
   spider_silk: pixelIcon("silk", { main: "#d0d0dc" }),
   bone_shard: pixelIcon("bone", { main: "#d8d0b8" }),
+  bear_pelt: pixelIcon("hide", { main: "#6e4a30" }),
+  panther_pelt: pixelIcon("hide", { main: "#3c4468" }),
+  gore_horn: pixelIcon("horn", { main: "#d8c8a8", wood: "#6a4636" }),
+  venom_sac: pixelIcon("sac", { main: "#8a4a6e", trim: "#a8e05a", wood: "#b8889c" }),
+  elder_bark: pixelIcon("bark", { main: "#7a5c40", trim: "#8fd05a", wood: "#4a3628" }),
   rotwood_heart: pixelIcon("heart", { wood: "#6f5a34", trim: "#8fd05a" }),
   whetstone: pixelIcon("whetstone", { main: "#8a949e", trim: "#f6e8a0" }),
   forged_weapon: pixelIcon("anvil", { main: "#7a8490", trim: "#ffb45a" }),

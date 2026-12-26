@@ -7,13 +7,13 @@
 const MONSTER_REACTION_MS = 280; // from noticing the player to the first wind-up
 const MELEE_REACH_EXTRA = 12; // px past touching distance a bite or slash covers
 const PACK_PULL_RADIUS = TILE_SIZE * 5;
-const LEASH_RADIUS = TILE_SIZE * 13; // px from its spawn a monster will follow
-const LOSE_SIGHT_RADIUS = TILE_SIZE * 13; // px from the player at which it starts to lose interest
-const LOSE_SIGHT_MS = 2500;
-const RETURN_SPEED_MULT = 1.8;
+const LOSE_SIGHT_RADIUS = TILE_SIZE * 20; // px from the player at which it starts to lose interest
+const LOSE_SIGHT_MS = 5000;
+const CALM_HEAL_DELAY_MS = 9000; // left alone this long, wounds start to close
+const CALM_HEAL_PER_S = 0.03;
 const ATTACK_STAGGER_MS = 420; // normal monsters never start two attacks closer together than this
 const WINDUP_POISE = 0.7; // share of a knockback shrugged off while winding up
-const ACTIVE_RADIUS = TILE_SIZE * 24; // idle monsters further out than this stand still
+const ACTIVE_RADIUS = TILE_SIZE * 26; // idle monsters further out than this stand still
 
 let fieldMonsterSeq = 0;
 
@@ -57,7 +57,9 @@ function createMonster(x, y, enemy) {
     role: enemy.role,
     flying: !!enemy.flying,
     alert: false,
-    returning: false, // walking home after losing the player
+    calmSince: 0,
+    roam: null, // { x, y, restUntil, until, lead } the spot it is ambling to
+    leader: null, // the monster its pack drifts along behind
     visionRadius: enemy.vision || 0,
     currentHp: enemy.hp,
     nextAttackAt: 0,
@@ -109,6 +111,11 @@ const ELITE_NAMES = {
   goblin_archer: ["Hawk-Eye Prig", "Quillan", "Barbtongue"],
   wisp: ["Palelight", "The Lost Lantern", "Coldspark"],
   treant: ["Hollowbark", "Rootgrave", "Elder Snag"],
+  bear: ["Old Kodo", "Marrowmaul", "The Honey King"],
+  horned_beast: ["Gorefront", "Thunderbrow", "Ivory Ruin"],
+  giant_spider: ["The Broodmother", "Widow Ash", "Eightfold"],
+  panther: ["Duskclaw", "The Quiet One", "Nightsilk"],
+  great_ape: ["Old Knuckle", "The Quarryman", "Mossback"],
   skeleton: ["Sir Aldous", "Captain Marrow", "The Oathless"],
   skeleton_mage: ["Vessa the Dim", "Canon Umber", "Gravewhisper"],
 };
@@ -155,7 +162,7 @@ function summonAround(state, monster, speciesId, count, level) {
     for (let i = 0; i < 8 && spawned.length < count; i++) {
       const a = (i / 8) * Math.PI * 2 + r;
       const x = monster.tileX + Math.round(Math.cos(a) * (r + 0.4)), y = monster.tileY + Math.round(Math.sin(a) * (r + 0.4));
-      if (!isTileFreeForMonster(state, x, y)) continue;
+      if (!isTileFreeForMonster(state, x, y) || isCalmGround(state.location, x, y)) continue;
       const minion = spawnFieldMonster(state, x, y, speciesId, { level, summoned: true });
       spawnDeathParticles(state, x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2, minion.enemy.color);
       alertMonster(minion, { pack: false });
@@ -182,49 +189,8 @@ GameEvents.on("monsterKilled", (state, { monster }) => {
 
 // --- spawning --------------------------------------------------------------
 
-// Chosen by weight; `size` is how many come together, `with` joins the group.
-const ZONE_SPAWNS = {
-  glade: {
-    cap: 9,
-    day: [
-      { id: "slime", weight: 6, size: [1, 2] },
-      { id: "goblin", weight: 3, size: [1, 1] },
-      { id: "boar", weight: 1, size: [1, 1], minDepth: 0.55 },
-    ],
-    night: [{ id: "wolf", weight: 3, size: [1, 1], minDepth: 0.35 }],
-  },
-  mire: {
-    cap: 10,
-    day: [
-      { id: "slime", weight: 4, size: [2, 3] },
-      { id: "spider", weight: 4, size: [1, 2] },
-      { id: "goblin", weight: 2, size: [2, 2] },
-    ],
-    night: [{ id: "wisp", weight: 6, size: [1, 2] }],
-  },
-  thornwild: {
-    cap: 24,
-    day: [
-      { id: "wolf", weight: 4, size: [2, 3] },
-      { id: "boar", weight: 3, size: [1, 1] },
-      { id: "goblin", weight: 3, size: [1, 2], with: "goblin_archer" },
-      { id: "spider", weight: 2, size: [1, 2] },
-      { id: "treant", weight: 2, size: [1, 1], minDepth: 0.2 },
-    ],
-    night: [{ id: "wisp", weight: 3, size: [1, 2] }, { id: "wolf", weight: 2, size: [2, 3] }],
-  },
-  shrine_reach: {
-    cap: 11,
-    day: [
-      { id: "treant", weight: 3, size: [1, 1] },
-      { id: "wolf", weight: 3, size: [2, 3] },
-      { id: "goblin_archer", weight: 2, size: [2, 2] },
-      { id: "boar", weight: 2, size: [1, 2] },
-    ],
-    night: [{ id: "skeleton", weight: 5, size: [1, 2], with: "skeleton_mage" }, { id: "wisp", weight: 3, size: [1, 2] }],
-  },
-};
-
+// A region's `spawns` (worldmaps.js) list what lives on each kind of land:
+// chosen by weight; `size` is how many come together, `with` joins the group.
 const NIGHT_CAP_MULT = 1.35;
 const FIELD_SPAWN_CHANCE = 0.12; // per game tick, while a zone is short of monsters
 const SPAWN_MIN_DIST = 8; // tiles from the player, always
@@ -232,11 +198,14 @@ const SPAWN_OFFSCREEN = { x: VIEWPORT_COLS / 2 + 2, y: VIEWPORT_ROWS / 2 + 2 }; 
 const ELITE_CHANCE_DAY = 0.05;
 const ELITE_CHANCE_NIGHT = 0.13;
 const MAX_FIELD_ELITES = 3;
-const NIGHT_ONLY_SPECIES = { mire: ["wisp"], thornwild: ["wisp"], shrine_reach: ["skeleton", "skeleton_mage", "wisp"], glade: ["wolf"] };
 const COVER_TILES = new Set([TILE.TALLGRASS, TILE.REEDS]);
 
-function zoneMonsterCap(state, zoneId) {
-  return Math.round(ZONE_SPAWNS[zoneId].cap * (isNightTime(state.turnCount) ? NIGHT_CAP_MULT : 1));
+function spawnTable(state, theme) {
+  return REGIONS[state.location].spawns[theme];
+}
+
+function themeMonsterCap(state, theme) {
+  return Math.round(spawnTable(state, theme).cap * (isNightTime(state.turnCount) ? NIGHT_CAP_MULT : 1));
 }
 
 function isTileFreeForMonster(state, x, y) {
@@ -248,38 +217,36 @@ function isTileFreeForMonster(state, x, y) {
   return !state.monsters.some((m) => m.tileX === x && m.tileY === y);
 }
 
-// Cover (tall grass, reeds) by zone, worked out once from the pristine map.
-// Whether a spot is still cover is checked when it is picked.
-let coverSpotCache = null;
+// Cover (tall grass, reeds) by kind of land, worked out once from each pristine
+// map. Whether a spot is still cover is checked when it is picked.
+const coverSpotCache = {};
 
-function coverSpots(zoneId) {
-  if (!coverSpotCache) {
-    coverSpotCache = {};
-    const map = pristineOverworld();
-    const zones = overworldZoneGrid();
-    const reachable = floodFrom(map, PLAYER_START.x, PLAYER_START.y).seen;
-    for (const id of Object.keys(ZONE_SPAWNS)) coverSpotCache[id] = [];
-    for (let y = 0; y < MAP_ROWS; y++) {
-      for (let x = 0; x < MAP_COLS; x++) {
-        if (!COVER_TILES.has(map[y][x]) || !reachable[y][x] || isInHamlet(x, y, 3)) continue;
-        if (Math.hypot(x - KING_SLIME_ARENA.x, y - KING_SLIME_ARENA.y) < KING_SLIME_ARENA.r + 2) continue;
-        coverSpotCache[zones[y][x]].push({ x, y });
+function coverSpots(location, theme) {
+  if (!coverSpotCache[location]) {
+    const map = pristineMap(location), themes = themeGrid(location), { start, lairs } = REGIONS[location];
+    const reachable = floodFrom(map, start.x, start.y).seen;
+    const byTheme = (coverSpotCache[location] = {});
+    for (let y = 0; y < map.length; y++) {
+      for (let x = 0; x < map[0].length; x++) {
+        if (!COVER_TILES.has(map[y][x]) || !reachable[y][x] || isCalmGround(location, x, y)) continue;
+        if (lairs.some((l) => Math.hypot(x - l.x, y - l.y) < l.r + 2)) continue;
+        (byTheme[themes[y][x]] = byTheme[themes[y][x]] || []).push({ x, y });
       }
     }
   }
-  return coverSpotCache[zoneId];
+  return coverSpotCache[location][theme] || [];
 }
 
 function isSpawnSpotOpen(state, x, y) {
   const p = state.player;
   if (Math.max(Math.abs(x - p.tileX), Math.abs(y - p.tileY)) < SPAWN_MIN_DIST) return false;
-  return !isInHamlet(x, y, 2) && isTileFreeForMonster(state, x, y);
+  return !isCalmGround(state.location, x, y) && isTileFreeForMonster(state, x, y);
 }
 
 // Tries a handful of random spots for one out of view, keeping the first that
 // is merely far enough away in case none is.
-function pickSpawnSpot(state, zoneId) {
-  const spots = coverSpots(zoneId);
+function pickSpawnSpot(state, theme) {
+  const spots = coverSpots(state.location, theme);
   const p = state.player;
   let fallback = null;
   for (let i = 0; i < 24 && spots.length; i++) {
@@ -300,62 +267,62 @@ function pickWeighted(entries) {
   return entries[entries.length - 1];
 }
 
-function spawnZoneGroup(state, zoneId) {
-  const spot = pickSpawnSpot(state, zoneId);
-  if (!spot) return 0;
+function spawnGroup(state, theme) {
+  const spot = pickSpawnSpot(state, theme);
+  if (!spot) return;
   const night = isNightTime(state.turnCount);
-  const table = ZONE_SPAWNS[zoneId];
-  const depth = ZONE_DEPTH[zoneId](spot.x, spot.y);
-  const entry = pickWeighted((night ? table.day.concat(table.night) : table.day).filter((e) => depth >= (e.minDepth || 0)));
+  const table = spawnTable(state, theme);
+  const depth = REGIONS[state.location].depth(spot.x, spot.y);
+  const options = (night ? table.day.concat(table.night) : table.day).filter((e) => ENEMIES[e.id] && depth >= (e.minDepth || 0));
+  if (!options.length) return;
+  const entry = pickWeighted(options);
   const count = entry.size[0] + Math.floor(Math.random() * (entry.size[1] - entry.size[0] + 1));
   const members = new Array(count).fill(entry.id);
   if (entry.with) members.push(entry.with);
   const level = zoneLevelAt(state, spot.x, spot.y);
   const elites = state.monsters.filter((m) => m.enemy.rank === "elite").length;
-  const eliteLed = elites < MAX_FIELD_ELITES && Math.random() < (night ? ELITE_CHANCE_NIGHT : ELITE_CHANCE_DAY) && depth > 0.3;
-  let placed = 0;
-  for (let i = 0; i < 25 && placed < members.length; i++) { // spiral out from the spot
+  const eliteLed = elites < MAX_FIELD_ELITES && Math.random() < (night ? ELITE_CHANCE_NIGHT : ELITE_CHANCE_DAY) && level > 2;
+  let leader = null;
+  for (let i = 0, placed = 0; i < 25 && placed < members.length; i++) { // spiral out from the spot
     const x = spot.x + [0, 1, -1, 0, 0, 1, -1, 1, -1, 2, -2, 0, 0, 2, -2, 2, -2, 1, -1, 1, -1, 2, 2, -2, -2][i];
     const y = spot.y + [0, 0, 0, 1, -1, 1, 1, -1, -1, 0, 0, 2, -2, 1, 1, -1, -1, 2, 2, -2, -2, 2, -2, 2, -2][i];
     if (!isSpawnSpotOpen(state, x, y)) continue;
-    spawnFieldMonster(state, x, y, members[placed], { level, rank: placed === 0 && eliteLed ? "elite" : "normal" });
+    const monster = spawnFieldMonster(state, x, y, members[placed], { level, rank: placed === 0 && eliteLed ? "elite" : "normal" });
+    monster.theme = theme;
+    monster.leader = leader;
+    leader = leader || monster;
     placed += 1;
   }
-  return placed;
 }
 
-function countZoneMonsters(state, zoneId) {
-  const grid = overworldZoneGrid();
-  // Counted by where they live, not where they have chased to.
-  return state.monsters.filter((m) => !m.isBoss && !m.summoned && grid[Math.floor(m.homeY / TILE_SIZE)][Math.floor(m.homeX / TILE_SIZE)] === zoneId).length;
+// Counted by the land they belong to, wherever they have wandered since.
+function countThemeMonsters(state, theme) {
+  return state.monsters.filter((m) => m.theme === theme).length;
 }
 
-function populateOverworld(state) {
-  for (const zoneId of Object.keys(ZONE_SPAWNS)) {
-    const cap = zoneMonsterCap(state, zoneId);
-    for (let i = 0; i < 40 && countZoneMonsters(state, zoneId) < cap; i++) spawnZoneGroup(state, zoneId);
+function populateRegion(state) {
+  for (const theme of Object.keys(REGIONS[state.location].spawns)) {
+    const cap = themeMonsterCap(state, theme);
+    for (let i = 0; i < 60 && countThemeMonsters(state, theme) < cap; i++) spawnGroup(state, theme);
   }
 }
 
 function tryMonsterSpawn(state) {
-  if (state.location !== "overworld") return;
+  if (!isOutdoors(state)) return;
   if (!isNightTime(state.turnCount)) retireNightMonsters(state);
   if (Math.random() >= FIELD_SPAWN_CHANCE) return;
-  const short = Object.keys(ZONE_SPAWNS).filter((id) => countZoneMonsters(state, id) < zoneMonsterCap(state, id));
-  if (short.length) spawnZoneGroup(state, short[Math.floor(Math.random() * short.length)]);
+  const short = Object.keys(REGIONS[state.location].spawns).filter((theme) => countThemeMonsters(state, theme) < themeMonsterCap(state, theme));
+  if (short.length) spawnGroup(state, short[Math.floor(Math.random() * short.length)]);
 }
 
 // By day the creatures of the dark, and any surplus over the day's cap, slip
 // away one at a time wherever the player isn't looking.
 function retireNightMonsters(state) {
-  const grid = overworldZoneGrid();
   const p = state.player;
-  const zoneOf = (m) => grid[Math.floor(m.homeY / TILE_SIZE)][Math.floor(m.homeX / TILE_SIZE)];
   const leaving = state.monsters.find((m) => {
-    if (m.alert || m.isBoss || m.summoned || m.enemy.rank === "elite") return false;
+    if (!m.theme || m.alert || m.enemy.rank === "elite") return false;
     if (Math.abs(m.tileX - p.tileX) < SPAWN_OFFSCREEN.x && Math.abs(m.tileY - p.tileY) < SPAWN_OFFSCREEN.y) return false;
-    const zoneId = zoneOf(m);
-    return NIGHT_ONLY_SPECIES[zoneId].includes(m.enemy.id) || countZoneMonsters(state, zoneId) > zoneMonsterCap(state, zoneId) + 1;
+    return spawnTable(state, m.theme).nightOnly.includes(m.enemy.id) || countThemeMonsters(state, m.theme) > themeMonsterCap(state, m.theme) + 1;
   });
   if (leaving) state.monsters = state.monsters.filter((m) => m !== leaving);
 }
@@ -368,8 +335,9 @@ function chebyshevDist(ax, ay, bx, by) {
 
 // Wakes a monster, and its kin nearby with it.
 function alertMonster(monster, { pack = true } = {}) {
-  if (monster.alert || monster.returning) return;
+  if (monster.alert) return;
   monster.alert = true;
+  monster.roam = null;
   monster.lostSightAt = 0;
   monster.nextAttackAt = Math.max(monster.nextAttackAt || 0, gameNow() + MONSTER_REACTION_MS);
   if (!pack || monster.isBoss) return;
@@ -379,32 +347,34 @@ function alertMonster(monster, { pack = true } = {}) {
   }
 }
 
-function sendHome(monster) {
+// It has lost the player: it stays where the chase took it and roams from there.
+function calmMonster(monster) {
   cancelAttack(monster);
   monster.alert = false;
   monster.burst = null;
-  monster.returning = true;
-  monster.returnStuckMs = 0;
+  monster.lostSightAt = 0;
+  monster.calmSince = gameNow();
+  monster.roam = null;
 }
 
-function arriveHome(monster) {
-  monster.returning = false;
-  monster.currentHp = monster.enemy.hp;
-  monster.callsMade = 0;
-  clearStatuses(monster);
-}
+const ARRIVAL_CLEARANCE = 9; // tiles round the player that hold nothing when they arrive
 
-// Puts everyone back at their post at once, for when nobody is watching.
+// On arriving somewhere, or coming back from a defeat, nothing is mid-chase
+// and nothing is lying in wait beside the gate.
 function resetMonsters(state) {
+  state.monsters = state.monsters.filter((m) => !m.summoned);
+  const p = state.player;
   for (const m of state.monsters) {
     if (m.isBoss) continue;
-    sendHome(m);
-    m.pixelX = m.homeX;
-    m.pixelY = m.homeY;
-    updateDerivedTile(m);
-    arriveHome(m);
+    calmMonster(m);
+    if (!m.theme || chebyshevDist(m.tileX, m.tileY, p.tileX, p.tileY) > ARRIVAL_CLEARANCE) continue;
+    const spot = pickSpawnSpot(state, m.theme);
+    if (spot) {
+      m.pixelX = spot.x * TILE_SIZE;
+      m.pixelY = spot.y * TILE_SIZE;
+      updateDerivedTile(m);
+    }
   }
-  state.monsters = state.monsters.filter((m) => !m.summoned);
 }
 
 GameEvents.on("locationEntered", resetMonsters);
@@ -438,7 +408,7 @@ function hasClearWalk(state, x0, y0, x1, y1, r) {
 // One flood of walking distances out from the player's tile, shared by every
 // chaser that has something in its way and rebuilt as the player moves.
 
-const NAV_RADIUS = 15; // tiles
+const NAV_RADIUS = 21; // tiles
 const NAV_MAX_AGE_MS = 600;
 let navCache = null;
 
@@ -461,7 +431,7 @@ function navField(state) {
     for (let k = 0; k < 4; k++) {
       const nx = x + (k === 0 ? 1 : k === 1 ? -1 : 0), ny = y + (k === 2 ? 1 : k === 3 ? -1 : 0);
       if (nx < ox || ny < oy || nx >= ox + size || ny >= oy + size || at(nx, ny) !== -1) continue;
-      if (!isPassable(state, nx, ny) || taken.has(`${nx},${ny}`)) continue;
+      if (!isPassable(state, nx, ny) || taken.has(`${nx},${ny}`) || isCalmGround(state.location, nx, ny)) continue;
       dist[(ny - oy) * size + (nx - ox)] = d + 1;
       queue.push(nx, ny);
     }
@@ -512,12 +482,35 @@ function moveFlying(state, monster, vx, vy, dt) {
   return moved;
 }
 
+// The gates, the cabin's clearing: nothing sets foot there of its own accord,
+// though whatever has been knocked in may leave.
+function keepOffCalmGround(state, monster, fromX, fromY) {
+  const tile = (v) => Math.floor((v + TILE_SIZE / 2) / TILE_SIZE);
+  const x = tile(monster.pixelX), y = tile(monster.pixelY), x0 = tile(fromX), y0 = tile(fromY);
+  if ((x === x0 && y === y0) || !isCalmGround(state.location, x, y) || isCalmGround(state.location, x0, y0)) return;
+  monster.pixelX = fromX;
+  monster.pixelY = fromY;
+}
+
+function crossesCalmGround(state, x0, y0, x1, y1) {
+  const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (TILE_SIZE / 2));
+  for (let i = 1; i <= steps; i++) {
+    if (isCalmGround(state.location, Math.floor((x0 + ((x1 - x0) * i) / steps) / TILE_SIZE), Math.floor((y0 + ((y1 - y0) * i) / steps) / TILE_SIZE))) return true;
+  }
+  return false;
+}
+
+function isPlayerOnCalmGround(state) {
+  return isCalmGround(state.location, state.player.tileX, state.player.tileY);
+}
+
 // Moves along `angle` and returns how far it actually got, in px.
 function driveMonster(state, monster, angle, speed, dt) {
   const fromX = monster.pixelX, fromY = monster.pixelY;
   const vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
   if (monster.flying) moveFlying(state, monster, vx, vy, dt);
   else moveWithCollision(state, monster, vx, vy, dt, footRadius(monster));
+  keepOffCalmGround(state, monster, fromX, fromY);
   return Math.hypot(monster.pixelX - fromX, monster.pixelY - fromY);
 }
 
@@ -553,7 +546,7 @@ function chasePlayer(state, monster, dt, stopDist) {
   const now = gameNow();
   if (!(now - monster.pathCheckedAt < 160)) {
     monster.pathCheckedAt = now;
-    monster.pathClear = monster.flying || hasClearWalk(state, cx, cy, px, py, footRadius(monster));
+    monster.pathClear = (monster.flying || hasClearWalk(state, cx, cy, px, py, footRadius(monster))) && !crossesCalmGround(state, cx, cy, px, py);
   }
   const point = monster.pathClear ? null : nextNavPoint(state, monster);
   walkToward(state, monster, point ? point[0] : px, point ? point[1] : py, dt);
@@ -580,7 +573,7 @@ function keepRange(state, monster, dt, near, far) {
 
 // Eases overlapping bodies apart.
 function separateMonsters(state, dt) {
-  const active = state.monsters.filter((m) => m.alert || m.returning);
+  const active = state.monsters.filter((m) => m.alert || m.moving);
   for (const a of active) {
     for (const b of state.monsters) {
       if (a === b || a.burst || b.burst) continue;
@@ -616,48 +609,111 @@ function stepIdle(state, monster, dt) {
     alertMonster(monster);
     return;
   }
-  // Wander, but not off out of the neighbourhood.
-  if (Math.hypot(monster.pixelX - monster.homeX, monster.pixelY - monster.homeY) > TILE_SIZE * 3) {
-    walkToward(state, monster, monster.homeX + TILE_SIZE / 2, monster.homeY + TILE_SIZE / 2, dt, 0.55);
-  } else {
-    wanderEntity(state, monster, dt, monsterRadius(monster));
+  if (monster.currentHp < monster.enemy.hp && gameNow() - monster.calmSince > CALM_HEAL_DELAY_MS) {
+    monster.currentHp = Math.min(monster.enemy.hp, monster.currentHp + monster.enemy.hp * CALM_HEAL_PER_S * dt);
   }
+  roamAbout(state, monster, dt);
 }
 
-function stepReturn(state, monster, dt) {
-  const d = Math.hypot(monster.homeX - monster.pixelX, monster.homeY - monster.pixelY);
-  if (d < 12) {
-    arriveHome(monster);
+const ROAM_SPEED = 0.5; // of its running speed
+const ROAM_REACH = [3, 10]; // tiles
+const PACK_SPREAD = 1.8; // tiles either side of where its leader is going
+
+// Monsters go where they please: a stroll to somewhere in sight, a pause, then
+// another. Packs go wherever their leader does.
+function roamAbout(state, monster, dt) {
+  const now = gameNow();
+  const leader = packLeader(monster);
+  if (!monster.roam || now > monster.roam.until || (leader && leader.roam && leader.roam !== monster.roam.lead)) {
+    monster.roam = leader ? pickFollow(state, monster, leader, now) : pickRoam(state, monster, now);
+  }
+  const { x, y, restUntil } = monster.roam;
+  const [cx, cy] = centerOf(monster);
+  if (now < restUntil || Math.hypot(x - cx, y - cy) < 8) {
+    monster.moving = false;
+    if (now >= restUntil) monster.roam.until = 0;
     return;
   }
-  monster.currentHp = Math.min(monster.enemy.hp, monster.currentHp + monster.enemy.hp * 0.35 * dt);
   const fromX = monster.pixelX, fromY = monster.pixelY;
-  const speed = monster.moveSpeed * RETURN_SPEED_MULT;
-  if (monster.returnStuckMs < 900) {
-    walkToward(state, monster, monster.homeX + TILE_SIZE / 2, monster.homeY + TILE_SIZE / 2, dt, RETURN_SPEED_MULT);
-  } else { // properly wedged: go through whatever it is
-    const angle = Math.atan2(monster.homeY - monster.pixelY, monster.homeX - monster.pixelX);
-    monster.pixelX += Math.cos(angle) * speed * dt;
-    monster.pixelY += Math.sin(angle) * speed * dt;
+  walkToward(state, monster, x, y, dt, ROAM_SPEED);
+  if (Math.hypot(monster.pixelX - fromX, monster.pixelY - fromY) < effectiveMoveSpeed(monster) * ROAM_SPEED * dt * 0.3) {
+    monster.roam.blocked = (monster.roam.blocked || 0) + dt;
+    if (monster.roam.blocked > 0.5) monster.roam.until = 0;
   }
-  const closed = d - Math.hypot(monster.homeX - monster.pixelX, monster.homeY - monster.pixelY);
-  if (closed < speed * dt * 0.3) monster.returnStuckMs += dt * 1000;
-  monster.moving = fromX !== monster.pixelX || fromY !== monster.pixelY;
 }
 
-// True once a chase has gone too far, or into the hamlet's lamplight.
-function shouldGiveUp(state, monster) {
-  const fromHome = Math.hypot(monster.pixelX - monster.homeX, monster.pixelY - monster.homeY);
+function packLeader(monster) {
+  if (monster.leader && monster.leader.currentHp <= 0) monster.leader = null;
+  return monster.leader && !monster.leader.alert ? monster.leader : null;
+}
+
+// Whether it can amble from where it stands to a point, px.
+function canRoamTo(state, monster, x, y) {
+  const tx = Math.floor(x / TILE_SIZE), ty = Math.floor(y / TILE_SIZE);
+  if (!isPassable(state, tx, ty) || isCalmGround(state.location, tx, ty) || inLair(state, tx, ty)) return false;
+  return monster.flying || hasClearWalk(state, ...centerOf(monster), x, y, footRadius(monster));
+}
+
+function roamUntil(monster, x, y, restUntil) {
+  const [cx, cy] = centerOf(monster);
+  return restUntil + (Math.hypot(x - cx, y - cy) / (monster.moveSpeed * ROAM_SPEED)) * 1000 + 1500;
+}
+
+function pickRoam(state, monster, now) {
+  const [cx, cy] = centerOf(monster);
+  const restUntil = now + 600 + Math.random() * 3200;
+  for (let i = 0; i < 8; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const reach = (ROAM_REACH[0] + Math.random() * (ROAM_REACH[1] - ROAM_REACH[0])) * TILE_SIZE * (i < 5 ? 1 : 0.35);
+    const x = cx + Math.cos(angle) * reach, y = cy + Math.sin(angle) * reach;
+    if (canRoamTo(state, monster, x, y)) return { x, y, restUntil, until: roamUntil(monster, x, y, restUntil) };
+  }
+  return { x: cx, y: cy, restUntil: now + 700 + Math.random() * 1200, until: now + 2000 };
+}
+
+// To somewhere beside where the leader is headed, or failing that to where it
+// stands; if it is out of reach altogether, on its own for a while.
+function pickFollow(state, monster, leader, now) {
+  const [lx, ly] = centerOf(leader), lead = leader.roam;
+  const restUntil = lead ? Math.max(now, lead.restUntil) + Math.random() * 500 : now;
+  for (let i = 0; i < 6; i++) {
+    const [gx, gy] = lead && i < 4 ? [lead.x, lead.y] : [lx, ly];
+    const x = gx + (Math.random() - 0.5) * 2 * PACK_SPREAD * TILE_SIZE, y = gy + (Math.random() - 0.5) * 2 * PACK_SPREAD * TILE_SIZE;
+    if (canRoamTo(state, monster, x, y)) return { x, y, restUntil, until: roamUntil(monster, x, y, restUntil), lead };
+  }
+  return { ...pickRoam(state, monster, now), lead };
+}
+
+// A boss's own ground; nothing else cares to be there while it lives.
+function inLair(state, x, y) {
+  const region = REGIONS[state.location];
+  return !!region && region.lairs.some((l) => !state.flags[`defeated_${l.boss}`] && Math.hypot(x - l.x, y - l.y) < l.r + 1);
+}
+
+// Only distance shakes it off, and only for a while: running in circles round
+// it with a bow is a fair way to fight.
+function hasLostPlayer(state, monster) {
   if (monster.calledBy) return false; // a boss clears its own when the fight ends
-  if (fromHome > LEASH_RADIUS) return true;
-  const homeX = Math.floor(monster.homeX / TILE_SIZE), homeY = Math.floor(monster.homeY / TILE_SIZE);
-  if (state.location === "overworld" && isInHamlet(monster.tileX, monster.tileY) && !isInHamlet(homeX, homeY, 1)) return true;
-  if (distToPlayer(state, monster) < LOSE_SIGHT_RADIUS) {
+  if (distToPlayer(state, monster) < LOSE_SIGHT_RADIUS && !isPlayerOnCalmGround(state)) {
     monster.lostSightAt = 0;
     return false;
   }
   if (!monster.lostSightAt) monster.lostSightAt = gameNow();
   return gameNow() - monster.lostSightAt > LOSE_SIGHT_MS;
+}
+
+const HOLD_BACK_DIST = TILE_SIZE * 8;
+
+// The player stands where it won't follow: it backs off and watches from out
+// of easy reach until it loses interest or they come out again.
+function holdBack(state, monster, dt) {
+  const [cx, cy] = centerOf(monster), [px, py] = centerOf(state.player);
+  if (Math.hypot(cx - px, cy - py) < HOLD_BACK_DIST) {
+    walkToward(state, monster, cx + (cx - px), cy + (cy - py), dt);
+    return;
+  }
+  monster.moving = false;
+  monster.dir = angleToDir8(Math.atan2(py - cy, px - cx));
 }
 
 function stepMonsterMovement(state, monster, dt) {
@@ -673,8 +729,6 @@ function stepMonsterMovement(state, monster, dt) {
     monster.moving = false;
     monster.burst = null;
     cancelAttack(monster);
-  } else if (monster.returning) {
-    stepReturn(state, monster, dt);
   } else if (!monster.alert) {
     stepIdle(state, monster, dt);
   } else if (monster.burst) {
@@ -683,9 +737,11 @@ function stepMonsterMovement(state, monster, dt) {
     stepWindup(state, monster, dt);
   } else if (gameNow() < monster.recoverUntil) {
     monster.moving = false;
-  } else if (shouldGiveUp(state, monster)) {
+  } else if (hasLostPlayer(state, monster)) {
     if (monster.summoned) state.monsters = state.monsters.filter((m) => m !== monster);
-    else sendHome(monster);
+    else calmMonster(monster);
+  } else if (isPlayerOnCalmGround(state)) {
+    holdBack(state, monster, dt);
   } else {
     updateSummonerAffix(state, monster);
     (MONSTER_ROLES[monster.role] || MONSTER_ROLES.melee)(state, monster, dt);

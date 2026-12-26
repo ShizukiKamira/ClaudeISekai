@@ -126,15 +126,15 @@ function fillFlaskWithDirtyWater(state) {
 // Animals: harmless, and quick to run. Rabbits can also be trapped.
 // ---------------------------------------------------------------------------
 
-// notice: tiles at which it bolts. limit: how many roam the overworld at once.
+// notice: tiles at which it bolts. How many roam a region is up to its map.
 const ANIMAL_DEFS = {
   rabbit: {
-    name: "rabbit", limit: 7, hp: RABBIT_MAX_HP, speed: RABBIT_MOVE_SPEED, notice: RABBIT_NOTICE_RADIUS, color: "#c9a878",
-    zones: ["glade", "glade", "thornwild"], loot: [{ item: "rabbit_meat", qty: 1 }], killText: "You hunted a rabbit! Loot the corpse for meat.",
+    name: "rabbit", hp: RABBIT_MAX_HP, speed: RABBIT_MOVE_SPEED, notice: RABBIT_NOTICE_RADIUS, color: "#c9a878",
+    loot: [{ item: "rabbit_meat", qty: 1 }], killText: "You hunted a rabbit! Loot the corpse for meat.",
   },
   deer: {
-    name: "deer", limit: 5, hp: 46, speed: 172, notice: 5, color: "#a9764a",
-    zones: ["glade", "thornwild", "shrine_reach"], loot: [{ item: "venison", qty: 2 }], killText: "You brought down a deer! Loot the corpse for venison.",
+    name: "deer", hp: 46, speed: 172, notice: 5, color: "#a9764a",
+    loot: [{ item: "venison", qty: 2 }], killText: "You brought down a deer! Loot the corpse for venison.",
   },
 };
 
@@ -166,8 +166,8 @@ function isTileFreeForAnimal(state, x, y) {
 }
 
 function spawnAnimalInCover(state, kind) {
-  const zones = ANIMAL_DEFS[kind].zones;
-  const spot = pickSpawnSpot(state, zones[Math.floor(Math.random() * zones.length)]);
+  const themes = Object.keys(REGIONS[state.location].spawns);
+  const spot = pickSpawnSpot(state, themes[Math.floor(Math.random() * themes.length)]);
   return spot && isTileFreeForAnimal(state, spot.x, spot.y) ? spawnAnimal(state, kind, spot.x, spot.y) : null;
 }
 
@@ -176,14 +176,15 @@ function countAnimals(state, kind) {
 }
 
 function spawnInitialAnimals(state) {
-  for (const [kind, def] of Object.entries(ANIMAL_DEFS)) {
-    for (let i = 0; i < def.limit * 3 && countAnimals(state, kind) < def.limit; i++) spawnAnimalInCover(state, kind);
+  for (const [kind, limit] of Object.entries(REGIONS[state.location].animals)) {
+    for (let i = 0; i < limit * 3 && countAnimals(state, kind) < limit; i++) spawnAnimalInCover(state, kind);
   }
 }
 
 function tryRabbitSpawn(state) {
-  if (state.location !== "overworld" || Math.random() >= RABBIT_SPAWN_CHANCE) return;
-  const short = Object.keys(ANIMAL_DEFS).filter((kind) => countAnimals(state, kind) < ANIMAL_DEFS[kind].limit);
+  if (!isOutdoors(state) || Math.random() >= RABBIT_SPAWN_CHANCE) return;
+  const { animals } = REGIONS[state.location];
+  const short = Object.keys(animals).filter((kind) => countAnimals(state, kind) < animals[kind]);
   if (short.length) spawnAnimalInCover(state, short[Math.floor(Math.random() * short.length)]);
 }
 

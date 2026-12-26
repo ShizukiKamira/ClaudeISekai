@@ -187,7 +187,7 @@ function screenSnapper(ctx) {
 registerStatSource((player) => (player.inMud ? { moveSpeed: -0.22 } : null));
 registerUpdater((state) => {
   const p = state.player;
-  p.inMud = state.location === "overworld" && state.map[p.tileY][p.tileX] === TILE.MUD;
+  p.inMud = state.map[p.tileY][p.tileX] === TILE.MUD;
 });
 
 // --- regrowth --------------------------------------------------------------
@@ -200,38 +200,33 @@ const REGROW_DAYS = {
 const REGROW_CHECK_MS = 4000;
 const REGROW_SIGHT = 14; // tiles
 
-function overworldBundle(state) {
-  return state.location === "overworld" ? state : state.locationStore.overworld;
-}
-
 // Schedules every cleared tile that isn't already waiting to come back.
 function scheduleRegrowth(state) {
-  const world = overworldBundle(state);
-  if (!world) return;
-  const fresh = pristineOverworld();
-  const waiting = new Set((state.regrowth || []).map((r) => `${r.x},${r.y}`));
   state.regrowth = state.regrowth || [];
-  for (let y = 0; y < MAP_ROWS; y++) {
-    for (let x = 0; x < MAP_COLS; x++) {
-      if (world.map[y][x] !== TILE.GRASS || !REGROW_DAYS[fresh[y][x]] || waiting.has(`${x},${y}`)) continue;
-      state.regrowth.push({ x, y, at: state.turnCount + REGROW_DAYS[fresh[y][x]] * CYCLE_LENGTH });
+  for (const { id, bundle } of outdoorBundles(state)) {
+    const fresh = pristineMap(id);
+    const waiting = new Set(state.regrowth.filter((r) => r.loc === id).map((r) => `${r.x},${r.y}`));
+    for (let y = 0; y < fresh.length; y++) {
+      for (let x = 0; x < fresh[y].length; x++) {
+        if (bundle.map[y][x] !== TILE.GRASS || !REGROW_DAYS[fresh[y][x]] || waiting.has(`${x},${y}`)) continue;
+        state.regrowth.push({ loc: id, x, y, at: state.turnCount + REGROW_DAYS[fresh[y][x]] * CYCLE_LENGTH });
+      }
     }
   }
 }
 
 function updateRegrowth(state) {
   if (!state.regrowth || !state.regrowth.length) return;
-  const world = overworldBundle(state);
-  const fresh = pristineOverworld();
   const p = state.player;
-  const outside = state.location === "overworld";
+  const bundles = Object.fromEntries(outdoorBundles(state).map((r) => [r.id, r.bundle]));
   state.regrowth = state.regrowth.filter((r) => {
     if (state.turnCount < r.at) return true;
-    if (world.map[r.y][r.x] !== TILE.GRASS) return false; // changed by something else since
-    if (outside && chebyshevDist(r.x, r.y, p.tileX, p.tileY) < REGROW_SIGHT) return true;
+    const world = bundles[r.loc];
+    if (!world || world.map[r.y][r.x] !== TILE.GRASS) return false; // changed by something else since
+    if (r.loc === state.location && chebyshevDist(r.x, r.y, p.tileX, p.tileY) < REGROW_SIGHT) return true;
     const taken = (o) => (o.tileX ?? o.x) === r.x && (o.tileY ?? o.y) === r.y;
     if (world.placedObjects.some(taken) || world.monsters.some(taken) || world.animals.some(taken)) return true;
-    world.map[r.y][r.x] = fresh[r.y][r.x];
+    world.map[r.y][r.x] = pristineMap(r.loc)[r.y][r.x];
     return false;
   });
 }
@@ -251,5 +246,5 @@ registerUpdater((state) => {
 
 registerSaveSection("regrowth", {
   save: (state) => state.regrowth || [],
-  load: (state, data) => { state.regrowth = data || []; },
+  load: (state, data) => { state.regrowth = (data || []).filter((r) => REGIONS[r.loc]); },
 });

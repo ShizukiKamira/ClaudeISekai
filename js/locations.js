@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
-// Locations: the overworld, the cabin, and any dungeon are each a bundle of
-// map + entities. Walking onto a portal tile stashes the current bundle and
-// swaps in (building on first visit) the destination's.
+// Locations: every region (worldmaps.js), the cabin, and any dungeon is a
+// bundle of map + entities. Walking onto a portal tile stashes the current
+// bundle and swaps in (building on first visit) the destination's.
 // ---------------------------------------------------------------------------
 
 // Everything that belongs to a place rather than to the player.
@@ -87,6 +87,7 @@ function travelTo(state, id, x, y, dir) {
       leaving.particles = [];
       leaving.forageEffects = [];
       state.locationStore[from] = leaving;
+      if (ZONES[id]) releaseTerrain(leaving.map); // the cabin is only a step inside
     } else {
       delete state.locationStore[from];
     }
@@ -97,6 +98,17 @@ function travelTo(state, id, x, y, dir) {
   clearLocationTransients(state);
   placePlayerAt(state, x, y, dir);
   if (id !== from) GameEvents.emit("locationEntered", state, { id, from });
+}
+
+// The bundle of every outdoor region the player has been to, this one included.
+function outdoorBundles(state) {
+  return REGION_ORDER
+    .map((id) => ({ id, bundle: id === state.location ? state : state.locationStore[id] }))
+    .filter((r) => r.bundle);
+}
+
+function outdoorObjects(state) {
+  return outdoorBundles(state).flatMap((r) => r.bundle.placedObjects);
 }
 
 function findPortalAt(state, x, y) {
@@ -137,30 +149,3 @@ function findOpenTileNear(state, x, y, maxRadius = 8) {
   }
   return null;
 }
-
-registerLocation("overworld", {
-  name: "The Whispering Wood",
-  buildMap: () => buildMap(),
-  populate: () => ({
-    npcs: NPCS,
-    itemPickups: JSON.parse(JSON.stringify(ITEM_PICKUPS)),
-  }),
-  spawn: (view) => {
-    if (!view.flags.defeated_king_slime) spawnBossMonster(view, KING_SLIME_ARENA.x, KING_SLIME_ARENA.y, "king_slime");
-    populateOverworld(view);
-    spawnInitialAnimals(view);
-  },
-  portals: [
-    { x: HOME_EXTERIOR.doorX, y: HOME_EXTERIOR.doorY, to: "home", toX: HOME_SPAWN_INTERIOR.x, toY: HOME_SPAWN_INTERIOR.y, toDir: HOME_SPAWN_INTERIOR.dir, label: "Your Cabin" },
-  ],
-});
-
-registerLocation("home", {
-  name: "Your Cabin",
-  buildMap: buildHomeMap,
-  populate: () => ({ placedObjects: HOME_FURNITURE.map((f) => ({ ...f, fixed: true })) }),
-  portals: [
-    { x: HOME_DOOR.x, y: HOME_DOOR.y, to: "overworld", toX: HOME_EXTERIOR.doorX, toY: HOME_EXTERIOR.doorY + 1, toDir: "down", label: "Exit" },
-  ],
-  lit: true,
-});

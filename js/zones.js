@@ -1,42 +1,42 @@
 // ---------------------------------------------------------------------------
-// Zones and the overworld map. Danger rises along the path from the landing
-// spot to the shrine; species and levels come from the zone a monster spawns
-// in, never from the player's level.
+// Zones: every outdoor region is a map of its own, reached through gates at its
+// edges. What each looks like is in worldmaps.js; this holds the shared rules
+// (names, levels, safety, themes) and the tools the maps are drawn with.
 // ---------------------------------------------------------------------------
 
 const ZONES = {
-  glade: { id: "glade", name: "Mossy Glade", minLevel: 1, maxLevel: 3, color: "#7fbf6a" },
-  mire: { id: "mire", name: "Murkmire", minLevel: 3, maxLevel: 6, color: "#a3a35a" },
-  thornwild: { id: "thornwild", name: "The Thornwild", minLevel: 5, maxLevel: 9, color: "#4f9a78" },
-  shrine_reach: { id: "shrine_reach", name: "Shrine Reach", minLevel: 8, maxLevel: 12, color: "#b9c6ea" },
-  crypt: { id: "crypt", name: "The Hollow Crypt", minLevel: 6, maxLevel: 10, color: "#9a86c8" },
+  kelowna: { id: "kelowna", name: "Kelowna", note: "The lakeside town", color: "#f0cf7a", safe: true },
+  north_kelowna: { id: "north_kelowna", name: "North Kelowna", note: "Fields beyond the gate", minLevel: 1, maxLevel: 2, color: "#d8d27a" },
+  outer_forest: { id: "outer_forest", name: "Outer Forest (Kelowna)", note: "Where the woods begin", minLevel: 1, maxLevel: 4, color: "#8fcf74" },
+  dense_forest: { id: "dense_forest", name: "Kelowna's Dense Forest", note: "Kelish's Forest, the townsfolk say", minLevel: 4, maxLevel: 8, color: "#5fae8a" },
+  chaos_forest: { id: "chaos_forest", name: "Chaos Forest", note: "Nothing here is tame", minLevel: 8, maxLevel: 13, color: "#e0885a" },
+  crypt: { id: "crypt", name: "The Hollow Crypt", note: "Something is still awake down here", minLevel: 7, maxLevel: 10, color: "#a893d8" },
 };
 
-const KING_SLIME_ARENA = { x: 9, y: 8, r: 6 }; // tiles
-const SHRINE_ARENA = { x0: 52, y0: 1, x1: 69, y1: 12 };
-const CRYPT_ENTRANCE = { x: 58, y: 38 };
+// id -> the def passed to registerRegion:
+// {
+//   cols, rows, seed,
+//   build(b, def): draws the map with a MapBuilder,
+//   theme(x, y): id in ZONE_THEMES,
+//   filler: { theme: tile } what overgrows pockets too small to matter,
+//   depth(x, y): 0..1, how far up the zone's level range a spot is,
+//   start: { x, y } somewhere that must be reachable from everywhere,
+//   gates: [{ x, y, w, to, toX, toY, dir, label }] openings `w` tiles wide,
+//   landmarks: [{ id, x, y, label, kind, r? }] named places, shown on the map,
+//   npcs, pickups,
+//   spawns: { theme: { cap, day, night, nightOnly } }, animals: { species: limit },
+//   lairs: [{ boss, x, y, r }]
+// }
+const REGIONS = {};
+const REGION_ORDER = ["kelowna", "north_kelowna", "outer_forest", "dense_forest", "chaos_forest"];
 
-// Side trails off PATH_WAYPOINTS, as polylines of tiles.
-const TRAILS = [
-  [[14, 20], [14, 13], [10, 13], [10, 9]], // to the King Slime's wallow
-  [[30, 20], [46, 20], [46, 41], [58, 41], [58, 39]], // through the Thornwild to the crypt
-  [[25, 34], [36, 34], [36, 41], [46, 41]], // hamlet to the Thornwild
-  [[2, 45], [27, 45], [27, 34]], // the lane behind the hamlet
-  [[20, 45], [20, 54], [27, 54]], // down to the lake
-  [[61, 12], [61, 14], [74, 14], [74, 27], [60, 27], [46, 27]], // Shrine Reach ruins, back round to the Thornwild
-  [[58, 41], [70, 41], [70, 47], [80, 47]], // the far south-east
-];
+function isOutdoors(state) {
+  return !!REGIONS[state.location];
+}
 
-// Village houses: roof on top, front door in the bottom row.
-const HAMLET_HOUSES = [
-  { x0: 19, y0: 27, x1: 22, y1: 30, doorX: 20 }, // Elder
-  { x0: 24, y0: 27, x1: 27, y1: 30, doorX: 25 }, // Smith
-  { x0: 29, y0: 30, x1: 32, y1: 33, doorX: 30 },
-  { x0: 15, y0: 40, x1: 18, y1: 43, doorX: 16 }, // Hunter
-  { x0: 22, y0: 40, x1: 25, y1: 43, doorX: 23 }, // Alchemist
-];
-
-// --- zone lookup -----------------------------------------------------------
+function isBorderTile(map, x, y) {
+  return x === 0 || y === 0 || x === map[0].length - 1 || y === map.length - 1;
+}
 
 // Smooth 0..1 value noise over the tile grid.
 function smoothNoise(x, y, seed) {
@@ -48,98 +48,236 @@ function smoothNoise(x, y, seed) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-function computeZoneId(x, y) {
-  if (x >= 13 && x <= 33 && y >= 26 && y <= 46) return "glade"; // the hamlet never falls into a neighbour's wobble
-  const wx = x + (smoothNoise(x / 6, y / 6, 11) - 0.5) * 7;
-  const wy = y + (smoothNoise(x / 6, y / 6, 12) - 0.5) * 7;
-  if ((wy < 13.5 && wx > 47) || (wx > 66 && wy < 31)) return "shrine_reach";
-  if (wx < 29 && wy < 27) return "mire";
-  if (wx < 36 && wy >= 27) return "glade";
-  return "thornwild";
+function zoneAt(state) {
+  return ZONES[state.location] || null;
 }
 
-let zoneGridCache = null;
+const INDOOR_THEMES = { crypt: "crypt" };
+const themeGrids = {};
 
-function overworldZoneGrid() {
-  if (!zoneGridCache) {
-    zoneGridCache = [];
-    for (let y = 0; y < MAP_ROWS; y++) {
-      const row = [];
-      for (let x = 0; x < MAP_COLS; x++) row.push(computeZoneId(x, y));
-      zoneGridCache.push(row);
-    }
+function themeGrid(id) {
+  if (!themeGrids[id]) {
+    const { rows, cols, theme } = REGIONS[id];
+    themeGrids[id] = Array.from({ length: rows }, (_, y) => Array.from({ length: cols }, (__, x) => theme(x, y)));
   }
-  return zoneGridCache;
+  return themeGrids[id];
 }
 
-function zoneAt(state, x, y) {
-  if (state.location === "crypt") return ZONES.crypt;
-  if (state.location !== "overworld") return ZONES.glade;
-  const grid = overworldZoneGrid();
-  const row = grid[Math.max(0, Math.min(MAP_ROWS - 1, y))];
-  return ZONES[row[Math.max(0, Math.min(MAP_COLS - 1, x))]];
+// The kind of land underfoot: decides the greenery, the light and the birdsong.
+function themeAt(location, x, y) {
+  if (!REGIONS[location]) return INDOOR_THEMES[location] || "glade";
+  const grid = themeGrid(location);
+  const row = grid[Math.max(0, Math.min(grid.length - 1, y))];
+  return row[Math.max(0, Math.min(row.length - 1, x))];
 }
 
-// How far into its zone a tile lies, 0 at the edge the path enters by.
-const ZONE_DEPTH = {
-  glade: (x, y) => Math.hypot(x - PLAYER_START.x, y - PLAYER_START.y) / 34,
-  mire: (x, y) => (27 - y) / 21,
-  thornwild: (x, y) => Math.hypot(x - 30, y - 20) / 40,
-  shrine_reach: (x, y) => Math.hypot(x - 48, y - 8) / 34,
-};
+function playerTheme(state) {
+  return themeAt(state.location, state.player.tileX, state.player.tileY);
+}
 
 function zoneLevelAt(state, x, y) {
-  const zone = zoneAt(state, x, y);
-  const depth = ZONE_DEPTH[zone.id] ? ZONE_DEPTH[zone.id](x, y) : 0.4;
+  const zone = zoneAt(state);
+  if (!zone || !zone.minLevel) return 1;
+  const region = REGIONS[state.location];
+  const depth = region ? region.depth(x, y) : 0.4;
   const raw = zone.minLevel + (zone.maxLevel - zone.minLevel) * depth + (Math.random() - 0.5) * 1.2;
   return Math.max(zone.minLevel, Math.min(zone.maxLevel, Math.round(raw)));
 }
 
-function isInHamlet(x, y, margin = 0) {
-  return x >= HAMLET.x0 - margin && x <= HAMLET.x1 + margin && y >= HAMLET.y0 - margin && y <= HAMLET.y1 + margin;
+// Ground monsters keep off: the gates, the cabin, anywhere folk stand about.
+const GATE_CALM = 7; // tiles
+
+function isCalmGround(location, x, y, margin = 0) {
+  const region = REGIONS[location];
+  if (!region) return false;
+  if (ZONES[location].safe) return true;
+  return region.gates.some((g) => Math.hypot(x - g.x - (g.w - 1) / 2, y - g.y) < GATE_CALM + margin)
+    || region.landmarks.some((l) => l.calm && Math.hypot(x - l.x, y - l.y) < l.calm + margin);
 }
 
-const ZONE_SETTLE_MS = 700; // a border must be crossed for this long before it counts
+// --- arriving --------------------------------------------------------------
 
-registerUpdater((state) => {
-  if (state.location === "home") return;
-  const zone = zoneAt(state, state.player.tileX, state.player.tileY);
-  if (zone.id === state.zoneId) {
-    state.zonePending = null;
-    return;
-  }
-  const now = gameNow();
-  if (!state.zonePending || state.zonePending.id !== zone.id) state.zonePending = { id: zone.id, since: now };
-  if (state.zoneId && now - state.zonePending.since < ZONE_SETTLE_MS) return;
+function noteZone(state) {
+  const zone = zoneAt(state);
+  if (!zone || zone.id === state.zoneId) return;
   state.zoneId = zone.id;
-  state.zonePending = null;
   const seen = (state.flags.visitedZones = state.flags.visitedZones || {});
   const first = !seen[zone.id];
   seen[zone.id] = true;
-  logEvent(state, `Entered ${zone.name} (Lv. ${zone.minLevel}-${zone.maxLevel}).`, "info");
+  logEvent(state, `Entered ${zone.name}${zone.minLevel ? ` (Lv. ${zone.minLevel}-${zone.maxLevel})` : ""}.`, "info");
   GameEvents.emit("zoneEntered", state, { zone, first });
-});
-
-// --- overworld generation --------------------------------------------------
-
-let overworldCache = null;
-
-// Saving compares the live map against a fresh one, so the generated map is
-// kept and copied rather than rebuilt.
-function pristineOverworld() {
-  if (!overworldCache) overworldCache = generateOverworld();
-  return overworldCache;
 }
 
-function buildMap() {
-  return pristineOverworld().map((row) => row.slice());
+registerUpdater(noteZone);
+
+// --- drawing maps ----------------------------------------------------------
+
+// Points along a smooth curve through `points`, about a quarter tile apart.
+function curveThrough(points) {
+  const out = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] || points[i], p1 = points[i], p2 = points[i + 1], p3 = points[i + 2] || p2;
+    const steps = Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * 4);
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      out.push([0, 1].map((k) => 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t)));
+    }
+  }
+  out.push(points[points.length - 1]);
+  return out;
 }
 
-function thornwildWalls(rng, zones) {
-  let solid = zones.map((row) => row.map((z) => z === "thornwild" && rng() < 0.485));
+class MapBuilder {
+  constructor(cols, rows, seed) {
+    this.cols = cols;
+    this.rows = rows;
+    this.rng = mulberry32(seed);
+    this.grid = Array.from({ length: rows }, () => new Array(cols).fill(TILE.GRASS));
+  }
+
+  at(x, y) {
+    return this.grid[y] && this.grid[y][x];
+  }
+
+  // Anywhere but the outermost ring, which only gates may break.
+  set(x, y, tile) {
+    if (x > 0 && y > 0 && x < this.cols - 1 && y < this.rows - 1) this.grid[y][x] = tile;
+  }
+
+  put(x, y, tile) {
+    if (this.grid[y] && this.grid[y][x] !== undefined) this.grid[y][x] = tile;
+  }
+
+  each(fn) {
+    for (let y = 0; y < this.rows; y++) for (let x = 0; x < this.cols; x++) fn(x, y);
+  }
+
+  fill(x0, y0, x1, y1, tile) {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.set(x, y, tile);
+  }
+
+  // props([[x, y], ...], tile) or props([[x, y, tile], ...])
+  props(list, tile) {
+    for (const [x, y, own] of list) this.set(x, y, own === undefined ? tile : own);
+  }
+
+  disc(cx, cy, r, fn) {
+    for (let y = Math.floor(cy - r); y <= cy + r; y++) {
+      for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d <= r) fn(x, y, d);
+      }
+    }
+  }
+
+  // A clearing whose edge wanders.
+  glade(cx, cy, r, tile, keep = () => false) {
+    this.disc(cx, cy, r + 1.5, (x, y, d) => {
+      if (d <= r + (smoothNoise(x / 2, y / 2, 77) - 0.5) * 2.4 && !keep(this.at(x, y))) this.set(x, y, typeof tile === "function" ? tile(x, y, d) : tile);
+    });
+  }
+
+  lake(cx, cy, rx, ry = rx) {
+    for (let y = Math.floor(cy - ry - 3); y <= cy + ry + 3; y++) {
+      for (let x = Math.floor(cx - rx - 3); x <= cx + rx + 3; x++) {
+        const d = Math.hypot((x - cx) / rx, (y - cy) / ry) * Math.min(rx, ry);
+        const edge = Math.min(rx, ry) + (smoothNoise(x / 2, y / 2, 71) - 0.5) * 2;
+        if (d <= edge) this.set(x, y, TILE.WATER);
+        else if (d <= edge + 1.3) this.set(x, y, this.rng() < 0.45 ? TILE.SAND : TILE.GRASS);
+      }
+    }
+  }
+
+  brush(points, r, fn) {
+    const seen = new Set();
+    for (const [px, py] of curveThrough(points)) {
+      for (let y = Math.floor(py - r); y <= Math.ceil(py + r); y++) {
+        for (let x = Math.floor(px - r); x <= Math.ceil(px + r); x++) {
+          const key = y * 4096 + x;
+          if (seen.has(key) || Math.hypot(x - px, y - py) > r) continue;
+          seen.add(key);
+          fn(x, y);
+        }
+      }
+    }
+  }
+
+  river(points, r) {
+    this.brush(points, r + 1.2, (x, y) => {
+      if (this.at(x, y) !== TILE.WATER) this.put(x, y, this.rng() < 0.3 ? TILE.SAND : this.rng() < 0.3 ? TILE.REEDS : TILE.GRASS);
+    });
+    this.brush(points, r, (x, y) => this.put(x, y, TILE.WATER));
+  }
+
+  // Clears a way first, then lays the surface; water is bridged with planks.
+  road(points, { r = 0.8, tile = TILE.PATH, wear = 0, clear = 1.6, ground = TILE.GRASS } = {}) {
+    this.brush(points, r + clear, (x, y) => {
+      const t = this.at(x, y);
+      if (SOLID_TILES.has(t) && t !== TILE.WATER && !UNCARVABLE.has(t) && this.rng() < 0.85) this.set(x, y, ground);
+    });
+    this.brush(points, r, (x, y) => {
+      const t = this.at(x, y);
+      if (t === undefined || UNCARVABLE.has(t)) return;
+      if (t === TILE.WATER || t === TILE.PIER) this.put(x, y, TILE.PIER);
+      else if (this.rng() >= wear || SOLID_TILES.has(t)) this.put(x, y, this.rng() < wear ? ground : tile);
+    });
+  }
+
+  // Roof on top, front door in the bottom row.
+  house(x0, y0, w, h, door) {
+    this.fill(x0, y0, x0 + w - 1, y0 + 1, TILE.ROOF);
+    this.fill(x0, y0 + 2, x0 + w - 1, y0 + h - 1, TILE.WALL);
+    this.set(x0 + door, y0 + h - 1, TILE.HOUSE_DOOR);
+  }
+
+  // A hall fallen open: pale floor, most of an outline.
+  ruin(x0, y0, w, h, { gone = 0.32, floor = TILE.PALE_STONE } = {}) {
+    this.fill(x0, y0, x0 + w - 1, y0 + h - 1, floor);
+    for (let y = y0; y < y0 + h; y++) {
+      for (let x = x0; x < x0 + w; x++) {
+        const edge = x === x0 || y === y0 || x === x0 + w - 1 || y === y0 + h - 1;
+        const door = x === x0 + (w >> 1) && y === y0 + h - 1;
+        if (edge && !door && this.rng() >= gone) this.set(x, y, TILE.RUIN);
+      }
+    }
+  }
+
+  // One tile that draws something bigger, and solid ground under the rest of it.
+  // `left`/`right`/`up`: tiles covered on each side of the drawing tile.
+  big(x, y, tile, { left = 1, right = left, up = 0 } = {}) {
+    this.fill(x - left, y - up, x + right, y, TILE.BLOCKED);
+    this.set(x, y, tile);
+  }
+
+  fence(x0, y0, x1, y1, gaps = []) {
+    const open = new Set(gaps.map(([x, y]) => `${x},${y}`));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if ((x === x0 || x === x1 || y === y0 || y === y1) && !open.has(`${x},${y}`)) this.set(x, y, TILE.FENCE);
+      }
+    }
+  }
+
+  // Trees all round, thinning inward, broken only by the gates.
+  rim(tile, gates, depth = 1) {
+    this.each((x, y) => {
+      const edge = Math.min(x, y, this.cols - 1 - x, this.rows - 1 - y);
+      if (edge === 0 || (edge <= depth && this.rng() < 0.8 - edge * 0.15)) this.put(x, y, tile);
+    });
+    for (const g of gates) {
+      for (let i = 0; i < g.w; i++) {
+        for (let k = 0; k <= depth + 1; k++) this.put(g.x + i, g.y + (g.dir === "up" ? k : -k), TILE.PATH);
+      }
+    }
+  }
+}
+
+// Clumps of wall and open ground, as a cellular automaton settles them.
+function thicketWalls(b, inside, fill = 0.485) {
+  let solid = Array.from({ length: b.rows }, (_, y) => Array.from({ length: b.cols }, (__, x) => inside(x, y) && b.rng() < fill));
   for (let pass = 0; pass < 4; pass++) {
     solid = solid.map((row, y) => row.map((_, x) => {
-      if (zones[y][x] !== "thornwild") return false;
+      if (!inside(x, y)) return false;
       let n = 0;
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) if (solid[y + dy] && solid[y + dy][x + dx]) n += 1;
@@ -150,181 +288,24 @@ function thornwildWalls(rng, zones) {
   return solid;
 }
 
-const ZONE_TERRAIN = {
-  glade(x, y, rng) {
-    const roll = rng();
-    if (smoothNoise(x / 4, y / 4, 31) > 0.8) return roll < 0.55 ? TILE.TREE : TILE.GRASS;
-    if (roll < 0.035) return TILE.TREE;
-    if (roll < 0.045) return TILE.ROCK;
-    if (roll < 0.06) return TILE.BUSH;
-    if (roll < 0.075) return TILE.HERB;
-    if (roll < 0.12) return TILE.FLOWER;
-    return smoothNoise(x / 4.5, y / 4.5, 32) > 0.6 ? TILE.TALLGRASS : TILE.GRASS;
-  },
-  mire(x, y, rng) {
-    const wet = smoothNoise(x / 4.2, y / 4.2, 41);
-    const roll = rng();
-    if (wet > 0.66) return TILE.WATER;
-    if (wet > 0.52) return roll < 0.35 ? TILE.REEDS : TILE.MUD;
-    if (roll < 0.075) return TILE.DEAD_TREE;
-    if (roll < 0.09) return TILE.TREE;
-    if (roll < 0.1) return TILE.ROCK;
-    if (roll < 0.125) return TILE.HERB;
-    if (roll < 0.145) return TILE.GLOWCAP;
-    if (roll < 0.155) return TILE.BUSH;
-    return smoothNoise(x / 4, y / 4, 42) > 0.6 ? TILE.REEDS : TILE.GRASS;
-  },
-  thornwild(x, y, rng, walls) {
-    const roll = rng();
-    if (walls[y][x]) return smoothNoise(x / 5, y / 5, 51) > 0.48 ? TILE.THICKET : TILE.TREE;
-    if (roll < 0.03) return TILE.TREE;
-    if (roll < 0.042) return TILE.ROCK;
-    if (roll < 0.06) return TILE.BUSH;
-    if (roll < 0.072) return TILE.HERB;
-    if (roll < 0.09) return TILE.GLOWCAP;
-    return smoothNoise(x / 4, y / 4, 52) > 0.52 ? TILE.TALLGRASS : TILE.GRASS;
-  },
-  shrine_reach(x, y, rng) {
-    const roll = rng();
-    if (roll < 0.03) return TILE.TREE;
-    if (roll < 0.055) return TILE.ROCK;
-    if (roll < 0.07) return TILE.RUIN;
-    if (roll < 0.095) return TILE.MOONLEAF;
-    if (roll < 0.105) return TILE.BUSH;
-    if (smoothNoise(x / 4, y / 4, 61) > 0.56) return TILE.PALE_STONE;
-    return smoothNoise(x / 3.5, y / 3.5, 62) > 0.58 ? TILE.TALLGRASS : TILE.GRASS;
-  },
-};
+const pristineMaps = {};
 
-const FILLER_TILE = { glade: TILE.TREE, mire: TILE.DEAD_TREE, thornwild: TILE.THICKET, shrine_reach: TILE.ROCK };
+// Saving compares the live map against a fresh one, so each generated map is
+// kept and copied rather than rebuilt.
+function pristineMap(id) {
+  if (!pristineMaps[id]) pristineMaps[id] = generateRegion(id);
+  return pristineMaps[id];
+}
 
-function generateOverworld() {
-  const rng = mulberry32(MAP_SEED);
-  const zones = overworldZoneGrid();
-  const walls = thornwildWalls(rng, zones);
-  const grid = zones.map((row, y) => row.map((z, x) => (isBorderTile(x, y) ? TILE.TREE : ZONE_TERRAIN[z](x, y, rng, walls))));
-
-  const set = (x, y, tile) => { if (grid[y] && grid[y][x] !== undefined && !isBorderTile(x, y)) grid[y][x] = tile; };
-  const fill = (x0, y0, x1, y1, tile) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, tile); };
-  const disc = (cx, cy, r, fn) => {
-    for (let y = Math.floor(cy - r); y <= cy + r; y++) {
-      for (let x = Math.floor(cx - r); x <= cx + r; x++) {
-        const d = Math.hypot(x - cx, y - cy);
-        if (d <= r) fn(x, y, d);
-      }
-    }
-  };
-  // Waters worth walking to: a drinking pond by the landing spot, a lake south
-  // of the hamlet, and one deep in the Thornwild.
-  const lake = (cx, cy, r) => disc(cx, cy, r + 1.6, (x, y, d) => {
-    const edge = r + (smoothNoise(x / 2, y / 2, 71) - 0.5) * 2;
-    if (d <= edge) set(x, y, TILE.WATER);
-    else if (d <= edge + 1.3) set(x, y, rng() < 0.45 ? TILE.SAND : TILE.GRASS);
-  });
-  lake(6, 38, 1.8);
-  lake(14, 53, 3.8);
-  lake(66, 52, 4);
-
-  // Ruined halls in the Reach: broken outlines around pale floors.
-  for (const [x0, y0, w, h] of [[72, 4, 9, 7], [78, 17, 8, 7], [68, 18, 5, 7], [64, 21, 3, 4]]) {
-    fill(x0, y0, x0 + w - 1, y0 + h - 1, TILE.PALE_STONE);
-    for (let y = y0; y < y0 + h; y++) {
-      for (let x = x0; x < x0 + w; x++) {
-        const edge = x === x0 || y === y0 || x === x0 + w - 1 || y === y0 + h - 1;
-        const door = x === x0 + (w >> 1) && y === y0 + h - 1;
-        if (edge && !door && rng() < 0.68) set(x, y, TILE.RUIN);
-      }
-    }
-  }
-
-  // Trails first, so the main road draws over them where they meet.
-  const carve = (points, tile, wear) => {
-    for (let i = 0; i < points.length - 1; i++) {
-      const [ax, ay] = points[i], [bx, by] = points[i + 1];
-      const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
-      for (let s = 0; s <= steps; s++) {
-        const x = ax + Math.round(((bx - ax) * s) / steps), y = ay + Math.round(((by - ay) * s) / steps);
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            const t = grid[y + dy] && grid[y + dy][x + dx];
-            if (SOLID_TILES.has(t) && (t !== TILE.WATER || dx === 0 || dy === 0) && rng() < 0.85) set(x + dx, y + dy, TILE.GRASS);
-          }
-        }
-        set(x, y, rng() < wear ? TILE.GRASS : tile);
-      }
-    }
-  };
-  for (const trail of TRAILS) carve(trail, TILE.PATH, 0.18);
-  carve(PATH_WAYPOINTS, TILE.PATH, 0);
-
-  // The King Slime's wallow: open mud inside a broken ring of water.
-  disc(KING_SLIME_ARENA.x, KING_SLIME_ARENA.y, KING_SLIME_ARENA.r + 1.4, (x, y, d) => {
-    // Mostly firm underfoot: nobody outruns that jump through mud.
-    const muddy = d > 5.2 || smoothNoise(x / 2, y / 2, 91) > 0.62;
-    if (d <= KING_SLIME_ARENA.r) set(x, y, d > 4.6 && rng() < 0.25 ? TILE.REEDS : muddy ? TILE.MUD : TILE.GRASS);
-    else if (!(x >= 9 && x <= 11 && y > KING_SLIME_ARENA.y)) set(x, y, rng() < 0.75 ? TILE.WATER : TILE.DEAD_TREE);
-  });
-  for (let y = 9; y <= 13; y++) set(10, y, TILE.PATH);
-  fill(11, 13, 14, 13, TILE.PATH);
-
-  // Shrine court: open ground with a pillar at each station.
-  const court = SHRINE_ARENA;
-  for (let y = court.y0; y <= court.y1; y++) {
-    for (let x = court.x0; x <= court.x1; x++) {
-      if (grid[y][x] !== TILE.PATH) set(x, y, smoothNoise(x / 3, y / 3, 63) > 0.4 ? TILE.PALE_STONE : TILE.GRASS);
-    }
-  }
-  for (const [x, y] of [[53, 5], [53, 9], [57, 11], [64, 11], [68, 9], [68, 5]]) set(x, y, TILE.RUIN);
-  fill(58, 1, 62, 4, TILE.GRASS);
-  for (let x = 48; x <= 60; x++) grid[3][x] = TILE.PATH;
-  grid[2][60] = TILE.SHRINE;
-
-  // The crypt's graveyard and its mausoleum.
-  const { x: ex, y: ey } = CRYPT_ENTRANCE;
-  disc(ex, ey + 2, 5.4, (x, y) => { if (grid[y][x] !== TILE.PATH) set(x, y, rng() < 0.2 ? TILE.PALE_STONE : TILE.GRASS); });
-  for (const [dx, dy] of [[-4, 1], [-3, 3], [-4, 5], [3, 1], [4, 3], [3, 5], [-2, 5], [2, 6]]) set(ex + dx, ey + dy, TILE.GRAVE);
-  fill(ex - 2, ey - 3, ex + 2, ey, TILE.CRYPT_WALL);
-  grid[ey][ex] = TILE.CRYPT_STAIRS;
-  set(ex - 2, ey + 1, TILE.BRAZIER);
-  set(ex + 2, ey + 1, TILE.BRAZIER);
-
-  // The hamlet green and the houses round it.
-  fill(13, 27, 33, 44, TILE.GRASS);
-  fill(HAMLET.x0, HAMLET.y0, HAMLET.x1, HAMLET.y1, TILE.GRASS);
-  fill(14, 34, 33, 34, TILE.PATH);
-  fill(14, 27, 14, 34, TILE.PATH);
-  fill(20, 33, 20, 35, TILE.PATH);
-  fill(27, 34, 27, 45, TILE.PATH);
-  for (const [x, y] of [[13, 29], [17, 28], [17, 30], [23, 28], [33, 28], [13, 38], [19, 39], [29, 37], [33, 36]]) set(x, y, TILE.FLOWER);
-  for (const [x, y] of [[16, 28], [33, 43], [13, 42], [28, 28]]) set(x, y, TILE.TREE);
-  for (let x = 28; x <= 33; x++) { set(x, 38, TILE.FENCE); set(x, 42, TILE.FENCE); }
-  for (let y = 38; y <= 42; y++) { set(33, y, TILE.FENCE); if (y !== 40) set(28, y, TILE.FENCE); }
-  for (const [x, y, t] of [[30, 39, TILE.HERB], [32, 39, TILE.HERB], [30, 41, TILE.HERB], [32, 41, TILE.BUSH], [31, 40, TILE.FLOWER]]) set(x, y, t);
-  set(16, 32, TILE.WELL);
-  for (const h of HAMLET_HOUSES) {
-    fill(h.x0, h.y0, h.x1, h.y0 + 1, TILE.ROOF);
-    fill(h.x0, h.y0 + 2, h.x1, h.y1, TILE.WALL);
-    set(h.doorX, h.y1, TILE.HOUSE_DOOR);
-  }
-
-  // The player's cabin and the clearing it stands in.
-  fill(1, 40, 11, 46, TILE.GRASS);
-  fill(2, 45, 13, 45, TILE.PATH);
-  for (let y = 34; y <= 44; y++) grid[y][2] = TILE.PATH;
-  for (const [x, y] of [[4, 41], [11, 42], [5, 46], [10, 46]]) set(x, y, TILE.FLOWER);
-  for (let x = HOME_EXTERIOR.x0; x <= HOME_EXTERIOR.x1; x++) {
-    grid[HOME_EXTERIOR.y0][x] = TILE.ROOF;
-    for (let y = HOME_EXTERIOR.y0 + 1; y <= HOME_EXTERIOR.y1; y++) grid[y][x] = TILE.WALL;
-  }
-  grid[HOME_EXTERIOR.doorY][HOME_EXTERIOR.doorX] = TILE.DOOR;
-
+function generateRegion(id) {
+  const def = REGIONS[id];
+  const b = new MapBuilder(def.cols, def.rows, def.seed);
+  def.build(b, def);
   // Whatever the scatter did, these must be bare ground.
-  const keepClear = [[PLAYER_START.x, PLAYER_START.y], [3, 44], [HOME_EXTERIOR.doorX, HOME_EXTERIOR.doorY + 1]]
-    .concat(ITEM_PICKUPS.map((p) => [p.x, p.y]), Object.values(HAMLET_SPOTS).map((s) => [s.x, s.y]));
-  for (const [x, y] of keepClear) if (grid[y][x] !== TILE.PATH) grid[y][x] = TILE.GRASS;
-
-  joinRegions(grid, zones);
-  return grid;
+  const spots = def.pickups.concat(def.npcs, [def.start]);
+  for (const { x, y } of spots) if (SOLID_TILES.has(b.at(x, y)) || b.at(x, y) === TILE.TALLGRASS) b.set(x, y, TILE.GRASS);
+  joinRegions(b.grid, themeGrid(id), def);
+  return b.grid;
 }
 
 // Labels every tile that can be walked to from (x, y).
@@ -344,24 +325,28 @@ function floodFrom(map, x, y) {
   return { seen, tiles: queue };
 }
 
-const UNCARVABLE = new Set([TILE.WALL, TILE.ROOF, TILE.CRYPT_WALL, TILE.HOUSE_DOOR, TILE.WELL]);
+const UNCARVABLE = new Set([
+  TILE.WALL, TILE.ROOF, TILE.CRYPT_WALL, TILE.HOUSE_DOOR, TILE.WELL, TILE.DOOR, TILE.BLOCKED, TILE.RAMPART, TILE.GATEHOUSE, TILE.WATCHTOWER, TILE.FOUNTAIN,
+  TILE.WINDMILL, TILE.TENT, TILE.STALL_GOODS, TILE.STALL_SMITH, TILE.STALL_ALCHEMIST, TILE.STALL_HUNTER, TILE.GREAT_TREE, TILE.CART, TILE.SHRINE,
+]);
 const MIN_POCKET = 9; // tiles; anything smaller is simply overgrown
 
 // Opens a passage from every sealed-off pocket worth visiting to the rest of
-// the world, and grows over the ones too small to matter.
-function joinRegions(grid, zones) {
-  let main = floodFrom(grid, PLAYER_START.x, PLAYER_START.y).seen;
-  const mustReach = new Set(ITEM_PICKUPS.map((p) => `${p.x},${p.y}`));
-  for (let y = 1; y < MAP_ROWS - 1; y++) {
-    for (let x = 1; x < MAP_COLS - 1; x++) {
+// the map, and grows over the ones too small to matter.
+function joinRegions(grid, themes, def) {
+  const { start, filler } = def;
+  let main = floodFrom(grid, start.x, start.y).seen;
+  const mustReach = new Set(def.pickups.concat(def.npcs).map((p) => `${p.x},${p.y}`));
+  for (let y = 1; y < grid.length - 1; y++) {
+    for (let x = 1; x < grid[0].length - 1; x++) {
       if (main[y][x] || !isWalkable(grid, x, y)) continue;
       const pocket = floodFrom(grid, x, y).tiles;
       if (pocket.length < MIN_POCKET && !pocket.some(([px, py]) => mustReach.has(`${px},${py}`))) {
-        for (const [px, py] of pocket) grid[py][px] = FILLER_TILE[zones[py][px]];
+        for (const [px, py] of pocket) grid[py][px] = filler[themes[py][px]];
         continue;
       }
-      carveToMain(grid, pocket, main);
-      main = floodFrom(grid, PLAYER_START.x, PLAYER_START.y).seen;
+      if (carveToMain(grid, pocket, main)) main = floodFrom(grid, start.x, start.y).seen;
+      else for (const [px, py] of pocket) main[py][px] = 1; // walled in on purpose
     }
   }
 }
@@ -373,16 +358,19 @@ function carveToMain(grid, pocket, main) {
     const [x, y] = queue[i];
     if (main[y][x]) {
       for (let at = [x, y]; at; at = cameFrom.get(`${at[0]},${at[1]}`)) {
-        if (SOLID_TILES.has(grid[at[1]][at[0]])) grid[at[1]][at[0]] = TILE.GRASS;
+        const tile = grid[at[1]][at[0]];
+        if (tile === TILE.WATER) grid[at[1]][at[0]] = TILE.PIER;
+        else if (SOLID_TILES.has(tile)) grid[at[1]][at[0]] = TILE.GRASS;
       }
-      return;
+      return true;
     }
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = x + dx, ny = y + dy;
-      if (nx < 1 || ny < 1 || nx > MAP_COLS - 2 || ny > MAP_ROWS - 2) continue;
+      if (nx < 1 || ny < 1 || nx > grid[0].length - 2 || ny > grid.length - 2) continue;
       if (cameFrom.has(`${nx},${ny}`) || UNCARVABLE.has(grid[ny][nx])) continue;
       cameFrom.set(`${nx},${ny}`, [x, y]);
       queue.push([nx, ny]);
     }
   }
+  return false;
 }
